@@ -102,3 +102,15 @@ g_player={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+g_env={
+"type": "sampler2D",
+"value": "res://art/tex/street_env.png"
+}
+g_sky={
+"type": "vec4",
+"value": Vector4(0.6, 0.65, 0.7, 1)
+}
+g_zen={
+"type": "vec4",
+"value": Vector4(0.15, 0.3, 0.55, 1)
+}
