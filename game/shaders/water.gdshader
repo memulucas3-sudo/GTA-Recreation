@@ -1,0 +1,14 @@
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx, depth_draw_always;
+#include "res://shaders/world.gdshaderinc"
+global uniform sampler2D g_sat : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D hmap : filter_linear, repeat_disable;     // r = land height near the shore, packed 0..1 over -6..+2 m
+uniform vec3 deep : source_color = vec3(0.012, 0.045, 0.06); uniform vec3 shallow : source_color = vec3(0.05, 0.2, 0.2);
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float d = length(wp.xz - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz); float k = smoothstep(260.0, 40.0, d); VERTEX.y += k * (sin(wp.x * 0.11 + TIME * 0.9) * 0.10 + sin(wp.z * 0.16 - TIME * 1.15 + wp.x * 0.05) * 0.09); }
+void fragment() {
+	vec2 p = wp.xz; float t = TIME; float dist = length(VERTEX); vec2 n = (texture(g_noise, p * 0.021 + vec2(t * 0.007, t * 0.004)).rg - 0.5) * 1.1 + (texture(g_noise, p * 0.073 - vec2(t * 0.013, -t * 0.009)).gb - 0.5) * 0.8; vec2 n2 = texture(g_noise, p * 0.31 + vec2(-t * 0.031, t * 0.027)).rb - 0.5; n = mix(n + n2 * 0.7, n * 0.35, smoothstep(30.0, 420.0, dist));
+	vec3 N = normalize(vec3(n.x * 0.42, 1.0, n.y * 0.42)); NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz); float h = texture(hmap, p / WORLD + 0.5).r * 8.0 - 6.0; vec2 e = abs(p / WORLD); h = max(e.x, e.y) > 0.5 ? -6.0 : h;
+	float dep = clamp(-h / 6.0, 0.0, 1.0); vec3 c = mix(shallow, deep, pow(dep, 0.55)); float wave = sin(h * 5.2 + t * 0.85 + texture(g_noise, p * 0.012).r * 7.0) * 0.5 + 0.5; float foam = smoothstep(-0.75, -0.05, h) * smoothstep(0.42, 0.85, wave * 0.55 + texture(g_noise, p * 0.23 + n * 0.06).g * 0.62); foam = max(foam, smoothstep(-0.16, 0.02, h) * 0.75);
+	vec4 L = street_light(p); ALBEDO = mix(c, vec3(0.82, 0.86, 0.86), foam); ROUGHNESS = mix(0.07 + 0.10 * smoothstep(60.0, 600.0, dist), 0.8, foam); SPECULAR = 0.65; METALLIC = 0.0; EMISSION = L.rgb * g_night * (0.10 + foam * 0.4);
+}

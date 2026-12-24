@@ -1,0 +1,48 @@
+class_name SkyRig extends Node3D
+## Sun, moon, sky dome, fog, colour grade and weather, all driven by the clock.
+var hour := 10.0                       # 0..24
+var day := 1
+var minute_len := 1.0                  # real seconds per game minute
+var rain := 0.0; var rain_target := 0.0; var wet := 0.0; var cover := 0.35; var cover_target := 0.35
+var sun: DirectionalLight3D; var env: Environment; var cam_env: WorldEnvironment; var dome: MeshInstance3D; var sky_mat: ShaderMaterial; var refl: ProceduralSkyMaterial
+var night := 0.0; var clock := 0.0; var clouds := 0.0; var flash := 0.0; var fixed := false; var _sky_t := 0.0; var fog_k := 1.0
+# hour, zenith, horizon, sun colour, sun energy, ambient energy, cloud lit, cloud dark
+const K := [
+	[0.0, Color(0.010, 0.016, 0.035), Color(0.035, 0.045, 0.070), Color(0.42, 0.52, 0.80), 0.16, 0.42, Color(0.07, 0.08, 0.11), Color(0.022, 0.026, 0.04)],
+	[5.0, Color(0.020, 0.032, 0.065), Color(0.10, 0.10, 0.13), Color(0.42, 0.52, 0.80), 0.14, 0.42, Color(0.10, 0.10, 0.14), Color(0.03, 0.035, 0.05)],
+	[6.3, Color(0.13, 0.21, 0.36), Color(0.78, 0.47, 0.30), Color(1.0, 0.55, 0.28), 0.9, 0.55, Color(1.0, 0.62, 0.42), Color(0.22, 0.21, 0.27)],
+	[8.0, Color(0.17, 0.33, 0.56), Color(0.72, 0.68, 0.58), Color(1.0, 0.83, 0.62), 1.9, 0.80, Color(1.0, 0.92, 0.80), Color(0.46, 0.48, 0.52)],
+	[12.0, Color(0.15, 0.32, 0.60), Color(0.64, 0.71, 0.74), Color(1.0, 0.94, 0.82), 2.3, 0.95, Color(1.0, 0.98, 0.94), Color(0.55, 0.58, 0.62)],
+	[16.5, Color(0.17, 0.31, 0.54), Color(0.76, 0.70, 0.56), Color(1.0, 0.85, 0.60), 2.05, 0.85, Color(1.0, 0.93, 0.80), Color(0.50, 0.50, 0.52)],
+	[18.7, Color(0.13, 0.19, 0.36), Color(0.90, 0.47, 0.22), Color(1.0, 0.50, 0.20), 1.25, 0.62, Color(1.0, 0.56, 0.34), Color(0.24, 0.20, 0.27)],
+	[19.8, Color(0.045, 0.065, 0.15), Color(0.34, 0.20, 0.20), Color(0.8, 0.4, 0.3), 0.25, 0.48, Color(0.34, 0.22, 0.24), Color(0.07, 0.07, 0.11)],
+	[21.0, Color(0.012, 0.020, 0.045), Color(0.045, 0.055, 0.085), Color(0.42, 0.52, 0.80), 0.15, 0.42, Color(0.08, 0.09, 0.12), Color(0.025, 0.03, 0.045)],
+	[24.0, Color(0.010, 0.016, 0.035), Color(0.035, 0.045, 0.070), Color(0.42, 0.52, 0.80), 0.16, 0.42, Color(0.07, 0.08, 0.11), Color(0.022, 0.026, 0.04)]]
+func _ready() -> void:
+	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 110.0; sun.directional_shadow_split_1 = 0.22; sun.shadow_bias = 0.07; sun.shadow_normal_bias = 2.3; sun.shadow_blur = 0.7; sun.directional_shadow_blend_splits = true; sun.light_angular_distance = 0.0; add_child(sun)
+	env = Environment.new(); env.background_mode = Environment.BG_COLOR; refl = ProceduralSkyMaterial.new(); refl.sun_angle_max = 8.0; refl.use_debanding = false; var sk := Sky.new(); sk.sky_material = refl; sk.radiance_size = Sky.RADIANCE_SIZE_64; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL; env.sky = sk
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_sky_contribution = 0.55; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 6.0; env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_sky_affect = 0.0; env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_strength = 1.0; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.adjustment_enabled = true
+	cam_env = WorldEnvironment.new(); cam_env.environment = env; add_child(cam_env)
+	dome = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 900.0; sp.height = 1800.0; sp.radial_segments = 24; sp.rings = 12; dome.mesh = sp; sky_mat = ShaderMaterial.new(); sky_mat.shader = load("res://shaders/skydome.gdshader"); sky_mat.set_shader_parameter("noise", load("res://art/tex/noise.png")); sky_mat.render_priority = -100; dome.material_override = sky_mat; dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; dome.extra_cull_margin = 16384; dome.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(dome); apply(true)
+func _process(dt: float) -> void:
+	if not fixed:
+		hour += dt / (60.0 * minute_len)
+		if hour >= 24.0: hour -= 24.0; day += 1
+	clock += dt; clouds += dt * 0.00045 * (1.0 + rain * 2.0); rain = move_toward(rain, rain_target, dt * 0.05); cover = move_toward(cover, cover_target, dt * 0.02); wet = move_toward(wet, 1.0 if rain > 0.15 else 0.0, dt * (0.05 if rain > 0.15 else 0.012)); flash = maxf(flash - dt * 4.0, 0.0); _sky_t -= dt
+	apply(_sky_t <= 0.0)
+	if _sky_t <= 0.0: _sky_t = 0.8
+	var c := get_viewport().get_camera_3d()
+	if c: dome.global_position = c.global_position
+func apply(slow := false) -> void:
+	var i := 0
+	while i < K.size() - 2 and hour >= K[i + 1][0]: i += 1
+	var a: Array = K[i]; var b: Array = K[i + 1]; var t: float = clampf((hour - a[0]) / (b[0] - a[0]), 0, 1); var gl := clampf(cover * 1.1 - 0.35 + rain * 0.6, 0, 1)
+	var ze: Color = a[1].lerp(b[1], t); var ho: Color = a[2].lerp(b[2], t); var sc: Color = a[3].lerp(b[3], t); var se: float = lerpf(a[4], b[4], t); var am: float = lerpf(a[5], b[5], t); var cl: Color = a[6].lerp(b[6], t); var cd: Color = a[7].lerp(b[7], t); var lum := ho.get_luminance(); var grey := Color(lum * 0.72, lum * 0.76, lum * 0.80); ze = ze.lerp(grey, gl * 0.85); ho = ho.lerp(grey * 1.08, gl * 0.8); cl = cl.lerp(grey * 1.1, gl * 0.8); cd = cd.lerp(grey * 0.7, gl * 0.6)
+	var is_day := hour > 5.6 and hour < 19.6; var ph := (hour - 5.6) / 14.0 if is_day else fposmod(hour - 19.6, 24.0) / 10.0; var el := sin(clampf(ph, 0, 1) * PI); var az := lerpf(-1.25, 1.35, clampf(ph, 0, 1)); var e := deg_to_rad(5.0 + 53.0 * el); var dir := Vector3(-sin(az) * cos(e), sin(e), cos(az) * 0.62 * cos(e) + 0.2).normalized()
+	night = clampf(maxf(smoothstep(18.9, 20.2, hour), 1.0 - smoothstep(5.2, 6.4, hour)) + gl * 0.12, 0, 1)
+	var fade := clampf(minf(absf(hour - 5.6), absf(hour - 19.6)) * 2.6, 0.02, 1.0); sun.light_color = sc; sun.light_energy = se * (1.0 - gl * 0.82) * fade; sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
+	sky_mat.set_shader_parameter("sun_dir", dir if is_day else Vector3(0, -1, 0)); sky_mat.set_shader_parameter("moon_dir", dir if not is_day else Vector3(0, -1, 0)); sky_mat.set_shader_parameter("zenith", ze); sky_mat.set_shader_parameter("horizon", ho); sky_mat.set_shader_parameter("sun_col", sc * (se / 2.0) * (1.0 - gl)); sky_mat.set_shader_parameter("cloud_lit", cl); sky_mat.set_shader_parameter("cloud_dark", cd); sky_mat.set_shader_parameter("cover", cover); sky_mat.set_shader_parameter("stars", clampf(night * 1.4 - 0.4, 0, 1) * (1.0 - gl)); sky_mat.set_shader_parameter("clouds_t", clouds); sky_mat.set_shader_parameter("flash", flash)
+	env.background_color = ho; env.fog_light_color = ho.lerp(ze, 0.25); env.fog_light_energy = 1.0; env.fog_sun_scatter = 0.12 * (1.0 - gl) * (1.0 if is_day else 0.0); env.fog_density = (0.00075 + 0.0005 * night + rain * 0.0016 + gl * 0.0003) * fog_k; env.ambient_light_energy = am * lerpf(2.5, 1.1, night) + flash * 0.8; env.ambient_light_color = ho.lerp(Color(0.62, 0.60, 0.56), 0.35)
+	env.adjustment_saturation = lerpf(0.92, 0.86, night) - gl * 0.06; env.adjustment_contrast = 1.06; env.tonemap_exposure = lerpf(1.25, 1.35, night)
+	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wet", wet); RenderingServer.global_shader_parameter_set("g_clock", clock)
+	if slow: refl.sky_top_color = ze.lerp(cl, cover * 0.35); refl.sky_horizon_color = ho; refl.ground_horizon_color = ho.darkened(0.35); refl.ground_bottom_color = Color(0.20, 0.185, 0.165) * clampf(se * 0.45, 0.04, 1.0); refl.sky_curve = 0.12

@@ -1,0 +1,104 @@
+; Saltline - engine configuration
+config_version=5
+
+[application]
+
+config/name="Saltline"
+config/description="An original open-world crime drama set in Port Maren."
+config/version="1.0.0"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+boot_splash/bg_color=Color(0.043, 0.063, 0.078, 1)
+boot_splash/show_image=false
+run/delta_smoothing=true
+
+[debug]
+
+gdscript/warnings/enable=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+window/energy_saving/keep_screen_on=true
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+pointing/android/enable_long_press_as_right_click=false
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="vehicles"
+3d_physics/layer_3="characters"
+3d_physics/layer_4="props"
+3d_physics/layer_5="debris"
+3d_physics/layer_6="ragdoll"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+3d/default_gravity=13.5
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=false
+textures/default_filters/anisotropic_filtering_level=2
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+lights_and_shadows/positional_shadow/atlas_size=1024
+lights_and_shadows/positional_shadow/atlas_size.mobile=1024
+anti_aliasing/quality/msaa_3d=1
+reflections/sky_reflections/roughness_layers=6
+reflections/sky_reflections/ggx_samples=16
+reflections/sky_reflections/ggx_samples.mobile=8
+limits/spatial_indexer/update_iterations_per_frame=10
+mesh_lod/lod_change/threshold_pixels=1.5
+shader_compiler/shader_cache/enabled=true
+
+[shader_globals]
+
+g_lamp={
+"type": "sampler2D",
+"value": "res://art/tex/lamp.png"
+}
+g_sat={
+"type": "sampler2D",
+"value": "res://art/tex/sat.png"
+}
+g_noise={
+"type": "sampler2D",
+"value": "res://art/tex/noise.png"
+}
+g_night={
+"type": "float",
+"value": 0.0
+}
+g_wet={
+"type": "float",
+"value": 0.0
+}
+g_clock={
+"type": "float",
+"value": 0.0
+}
+g_wind={
+"type": "vec4",
+"value": Vector4(1, 0.3, 0.5, 0)
+}
+g_player={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

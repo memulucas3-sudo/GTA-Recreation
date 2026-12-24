@@ -1,0 +1,7 @@
+build/
+game/.godot/
+game/android/
+out/
+__pycache__/
+*.apk
+*.idsig

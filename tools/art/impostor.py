@@ -1,0 +1,7 @@
+"""Packs the tree photographs into tree_a / tree_b: 8 x 8 tiles of 256, row major, six views per species."""
+import numpy as np, json, os; from PIL import Image; from scipy import ndimage as ndi
+R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); D = R + '/build/imp/'; T = ["tree_plane", "tree_maple", "tree_birch", "tree_oak", "tree_pine", "tree_spruce", "tree_cypress", "tree_apple", "palm", "palm_b"]; A = np.zeros((2048, 2048, 4), 'f4'); B = np.zeros((2048, 2048, 3), 'f4'); B[...] = (0.5, 0.5, 1)
+for t, k in enumerate(T):
+    for v in range(6):
+        a, b = (np.asarray(Image.open(f'{D}{k}_{m}_{v}.png').convert('RGBA')).astype('f4') / 255 for m in (0, 1)); al = a[..., 3]; bx = lambda x: x.reshape(256, 2, 256, 2, -1).mean((1, 3)); w = np.maximum(bx(al), 1e-4); ca = bx(a[..., :3] * al[..., None]) / w; cb = bx(b[..., :3] * al[..., None]) / w; w = w[..., 0]; idx = ndi.distance_transform_edt(w < 0.3, return_distances=False, return_indices=True); ca, cb = ca[tuple(idx)], cb[tuple(idx)]; i = t * 6 + v; y, x = i // 8 * 256, i % 8 * 256; w[:2] = w[:, :2] = w[:, -2:] = 0; A[y:y + 256, x:x + 256, :3] = ca; A[y:y + 256, x:x + 256, 3] = w; B[y:y + 256, x:x + 256] = cb
+O = R + '/game/art/tex/'; Image.fromarray((A * 255 + 0.5).clip(0, 255).astype('u1'), 'RGBA').save(O + 'tree_a.png'); Image.fromarray((B * 255 + 0.5).clip(0, 255).astype('u1')).save(O + 'tree_b.png'); print(json.load(open(D + 'info.json')))

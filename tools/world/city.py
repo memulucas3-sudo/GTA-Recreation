@@ -1,0 +1,157 @@
+"""Assemble Port Maren: ground, kerbs, markings, lots, landmarks, street furniture and AI graphs -> build/world/cells/*.npz"""
+import pickle, json, time
+from buildings import *
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+from PIL import Image, ImageDraw
+import layout as LY
+t0 = time.time(); D = pickle.load(open(os.path.join(BUILD, 'layout.pkl'), 'rb')); nodes, edges, blocks, zone, land, HF, road, road_sharp, rural, xw, deg, PADS = [D[k] for k in ('nodes', 'edges', 'blocks', 'zone', 'land', 'H', 'road', 'road_sharp', 'rural', 'xw', 'deg', 'PADS')]
+def H(x, z): return LY.sample(HF, x, z)
+def split_blocks(bl):                                       # the outer ring touches the port, the promenade and the suburbs: cut it up
+    out = []
+    for b in bl:
+        x0, z0, x1, z1 = b['poly'].bounds
+        for q in ([sg.box(-2000, -2000, 2000, 2000)] if max(x1 - x0, z1 - z0) < 900 else [sg.box(-2000, -2000, -600, 2000), sg.box(-600, -2000, 930, 0), sg.box(-600, 0, 930, 2000), sg.box(930, -2000, 2000, 430), sg.box(930, 430, 2000, 2000)]):
+            for g in getattr(b['poly'].intersection(q), 'geoms', [b['poly'].intersection(q)]):
+                if g.geom_type == 'Polygon' and g.area > 60: c = g.representative_point(); out.append(dict(id=len(out), poly=g, dist=LY.district(c.x, c.y), c=(c.x, c.y)))
+    return out
+blocks = split_blocks(blocks)
+rng = np.random.default_rng(2024); MK = json.load(open(os.path.join(ROOT, 'build', 'marks', 'marks.json')))
+GL = {n: i for i, n in enumerate(['asphalt', 'asphalt_old', 'sidewalk', 'concrete', 'herring', 'setts', 'grass', 'dry', 'dirt', 'sand', 'rock', 'roof', 'planks', 'field', 'plaza', 'granite'])}; GM = [5, 5, 6, 6, 2.4, 3.0, 2.6, 2.6, 4, 4, 8, 5, 3.6, 6, 4, 3]
+class CellOut(Out):
+    def __init__(s): super().__init__(); s.ground = Surf(); s.decal = Surf(); s.props = {}
+cells = {}
+def cell(x, z):
+    k = (int(np.clip((x + HALF) // CELL, 0, NC - 1)), int(np.clip((z + HALF) // CELL, 0, NC - 1)))
+    if k not in cells: cells[k] = CellOut()
+    return cells[k]
+def prop(kind, x, z, yaw=0.0, sc=1.0, y=None, tint=(1, 1, 1), extra=0.0): cell(x, z).props.setdefault(kind, []).append((x, float(H(x, z)) if y is None else y, z, yaw, sc, *tint, extra))
+solid = []                                                  # (polygon) things props must not stand in
+lights = []                                                 # x, z, radius, rgb, strength
+def nrm(x, z): e = 2.0; g = np.stack([-(H(x + e, z) - H(x - e, z)) / (2 * e), np.ones_like(np.asarray(x, float)), -(H(x, z + e) - H(x, z - e)) / (2 * e)], -1); return g / np.linalg.norm(g, axis=-1, keepdims=True)
+
+GR = 8.0
+def pieces(poly):
+    """Clip a polygon to an 8 m lattice; yields (vertices, triangles)."""
+    for g in getattr(poly, 'geoms', [poly]):
+        if g.geom_type != 'Polygon' or g.area < 0.02: continue
+        x0, z0, x1, z1 = g.bounds; ix = np.arange(math.floor((x0 + HALF) / GR), math.ceil((x1 + HALF) / GR)); iz = np.arange(math.floor((z0 + HALF) / GR), math.ceil((z1 + HALF) / GR)); A, B = np.meshgrid(ix, iz); A = A.ravel() * GR - HALF; B = B.ravel() * GR - HALF; bx = shapely.box(A, B, A + GR, B + GR); shapely.prepare(g); full = shapely.contains_properly(g, bx); hit = shapely.intersects(g, bx) & ~full
+        for a, b in zip(A[full], B[full]): yield np.array([(a, b), (a + GR, b), (a + GR, b + GR), (a, b + GR)]), np.array([(0, 1, 2), (0, 2, 3)])
+        for q in shapely.intersection(g, bx[hit]):
+            for p in getattr(q, 'geoms', [q]):
+                if p.geom_type != 'Polygon' or p.area < 1e-3: continue
+                rs = [np.array(p.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in p.interiors]; V = np.vstack(rs); yield V, ec.triangulate_float64(V, np.cumsum([len(r) for r in rs]).astype(np.uint32)).reshape(-1, 3)
+def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None):
+    k = 1 / GM[GL[layer]]; c, s = math.cos(ang), math.sin(ang)
+    for V, I in pieces(poly):
+        m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; y = (H(x, z) if hfn is None else hfn(x, z)) + lift; P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1), I)
+        if walk: o.collide(P, I)
+def vwall(P, y0fn, y1fn, layer, shade=1.0, coll=True):
+    """Vertical strip along polyline P facing its right-hand side."""
+    for a, b in zip(P, P[1:]):
+        L_ = np.hypot(*(b - a)); n = max(1, int(math.ceil(L_ / GR)))
+        for i in range(n):
+            p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n; d = (b - a) / max(L_, 1e-6); N = (-d[1], 0, d[0]); o = cell(*(p + q) / 2); k = 1 / GM[GL[layer]]; ya, yb, yc, yd = y0fn(*p), y0fn(*q), y1fn(*q), y1fn(*p); l = L_ / n
+            o.ground.quad((p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1]), N, [(0, (yd - ya) * k), (l * k, (yc - yb) * k), (l * k, 0), (0, 0)], (GL[layer], 0), (shade, shade, shade, 1))
+            if coll: o.collide([(p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1])], [(0, 1, 2), (0, 2, 3)])
+def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0, rep=False):
+    """Oriented decal centred at c, long axis d; subdivided so it hugs the terrain."""
+    u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); n = max(1, int(math.ceil(l / split))); c = np.asarray(c, float)
+    for i in range(n):
+        p = [c + d * (l * (t - 0.5)) + s * (w * q) for t, q in ((i / n, -0.5), ((i + 1) / n, -0.5), ((i + 1) / n, 0.5), (i / n, 0.5))]; m = (p[0] + p[2]) / 2; o = cell(*m); f = yf or (lambda x, z: float(H(x, z)))
+        if rep: ua, ub = u0, u0 + (u1 - u0) * min(1, l / n / 8.0)
+        else: ua, ub = u0 + (u1 - u0) * i / n, u0 + (u1 - u0) * (i + 1) / n
+        o.decal.quad(*[(q[0], f(*q) + lift, q[1]) for q in p], (0, 1, 0), [(ua, v1), (ub, v1), (ub, v0), (ua, v0)], (0, 0), (*col, a))
+def decalV(kind, c, d, l, w, **k):
+    """Same but the image's vertical axis runs along d (arrows)."""
+    u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); c = np.asarray(c, float); p = [c - d * l / 2 - s * w / 2, c - d * l / 2 + s * w / 2, c + d * l / 2 + s * w / 2, c + d * l / 2 - s * w / 2]; o = cell(*c); o.decal.quad(*[(q[0], float(H(*q)) + 0.016, q[1]) for q in p], (0, 1, 0), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], (0, 0), (*k.get('col', (0.92, 0.92, 0.9)), k.get('a', 0.85)))
+
+# ============================================================ street polygons
+SWALK = {'downtown': 4.4, 'midtown': 3.8, 'oldquay': 3.3, 'beach': 4.4, 'northside': 3.5, 'industrial': 2.8, 'port': 2.2, 'suburb': 2.6}
+hw_pts = next(e for e in edges if e['cls'] == 'hwy'); XP = hw_pts['pts']; XL = hw_pts['elev']; XH = LY.CLASS['hwy']['hw']
+ramp = so_ramp = shapely.union_all([sg.LineString(XP[i:i + 2]).buffer(XH + 0.4, cap_style='flat') for i in range(len(XP) - 1) if min(XL[i], XL[i + 1]) < 4.7]).buffer(0.3)
+xshadow = sg.LineString(XP).buffer(XH + 1.2, cap_style='flat')
+old = shapely.union_all([b['poly'].buffer(12) for b in blocks if b['dist'] in ('oldquay', 'industrial', 'port', 'northside')])
+R = road.difference(ramp); setts = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 7) for e in edges if e['cls'] == 'st' and LY.district(*e['pts'][len(e['pts']) // 2]) == 'oldquay' and e['a'][0] == e['b'][0]]).buffer(-6.5) if True else None
+ground(R.intersection(setts), 'setts'); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old'); ground(R2.difference(old), 'asphalt')
+RB = R.buffer(0.35); shapely.prepare(RB)
+def is_road(x, z): return shapely.contains_xy(RB, x, z)
+for b in blocks:
+    p = b['poly'].difference(ramp)
+    if p.is_empty: continue
+    p = p.buffer(0); sw = SWALK[b['dist']]; mr = p.minimum_rotated_rectangle.exterior.coords; e = np.diff(np.array(mr)[:3], axis=0); e = e[np.argmax(np.hypot(*e.T))]; b['ang'] = math.atan2(e[1], e[0]); b['sw'] = sw
+    for g in getattr(p, 'geoms', [p]):
+        for ri, r_ in enumerate([g.exterior] + list(g.interiors)):      # kerbs, quay walls, outer skirts
+            C = np.array(sg.polygon.orient(sg.Polygon(r_), -1 if ri else 1).exterior.coords)[::-1]
+            for a, c in zip(C, C[1:]):
+                l = np.hypot(*(c - a))
+                if l < 1e-3: continue
+                m = (a + c) / 2; d = (c - a) / l; out = m + np.array([-d[1], d[0]]) * 0.25
+                if is_road(*out): vwall([a, c], lambda x, z: float(H(x, z)) - 0.12, lambda x, z: float(H(x, z)) + CURB, 'granite', 1.0, True)
+                elif not land.contains(sg.Point(m + np.array([-d[1], d[0]]) * 2.0)): vwall([a, c], lambda x, z: -7.0, lambda x, z: float(H(x, z)) + CURB, 'plaza', 0.62)
+                else: vwall([a, c], lambda x, z: float(H(x, z)) - 1.8, lambda x, z: float(H(x, z)) + CURB, 'concrete', 0.8)
+    rim_ = p.difference(p.buffer(-0.32)); ground(rim_, 'granite', CURB, b['ang']); inner = p.buffer(-sw, join_style='mitre'); walk = p.buffer(-0.32).difference(inner); ground(walk, {'oldquay': 'plaza', 'downtown': 'sidewalk', 'beach': 'plaza'}.get(b['dist'], 'sidewalk'), CURB, b['ang'], 0.94 if b['dist'] in ('industrial', 'port') else 1.0); b['inner'] = inner; b['used'] = []
+print('ground', round(time.time() - t0, 1), 's', flush=True)
+# ============================================================ node trims / signals / markings
+def edge_dir(e, end):
+    P = e['pts']; d = (P[1] - P[0]) if end == 0 else (P[-2] - P[-1]); return d / np.hypot(*d)
+E = {e['id']: e for e in edges}; trims = {}; sig = {}
+for n, L_ in deg.items():
+    if len(L_) < 2: continue
+    for i in L_:
+        e = E[i]; end = 0 if e['a'] == n else 1; d = edge_dir(e, end); t = 0
+        for j in L_:
+            if j == i: continue
+            f = E[j]; g = edge_dir(f, 0 if f['a'] == n else 1); si = abs(d[0] * g[1] - d[1] * g[0]); co = d @ g
+            if si < 0.35: t = max(t, 2.0 if co < 0 else 14); continue
+            t = max(t, (f['hw'] + e['hw'] * abs(co)) / si)
+        trims[(i, end)] = min(t + 1.5, 26)
+    big = [E[i] for i in L_ if E[i]['cls'] in ('ave', 'blvd')]
+    if isinstance(n, tuple) and len(L_) >= 3 and (len(big) >= 2 or sum(E[i]['cls'] == 'st' for i in L_) >= 4 and LY.district(*nodes[n]) in ('downtown', 'midtown')): sig[n] = round(float(rng.random()) * 40, 1)
+def along(e, s):
+    P = e['pts']; d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; s = np.clip(s, 0, d[-1]); i = min(np.searchsorted(d, s, side='right') - 1, len(P) - 2); t = (s - d[i]) / (d[i + 1] - d[i]); v = (P[i + 1] - P[i]) / (d[i + 1] - d[i]); return P[i] + (P[i + 1] - P[i]) * t, v
+def elen(e): return float(np.hypot(*np.diff(e['pts'], axis=0).T).sum())
+WHITE_, YEL = (0.93, 0.92, 0.88), (0.85, 0.6, 0.12)
+def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
+    s = s0
+    while s < s1 - 0.2:
+        q = min(s + (dash[0] if dash else 7.0), s1); p, v = along(e, (s + q) / 2); r_ = np.array([-v[1], v[0]]); decal('paint', p + r_ * off, v, q - s, w, col, a, yf, rep=True); s = q + (dash[1] if dash else 0)
+xy = cKDTree(XP); 
+def deck(x, z): d_, i = xy.query((x, z)); i0 = max(0, min(i, len(XP) - 2)); a, b_ = XP[i0], XP[i0 + 1]; v = b_ - a; t = float(np.clip(np.dot((x, z) - a, v) / (v @ v), -1, 1)); t = t if t >= 0 or i0 == 0 else t; j = i0 if t >= 0 else i0 - 1; t = t if t >= 0 else 1 + t; j = max(j, 0); c = XP[j] + (XP[j + 1] - XP[j]) * t; return float(H(*c) + XL[j] + (XL[j + 1] - XL[j]) * t)
+for e in edges:
+    L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple); 
+    if e['elev'] is not None: s0, s1 = 0, L_
+    if s1 - s0 < 3: continue
+    if cl in ('st', 'lane', 'rural'): stripe(e, -0.1, s0, s1, 0.1, YEL, None if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf); stripe(e, 0.1, s0, s1, 0.1, YEL, (4, 6) if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf)
+    if cl == 'rural': [stripe(e, q * (hw - 0.55), s0, s1, 0.13) for q in (-1, 1)]
+    if cl == 'ave': [stripe(e, q, s0, s1, 0.11, YEL) for q in (-0.13, 0.13)]
+    if cl in ('ave', 'blvd', 'hwy'):
+        for q in (-1, 1): stripe(e, q * (e['med'] + 0.35 + e['lw']), s0, s1, 0.13, WHITE_, (3, 6), yf)
+    if cl in ('hwy',): [stripe(e, q * o_, s0, s1, 0.15, c, None, yf) for q in (-1, 1) for o_, c in ((e['med'] + 0.35, YEL), (hw - 1.1, WHITE_))]
+    if cl == 'st' and urban:                                 # parking bays
+        s = s0 + 5
+        while s < s1 - 11:
+            for q in (-1, 1): p, v = along(e, s); r_ = np.array([-v[1], v[0]]); decal('paint', p + r_ * q * (hw - 1.15), r_, 2.1, 0.1, WHITE_, 0.75, rep=True)
+            s += 6.4
+    if e['elev'] is None and urban:
+        for end, t in ((0, ta), (1, tb)):
+            n = e['a'] if end == 0 else e['b']
+            if len(deg[n]) < 3: continue
+            s = t + 2.0; s = s if end == 0 else L_ - s; p, v = along(e, s); v = v if end == 0 else -v; r_ = np.array([-v[1], v[0]]); k = int((2 * hw - 0.8) / 1.0)      # v points away from the junction
+            if cl != 'lane': [decal('paint', p + r_ * ((i + 0.5) * (2 * hw - 0.8) / k - hw + 0.4), v, 2.6, 0.48, WHITE_, 0.85, rep=True) for i in range(k)]
+            c, v2 = along(e, (t + 4.2) if end == 0 else L_ - t - 4.2); w = hw - 0.3 - e['med']; decal('paint', c - r_ * (e['med'] + w / 2) * 1.0, r_, w, 0.42, WHITE_, 0.9, rep=True)          # stop bar, incoming side
+            if cl in ('ave', 'blvd') and L_ > 60:
+                for ln in range(2): c, _ = along(e, (t + 11) if end == 0 else L_ - t - 11); decalV(('ar_l' if ln == 0 else 'ar_sr'), c - r_ * (e['med'] + 0.35 + e['lw'] * (ln + 0.5)), -v, 4.2, 1.7)
+    if e['elev'] is None:                                    # wear and ironwork
+        for _ in range(int(L_ / 15)):
+            p, v = along(e, rng.uniform(ta, max(L_ - tb, ta + 1))); r_ = np.array([-v[1], v[0]]); q = rng.uniform(-hw * 0.75, hw * 0.75); k = rng.random()
+            if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8)
+            elif k < 0.4: decal('crack%d' % rng.integers(2), p + r_ * q, v, 3.4, 3.4, a=0.8)
+            elif k < 0.72: decal('stain%d' % rng.integers(2), p + r_ * q, v, rng.uniform(1.5, 4), rng.uniform(1.2, 2.4), a=0.8)
+            elif k < 0.86 and urban: decal('patch', p + r_ * q, v, rng.uniform(1.8, 5), rng.uniform(1.4, 2.6), a=0.8)
+        if urban and cl != 'lane':
+            for q in (-1, 1): p, v = along(e, min(ta + 7, L_ / 2)); r_ = np.array([-v[1], v[0]]); decal('drain', p + r_ * q * (hw - 0.4), v, 0.95, 0.7)
+print('markings', round(time.time() - t0, 1), 's  signals', len(sig), flush=True)
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_lots.py')).read())
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_street.py')): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_street.py')).read())
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_export.py')): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_export.py')).read())

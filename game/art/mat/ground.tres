@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/ground.gdshader" id="1_5r0j4"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/ground_a.png" id="2_fjmke"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/ground_b.png" id="3_gwtpk"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_5r0j4")
+shader_parameter/ta = ExtResource("2_fjmke")
+shader_parameter/tb = ExtResource("3_gwtpk")

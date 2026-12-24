@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://bakqugphuo2hw"
+path.bptc="res://.godot/imported/facade_a.png-69d3b8cba38909c013ecc83f795f4489.bptc.ctexarray"
+path.astc="res://.godot/imported/facade_a.png-69d3b8cba38909c013ecc83f795f4489.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://art/tex/facade_a.png"
+dest_files=["res://.godot/imported/facade_a.png-69d3b8cba38909c013ecc83f795f4489.bptc.ctexarray", "res://.godot/imported/facade_a.png-69d3b8cba38909c013ecc83f795f4489.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=4
+slices/vertical=8

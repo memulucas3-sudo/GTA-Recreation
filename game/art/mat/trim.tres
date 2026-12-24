@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/kit.gdshader" id="1_hndqk"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/kit_a.png" id="2_2fegd"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/kit_b.png" id="3_sg424"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_hndqk")
+shader_parameter/ta = ExtResource("2_2fegd")
+shader_parameter/tb = ExtResource("3_sg424")
+shader_parameter/lift = null

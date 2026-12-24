@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/decal.gdshader" id="1_05d1e"]
+[ext_resource type="Texture2D" path="res://art/tex/marks.png" id="2_f0gdw"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_05d1e")
+shader_parameter/tex = ExtResource("2_f0gdw")

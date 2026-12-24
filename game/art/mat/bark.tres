@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/bark.gdshader" id="1_w6v4a"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/bark_a.png" id="2_ptc7p"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/bark_b.png" id="3_m4yq7"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_w6v4a")
+shader_parameter/ta = ExtResource("2_ptc7p")
+shader_parameter/tb = ExtResource("3_m4yq7")

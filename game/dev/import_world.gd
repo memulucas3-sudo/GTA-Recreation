@@ -1,0 +1,61 @@
+extends SceneTree
+## Converts build/world/cells/*.bin into engine resources. Run: godot --headless --path game -s dev/import_world.gd [-- c_7_9 ...]
+const SRC := "res://../build/world/cells/"
+const DST := "res://world/cells/"
+var mats := {}
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DST)); make_materials()
+	var only := OS.get_cmdline_user_args(); var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join("../build/world/cells/"); var bytes := 0; var maxf := 0
+	for f in DirAccess.get_files_at(src):
+		var key := f.get_basename()
+		if only.size() and only[0] != "far" and not only.has(key): continue
+		var ij := Vector2i(int(key.split("_")[1]), int(key.split("_")[2])); var d := read(src + f)
+		var m := build(d, ["ground", "terrain", "decal", "trim", "atlas"], true); var c := CellData.new(); c.mesh = m
+		if d.h.x.has("col"):
+			var fa := blob(d, d.h.x.col).to_vector3_array(); maxf = maxi(maxf, fa.size() / 3); var pt := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+			for i in range(0, fa.size(), 3): var m3 := (fa[i] + fa[i + 1] + fa[i + 2]) / 3.0; pt[int(m3.x > 0) + 2 * int(m3.z > 0)].append_array(fa.slice(i, i + 3))
+			for a in pt: c.faces.append(a)
+		var ft := PackedFloat32Array()
+		for k in d.h.x:
+			if not k.begins_with("p:"): continue
+			var a: PackedFloat32Array = blob(d, d.h.x[k]).to_float32_array(); var kind: String = k.substr(2); var cnt := a.size() / 9; var order := []; var cx := -1536.0 + (ij.x + 0.5) * 192.0; var cz := -1536.0 + (ij.y + 0.5) * 192.0
+			for i in cnt: order.append([clampi(int((a[i * 9 + 2] + 96.0) / 24.0), 0, 7) * 8 + clampi(int((a[i * 9] + 96.0) / 24.0), 0, 7), i])
+			order.sort(); var b := PackedFloat32Array(); b.resize(cnt * 16); var tl := PackedInt32Array(); var last := -1; var pal: Array = PAL.get(kind, [])
+			for n_ in cnt:
+				var o: int = order[n_][1] * 9; var q := n_ * 16; var sc := a[o + 4]; var co := cos(a[o + 3]) * sc; var si := sin(a[o + 3]) * sc; var x := a[o] + cx; var z := a[o + 2] + cz; var c3 := Color(a[o + 5], a[o + 6], a[o + 7])
+				if order[n_][0] != last: last = order[n_][0]; tl.append_array([last, n_, n_])
+				tl[tl.size() - 1] = n_ + 1
+				if pal.size() and c3.r > 0.97 and c3.g > 0.97 and c3.b > 0.97: c3 = Color(pal[absi(hash(Vector2i(int(x * 3.0), int(z * 3.0)))) % pal.size()]).srgb_to_linear()
+				b[q] = co; b[q + 2] = si; b[q + 3] = x; b[q + 5] = sc; b[q + 7] = a[o + 1]; b[q + 8] = -si; b[q + 10] = co; b[q + 11] = z; b[q + 12] = c3.r; b[q + 13] = c3.g; b[q + 14] = c3.b; b[q + 15] = a[o + 8]
+				if FT.has(kind): ft.append_array([x, a[o + 1], z, sc, float(FT[kind]), a[o + 3]])
+			c.kinds.append(kind); c.bufs.append(b); c.tiles.append(tl)
+		if not (only.size() and only[0] == "far"): ResourceSaver.save(c, DST + key + ".res", ResourceSaver.FLAG_COMPRESS); bytes += FileAccess.get_file_as_bytes(DST + key + ".res").size()
+		far.cells.append(ij); far.base.append(build(d, ["facade", "roof"], true)); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
+	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, "res://world/far.res", ResourceSaver.FLAG_COMPRESS)
+	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
+const FT := {"tree_plane": 0, "tree_maple": 1, "tree_birch": 2, "tree_oak": 3, "tree_pine": 4, "tree_spruce": 5, "tree_cypress": 6, "tree_apple": 7, "palm": 8, "palm_b": 9}
+const PAL := {"newsbox": ["#a3231d", "#1f4f8a", "#c79a1c", "#2c6b45", "#d8d4c8"], "vending": ["#a5201c", "#1c4a86", "#157a78", "#1f2326"], "milkcrate": ["#24569a", "#a62a22", "#6d7276", "#c9a227", "#2f7048"], "scooter": ["#8fb7b0", "#b23a2a", "#d9cfb4", "#2a2d30", "#587a9c", "#c98f2c"], "dumpster": ["#2f5d43", "#2c4a63", "#4a4d4f", "#5d4632"], "wheelie": ["#2e5a3c", "#26292b", "#274b6d", "#5a4636"], "mailbox": ["#1d5a66", "#7a2620", "#3a3f42", "#476b3f", "#d2cdc0"], "patio": ["#8c2a22", "#e2d9c3", "#2c5a45", "#25405e", "#c68a35"], "container40": ["#7d3227", "#24476b", "#2f6248", "#b5662a", "#6c7174", "#c9c4b6", "#5a2430", "#1f6f79", "#a98a2c"]}
+func read(p: String) -> Dictionary:
+	var f := FileAccess.open(p, FileAccess.READ); f.get_32(); var n := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(n).get_string_from_utf8()); return {h = h, f = f, o = 8 + n}
+func blob(d: Dictionary, r: Array) -> PackedByteArray: d.f.seek(d.o + int(r[0])); return d.f.get_buffer(int(r[1]))
+func build(d: Dictionary, names: Array, squash: bool) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for nm in names:
+		if not d.h.s.has(nm): continue
+		var s: Dictionary = d.h.s[nm]; var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = blob(d, s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = blob(d, s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = blob(d, s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = blob(d, s.V).to_vector2_array(); a[Mesh.ARRAY_INDEX] = blob(d, s.I).to_int32_array()
+		var cb := blob(d, s.C); var col := PackedColorArray(); col.resize(int(s.n))
+		for i in int(s.n): col[i] = Color8(cb[i * 4], cb[i * 4 + 1], cb[i * 4 + 2], cb[i * 4 + 3])
+		a[Mesh.ARRAY_COLOR] = col; m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if squash else 0); var i := m.get_surface_count() - 1; m.surface_set_name(i, nm); m.surface_set_material(i, mats[nm])
+	return m if m.get_surface_count() else null
+func make_materials() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/mat")); var T := "res://art/tex/"
+	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
+	for k in defs:
+		var p := "res://art/mat/%s.tres" % k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % defs[k][0])
+		for u in defs[k][1]: m.set_shader_parameter(u, load(T + defs[k][1][u]))
+		if k == "facade":
+			var ti: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/tiles.json")); var cv: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/coverage.json")); var v := PackedVector4Array()
+			for i in 32: v.append(Vector4(ti[i].w, ti[i].h, cv[i][0], cv[i][1]))
+			m.set_shader_parameter("tile", v)
+		if k == "decal": m.render_priority = 1
+		ResourceSaver.save(m, p); mats[k] = load(p)

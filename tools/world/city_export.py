@@ -1,0 +1,142 @@
+# ============================================================ terrain, light maps, map images, AI graphs, per-cell binaries (runs inside city.py)
+import struct, shutil
+BW = os.path.join(ROOT, 'build', 'world'); OUTD = os.path.join(BW, 'cells'); shutil.rmtree(OUTD, ignore_errors=True); os.makedirs(OUTD); MAPD = os.path.join(BW, 'maps'); os.makedirs(MAPD, exist_ok=True)
+GR = 3.0                                                     # country roads follow the 3 m terrain grid exactly
+ground(rural, 'asphalt_old', 0.05); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
+RS = rural.difference(zone)
+ax = -HALF + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, ax); inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.4
+for F, _, _ in FIELDS: HT[shapely.contains_xy(F.buffer(-0.5), GX, GZ)] -= 0.3
+gy_, gx_ = np.gradient(HF, HSTEP); SL = np.hypot(gx_, gy_); TN = np.stack([-gx_, np.ones_like(gx_), -gy_], -1); TN /= np.linalg.norm(TN, axis=-1, keepdims=True); nA = NZ.fbm(GX / 110, GZ / 110, 4); nB = NZ.fbm(GX / 28 + 7, GZ / 28, 3); d_sea = ndi.distance_transform_edt(HF > 0) * HSTEP
+rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230))); sand_ = smooth(4.4, 2.6, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
+class TerrainSurf(Surf): pass
+q_in = inz[:-1, :-1] & inz[1:, :-1] & inz[:-1, 1:] & inz[1:, 1:]
+def grid_mesh(j0, i0, n, st, HH, mask=None):
+    J, I_ = np.meshgrid(np.arange(j0, j0 + n + 1, st), np.arange(i0, i0 + n + 1, st), indexing='ij'); m = J.shape[0]; P = np.stack([ax[I_], HH[J, I_], ax[J]], -1).reshape(-1, 3); idx = np.arange(m * m).reshape(m, m); a, b_, c, d = idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]; ok = np.ones(a.shape, bool) if mask is None else mask; T = np.stack([np.stack([a, b_, c], -1), np.stack([a, c, d], -1)], 2)[ok].reshape(-1, 3); return P, TN[J, I_].reshape(-1, 3), W4[J, I_].reshape(-1, 4), T
+TERR = {}; FAR = {}; N_ = 64
+for ci in range(NC):
+    for cj in range(NC):
+        j0, i0 = cj * N_, ci * N_; hh = HF[j0:j0 + N_ + 1, i0:i0 + N_ + 1]
+        if hh.max() < -5.0: continue
+        mask = ~q_in[j0:j0 + N_, i0:i0 + N_] & (np.maximum(np.maximum(hh[:-1, :-1], hh[1:, :-1]), np.maximum(hh[:-1, 1:], hh[1:, 1:])) > -7)
+        if mask.any():
+            P, N3, W, T = grid_mesh(j0, i0, N_, 1, HT, mask); u = np.unique(T); re = np.full(len(P), -1); re[u] = np.arange(len(u)); S_ = Surf(); S_.add(P[u], N3[u], P[u][:, [0, 2]] / 2.6, (0, 0), W[u], re[T]); TERR[(ci, cj)] = S_; cell(-HALF + (ci + 0.5) * CELL, -HALF + (cj + 0.5) * CELL).collide(P[u], re[T])
+        P, N3, W, T = grid_mesh(j0, i0, N_, 4, np.where(inz, HF - 0.12, HT)); m = N_ // 4 + 1; idx = np.arange(m * m).reshape(m, m); rim_i = np.r_[idx[0, :-1], idx[:-1, -1], idx[-1, :0:-1], idx[:0:-1, 0]]; S_ = Surf(); S_.add(P, N3, P[:, [0, 2]] / (2 * HALF) + 0.5, (0, 0), (1, 1, 1, 1), T); Q = P[rim_i]; Q2 = Q - (0, 7, 0); k = len(rim_i); cen = np.array([-HALF + (ci + 0.5) * CELL, 0, -HALF + (cj + 0.5) * CELL]); NN = Q - cen; NN[:, 1] = 0; NN /= np.linalg.norm(NN, axis=1, keepdims=True); S_.add(np.vstack([Q, Q2]), np.vstack([NN, NN]), np.vstack([Q, Q])[:, [0, 2]] / (2 * HALF) + 0.5, (0, 0), (1, 1, 1, 1), [t for a in range(k) for t in ((a, (a + 1) % k, k + (a + 1) % k), (a, k + (a + 1) % k, k + a))]); FAR[(ci, cj)] = S_
+print('terrain', round(time.time() - t0, 1), 's', len(TERR), flush=True)
+# ------------------------------------------------------------ maps
+S = 2048; PX_ = S / (2 * HALF); f2 = lambda x, z, k=1: ((x + HALF) * PX_ * k, (z + HALF) * PX_ * k)
+def rast(polys, k=1, mode='L'):
+    im = Image.new(mode, (S * k, S * k), 0); d = ImageDraw.Draw(im)
+    for g, v in polys:
+        for q in geoms(g): d.polygon([f2(*p, k) for p in q.exterior.coords], fill=v); [d.polygon([f2(*p, k) for p in h.coords], fill=0) for h in q.interiors]
+    return np.asarray(im)
+al = np.zeros((S, S, 3), 'f4'); L_all = list(lights) + [l for c in cells.values() for l in c.lights]
+yy, xx = np.mgrid[-24:25, -24:25]
+for x, z, rad, col, st in L_all:
+    px, pz = f2(x, z); i, j = int(px), int(pz); R_ = rad * PX_
+    if not (25 <= i < S - 25 and 25 <= j < S - 25): continue
+    d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / R_ ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 2 * st)[..., None] * np.array(col, 'f4')
+S1 = 1024; top = np.zeros((S1, S1), 'f4'); im = Image.new('F', (S1, S1), 0); d = ImageDraw.Draw(im); g1 = lambda x, z: ((x + HALF) / 3.0, (z + HALF) / 3.0)
+for p, B in BUILD: d.polygon([g1(*q) for q in p.exterior.coords], fill=float(B.get('top', B.get('y0', 0) + 7)))
+bt = np.asarray(im); h1 = np.maximum(HF[:1024, :1024], 0.0); topo = np.maximum(bt, h1); svf = np.zeros_like(h1); nd = 12
+for a in range(nd):
+    an = 2 * math.pi * a / nd; mx = np.zeros_like(h1)
+    for st in (1, 2, 3, 4, 6, 8, 11, 15, 21, 30): dx, dz = int(round(math.cos(an) * st)), int(round(math.sin(an) * st)); sh = np.roll(np.roll(topo, -dz, 0), -dx, 1); mx = np.maximum(mx, (sh - h1 - 1.0) / (math.hypot(dx, dz) * 3.0))
+    svf += 1 / (1 + np.maximum(mx, 0) ** 2)
+svf /= nd; svf = np.where(bt > 0, np.nan, svf); w = np.isfinite(svf).astype('f4'); v = np.nan_to_num(svf); num, den_ = ndi.gaussian_filter(v, 1.1), ndi.gaussian_filter(w, 1.1); svf = np.where(den_ > 0.02, num / np.maximum(den_, 0.02), 0.75); svf = np.asarray(Image.fromarray(svf.astype('f4')).resize((S, S), Image.BICUBIC)).clip(0, 1)
+tr_ = np.zeros((S, S), 'f4')
+for c in cells.values():
+    for k_, l in c.props.items():
+        if not k_.startswith('tree'): continue
+        for p in l:
+            i, j = (int(v_) for v_ in f2(p[0], p[2])); R_ = 2.6 * p[4] * PX_ * (0.8 if 'pine' in k_ or 'spruce' in k_ or 'cypress' in k_ else 1.25); q = 6
+            if q <= i < S - q and q <= j < S - q: tr_[j - q:j + q + 1, i - q:i + q + 1] = np.maximum(tr_[j - q:j + q + 1, i - q:i + q + 1], np.clip(1.25 - np.hypot(*np.mgrid[-q:q + 1, -q:q + 1]) / R_, 0, 1))
+svf *= 1 - 0.35 * ndi.gaussian_filter(tr_, 1.2); lamp = np.dstack([np.clip(al / 1.6, 0, 1) ** 0.5, svf]); Image.fromarray((lamp * 255 + 0.5).astype('uint8'), 'RGBA').save(MAPD + '/lamp.png'); print('lamp map', round(time.time() - t0, 1), 's', len(L_all), 'lights', flush=True)
+GA = [np.asarray(Image.open(os.path.join(ROOT, 'build', 'ground', f'A{i:02d}.png')).convert('RGB').resize((8, 8), Image.BOX)).reshape(-1, 3).mean(0) / 255 for i in range(16)]; u2 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP, 0, HRES - 1); T2 = lambda F: ndi.map_coordinates(F, np.meshgrid(u2, u2, indexing='ij'), order=1); W2 = np.dstack([T2(W4[..., q]) for q in range(4)]); sat = sum(W2[..., q, None] * GA[l] for q, l in enumerate((6, 7, 10, 9)))
+lay_im = Image.new('L', (S * 2, S * 2), 255); d = ImageDraw.Draw(lay_im)
+for c in cells.values():
+    a = c.ground.arrays()
+    if a is None: continue
+    P, I_, L_, up = a['P'], a['I'], a['V'][:, 0], a['N'][:, 1]
+    for t in I_[up[I_[:, 0]] > 0.5]: d.polygon([f2(P[q, 0], P[q, 2], 2) for q in t], fill=int(L_[t[0]]))
+Ls = np.asarray(lay_im); lut = np.array(GA + [np.zeros(3)] * 240); cc = lut[Ls]; m2 = (Ls < 255).astype('f4')[..., None]; box = lambda A: (A[::2, ::2] + A[1::2, ::2] + A[::2, 1::2] + A[1::2, 1::2]) / 4; cc, m2 = box(cc * m2), box(m2); sat = sat * (1 - m2) + cc; nz2 = NZ.fbm(*[g / 9 for g in np.meshgrid(np.arange(S), np.arange(S))], 3); sat *= (1 + 0.10 * nz2)[..., None]; sat = sat * (1 - tr_[..., None] * 0.9) + tr_[..., None] * 0.9 * np.array([0.17, 0.235, 0.115]) * (1 + 0.25 * nz2[..., None]); sat = np.where((T2(HF) < 0.2)[..., None], sat * np.array([0.55, 0.68, 0.7]), sat); Image.fromarray((np.clip(sat, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + '/sat.png')
+gm = rast([(g_, int(255 * k)) for g_, k in LAWN]); tg = np.clip(W2[..., 0] + 0.75 * W2[..., 1], 0, 1) * (T2(HF) > 2.6); zm = rast([(zone, 255)]) > 0; rm = rast([(RS.buffer(0.8), 255)] + [(F.buffer(1), 255) for F, k, _ in FIELDS if k != 'orchard']) > 0; dens = np.where(zm, gm / 255.0, np.where(rm, 0, tg)); dens = np.where(rast([(sg.Point(v_[0], v_[1]).buffer({'farm': 14, 'quarry': 50, 'light': 6, 'lookout': 16}[k]), 255) for k, v_ in PADS.items()]) > 0, dens * 0.12, dens); solidm = rast([(p, 255) for p, _ in BUILD]) > 0; dens[solidm] = 0; kind_ = np.where(zm, 0.0, np.clip(W2[..., 1] + 0.25, 0, 1)); Image.fromarray((np.dstack([dens, zm * 1.0, kind_]) * 255).astype('uint8')).save(MAPD + '/grass.png')
+HF.astype('<f4').tofile(MAPD + '/height.f32'); HT.astype('<f4').tofile(MAPD + '/height_t.f32')
+# stylised map for the phone and minimap
+K = 2; im = Image.new('RGB', (S * K, S * K), (52, 78, 92)); d = ImageDraw.Draw(im); pg = lambda g, col: [(d.polygon([f2(*p, K) for p in q.exterior.coords], fill=col)) for q in geoms(g)]
+land_px = np.asarray(Image.fromarray(((T2(HF) > 0.0) * 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)) > 127; base = np.asarray(im).copy(); sh_ = np.clip(1 + 0.55 * (T2(gx_) + T2(gy_)), 0.72, 1.25); hil = np.array([98, 108, 86]) * sh_[..., None]; hil = np.asarray(Image.fromarray(np.clip(hil, 0, 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)); base[land_px] = hil[land_px]; im = Image.fromarray(base); d = ImageDraw.Draw(im); pg(zone, (74, 76, 78)); [pg(b['poly'], (92, 93, 92) if b['dist'] != 'suburb' else (96, 104, 88)) for b in blocks]; pg(land.intersection(sg.box(-560, 700, 1280, 1100)).difference(zone), (150, 138, 108))
+[pg(q, (84, 108, 78)) for q, _ in LAWN if q.area > 250]; pg(parkP, (78, 112, 74)); pg(pond, (60, 92, 108))
+for g in geoms(R) + geoms(RS): d.polygon([f2(*p, K) for p in g.exterior.coords], fill=(196, 194, 186)); [d.polygon([f2(*p, K) for p in h.coords], fill=(92, 93, 92)) for h in g.interiors]
+[pg(b['poly'], (92, 93, 92) if b['dist'] != 'suburb' else (94, 102, 86)) for b in blocks]; [pg(q, (84, 108, 78)) for q, _ in LAWN if q.area > 250]; pg(parkP, (78, 112, 74)); pg(pond, (60, 92, 108)); [d.line([f2(*q, K) for q in p_], fill=(150, 146, 130), width=int(3 * PX_ * K)) for p_ in paths]; [pg(p, (124, 122, 116) if B['main'] != 'house' else (120, 112, 102)) for p, B in BUILD]
+for e in edges:
+    if e['cls'] in ('blvd', 'ave'): d.line([f2(*p, K) for p in e['pts']], fill=(226, 214, 176), width=int(e['hw'] * 1.5 * PX_ * K))
+d.line([f2(*p, K) for p in XP], fill=(232, 160, 78), width=int(17 * PX_ * K)); d.rectangle([*f2(PX - 9, PZ, K), *f2(PX + 9, PZ + 205, K)], fill=(170, 150, 116)); d.rectangle([*f2(PX - 22, PZ + 161, K), *f2(PX + 22, PZ + 205, K)], fill=(170, 150, 116)); im.resize((S, S), Image.LANCZOS).save(MAPD + '/map.png'); print('map images', round(time.time() - t0, 1), 's', flush=True)
+# ------------------------------------------------------------ traffic lanes
+LANES = []; into = {}; outof = {}
+def ypt(e, p): return float(deck(*p)) if e['elev'] is not None else float(H(*p))
+for e in edges:
+    n_ = e['lanes']; L_ = float(np.hypot(*np.diff(e['pts'], axis=0).T).sum()); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); ta = min(ta + 4.6, L_ * 0.42) if ta > 2.5 else ta; tb = min(tb + 4.6, L_ * 0.42) if tb > 2.5 else tb; S_ = np.linspace(ta, L_ - tb, max(2, int(math.ceil((L_ - ta - tb) / 7.0)) + 1))
+    for dr_ in (1, -1):
+        for ln in range(n_):
+            off = {'st': 1.95, 'lane': 1.9, 'rural': 2.15, 'ramp': 0}.get(e['cls'], e['med'] + 0.35 + e['lw'] * (ln + 0.5)); pts = []
+            for s in (S_ if dr_ > 0 else S_[::-1]): p, v = along(e, s); r_ = np.array([-v[1], v[0]]) * dr_; q = p + r_ * off; pts.append((q[0], ypt(e, p), q[1]))
+            k = len(LANES); nt, nf = (e['b'], e['a']) if dr_ > 0 else (e['a'], e['b']); LANES.append(dict(p=np.array(pts), e=e['id'], ln=ln, nl=n_, v=e['v'], to=nt, frm=nf, cls=e['cls'])); into.setdefault(nt, []).append(k); outof.setdefault(nf, []).append(k)
+TURN = []
+def dirs(P, end): d_ = P[-1] - P[-2] if end else P[1] - P[0]; d_ = d_[[0, 2]]; return d_ / max(np.hypot(*d_), 1e-6)
+for n, inn in into.items():
+    for a in inn:
+        A = LANES[a]; da = dirs(A['p'], 1); A['next'] = []; opts = [b_ for b_ in outof.get(n, []) if LANES[b_]['e'] != A['e']] or outof.get(n, [])
+        for b_ in opts:
+            B = LANES[b_]; db = dirs(B['p'], 0); cr = da[0] * db[1] - da[1] * db[0]; dt_ = da @ db; kind = 0 if dt_ > 0.75 else (1 if cr > 0 else 2) if dt_ > -0.85 else 3        # + = right in x/z with z down
+            if kind == 0 and A['nl'] == B['nl'] and A['ln'] != B['ln']: continue
+            if kind == 0 and A['nl'] > B['nl'] and A['ln'] == 0 and B['nl'] == 1 and len(opts) > 2: pass
+            if kind == 1 and (A['ln'] != A['nl'] - 1 or B['ln'] != B['nl'] - 1): continue
+            if kind == 2 and (A['ln'] != 0 or B['ln'] != 0): continue
+            if kind == 3 and len(opts) > 1: continue
+            p0, p1 = A['p'][-1], B['p'][0]; D_ = np.linalg.norm(p1 - p0); m = max(3, int(D_ / 2.5) + 1); t = np.linspace(0, 1, m)[:, None]; k = D_ * (0.55 if kind in (1, 2) else 0.33); c0, c1 = p0 + np.array([da[0], 0, da[1]]) * k, p1 - np.array([db[0], 0, db[1]]) * k; Q = (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * c0 + 3 * (1 - t) * t ** 2 * c1 + t ** 3 * p1; A['next'].append((b_, kind, len(TURN))); TURN.append(Q)
+nosink = sum(1 for l in LANES if not l.get('next')); nid_ = {n: i for i, n in enumerate(nodes)}
+# ------------------------------------------------------------ pavements
+PN = []; PE = []; rings = []
+def padd(p, y): PN.append((float(p[0]), float(y), float(p[1]))); return len(PN) - 1
+for b in blocks:
+    p = b['poly'].difference(ramp).buffer(0); sw = b.get('sw', 3)
+    for g in geoms(p.buffer(-sw * 0.58)):
+        C = LY.resample(np.array(g.simplify(0.15).exterior.coords), 7.0)[:-1]
+        if len(C) < 4: continue
+        ids = [padd(c, hy(*c)) for c in C]; PE += [(ids[i], ids[(i + 1) % len(ids)], 0, 0) for i in range(len(ids))]
+for p_ in paths: C = LY.resample(np.asarray(p_), 6.0); C = [c for c in C if parkP.contains(sg.Point(c))]; ids = [padd(c, hy(*c)) for c in C]; PE += [(a, c, 0, 0) for a, c in zip(ids, ids[1:])]
+ids = [padd((PX + (5.5 if i % 2 else -5.5), PZ + 4 + i * 9.0), py_) for i in range(22)]; PE += [(a, c, 0, 0) for a, c in zip(ids, ids[1:])]; KT = cKDTree(np.array(PN)[:, [0, 2]]); base_n = len(PN)
+for x in (ids[0],): d_, i_ = KT.query(np.array(PN[x])[[0, 2]], k=8); [PE.append((x, int(q), 0, 0)) for q in i_ if q < ids[0]][:2]
+for n, L_ in deg.items():
+    if len(L_) < 3 or not isinstance(n, tuple): continue
+    for i in L_:
+        e = E[i]
+        if e['elev'] is not None or e['cls'] == 'rural': continue
+        end = 0 if e['a'] == n else 1; s = trims[(i, end)] + 2.0; p, v = along(e, s if end == 0 else e.get('len', 50) - s); r_ = np.array([-v[1], v[0]]); q = []
+        for sg_ in (-1, 1): d_, k = KT.query(p + r_ * sg_ * (e['hw'] + 1.4)); q.append(int(k) if d_ < 7 else -1)
+        if min(q) >= 0 and q[0] != q[1]: ax2 = 0 if abs(v[1]) > abs(v[0]) else 1; PE.append((q[0], q[1], 1, (sig[n] + 100 * ax2) if n in sig else -1))
+DU = {}                                                     # merge duplicate park/pavement joints
+Pn = np.array(PN); pr2 = cKDTree(Pn[:, [0, 2]]).query_pairs(2.6); PE += [(a, c, 0, 0) for a, c in pr2]
+print('graphs: lanes', len(LANES), 'turns', len(TURN), 'dead', nosink, 'walk nodes', len(PN), 'walk edges', len(PE), flush=True)
+def b64(a, t): import base64; return base64.b64encode(np.asarray(a, t).tobytes()).decode()
+lane_pts = np.vstack([l['p'] for l in LANES]); lo_ = np.r_[0, np.cumsum([len(l['p']) for l in LANES])]; turn_pts = np.vstack(TURN); to_ = np.r_[0, np.cumsum([len(t) for t in TURN])]; nx_ = [(k, *t) for k, l in enumerate(LANES) for t in l.get('next', [])]; no_ = np.zeros(len(LANES) + 1, int)
+for t in nx_: no_[t[0] + 1] += 1
+CLS = ['blvd', 'ave', 'st', 'lane', 'rural', 'hwy', 'ramp']; names = sorted({e['name'] for e in edges}); json.dump(dict(lane_pts=b64(lane_pts, '<f4'), lane_off=b64(lo_, '<i4'), lane_info=b64([(l['e'], l['ln'], l['nl'], nid_[l['to']], nid_[l['frm']], CLS.index(l['cls']), names.index(E[l['e']]['name']), int(l['v'] * 10)) for l in LANES], '<i4'), next_off=b64(np.cumsum(no_), '<i4'), next=b64([(t[1], t[2], t[3]) for t in nx_], '<i4'), turn_pts=b64(turn_pts, '<f4'), turn_off=b64(to_, '<i4'), node=b64([(*nodes[n], sig.get(n, -1.0)) for n in nodes], '<f4'), names=names, walk=b64(PN, '<f4'), walk_e=b64(PE, '<f4')), open(MAPD + '/graph.json', 'w'))
+json.dump(dict(poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
+# ------------------------------------------------------------ binaries: header json + raw arrays, positions relative to the cell centre
+def dump(path, surfs, extra=None, org=(0, 0, 0)):
+    hd = dict(s={}, x={}); blob = []; off = 0
+    def w(a): global _o; nonlocal off; b_ = a.tobytes(); b_ += b'\0' * (-len(b_) % 4); blob.append(b_); r = (off, len(b_)); off += len(b_); return r
+    for nm, S_ in surfs.items():
+        a = S_.arrays(nm in ('trim', 'roof'), nm in ('trim', 'roof', 'ground', 'terrain')) if S_ is not None else None
+        if a is None or not len(a['I']): continue
+        hd['s'][nm] = dict(n=len(a['P']), i=len(a['I']) * 3, P=w((a['P'] - np.asarray(org, 'f4')).astype('<f4')), N=w(a['N'].astype('<f4')), U=w(a['U'].astype('<f4')), V=w(a['V'].astype('<f4')), C=w(a['C']), I=w(a['I'].astype('<i4')))
+    for nm, a in (extra or {}).items(): hd['x'][nm] = [*w(a), list(a.shape)]
+    h = json.dumps(hd).encode(); h += b' ' * (-len(h) % 4); open(path, 'wb').write(struct.pack('<4sI', b'SLT1', len(h)) + h + b''.join(blob))
+KN = sorted({k for c in cells.values() for k in c.props}); json.dump(KN, open(MAPD + '/kinds.json', 'w')); tot = 0
+for (ci, cj) in sorted(set(cells) | set(TERR) | set(FAR)):
+    c = cells.get((ci, cj)); org = (-HALF + (ci + 0.5) * CELL, 0, -HALF + (cj + 0.5) * CELL); ex = {}
+    if c is not None:
+        if c.cn: V_, I_ = np.vstack(c.cp), np.vstack(c.ci); a_, b_, c_ = V_[I_[:, 0]], V_[I_[:, 1]], V_[I_[:, 2]]; k = np.linalg.norm(np.cross(b_ - a_, c_ - a_), axis=1) > 1e-4; ex['col'] = (V_[I_[k]].reshape(-1, 3) - np.array(org)).astype('<f4')
+        for k_, l in c.props.items(): A = np.array(l, 'f8'); A[:, 0] -= org[0]; A[:, 2] -= org[2]; ex['p:' + k_] = A.astype('<f4')
+    dump(f'{OUTD}/c_{ci}_{cj}.bin', dict(facade=c.facade, roof=c.roof, ground=c.ground, decal=c.decal, trim=c.trim, atlas=c.atlas, terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))) if c is not None else dict(terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))), ex, org); tot += os.path.getsize(f'{OUTD}/c_{ci}_{cj}.bin')
+print('export', round(time.time() - t0, 1), 's', len(os.listdir(OUTD)), 'cells', round(tot / 1e6, 1), 'MB raw', flush=True)

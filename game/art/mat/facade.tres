@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/facade.gdshader" id="1_2l3y6"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/facade_a.png" id="2_cmq2e"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/facade_b.png" id="3_cpeng"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_2l3y6")
+shader_parameter/ta = ExtResource("2_cmq2e")
+shader_parameter/tb = ExtResource("3_cpeng")
+shader_parameter/tile = PackedVector4Array(3.2, 3.4, 0.156, 0.74, 4.2, 3.6, 0.327, 0.453, 3, 3.6, 0.16, 0.752, 3.2, 3.4, 0.121, 0.55, 4, 3.5, 0.473, 0.43, 3, 3.6, 0.412, 0.522, 3, 3.8, 0.691, 0, 3.2, 3.8, 0.636, 0, 3, 3.8, 0.261, 0.569, 4.2, 3.2, 0.41, 0.454, 3.6, 2.9, 0.204, 0.704, 4.6, 4.4, 0.363, 0.452, 3, 3, 0, 0.999, 4, 4.2, 0.154, 0.772, 3, 2.9, 0, 1, 3.2, 2.9, 0.109, 0.589, 3.2, 3.4, 0, 1, 3.2, 3.2, 0, 1, 3, 3.7, 0.81, 0, 3.8, 3.4, 0.255, 0.629, 2.8, 3.6, 0.589, 0.296, 3.6, 3.4, 0.282, 0.644, 5, 4.3, 0.483, 0.195, 4.8, 4.3, 0.35, 0.014, 5, 4.3, 0.455, 0.402, 4.2, 4.3, 0, 0.317, 5, 4.6, 0.567, 0.007, 3.6, 4.4, 0.161, 0.777, 3.6, 4, 0.033, 0.617, 5, 4.8, 0, 0.435, 3.2, 2.9, 0.034, 0.624, 4.2, 2.9, 0, 0.298)
+shader_parameter/detail = null

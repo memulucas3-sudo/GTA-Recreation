@@ -1,0 +1,107 @@
+class_name CityWorld extends Node3D
+## Owns everything that makes up Port Maren: skyline, streamed cells, props, plants, grass, sea and sky.
+signal cell_loaded(key: Vector2i)
+const CELL := 192.0
+const DIR := "res://world/cells/c_%d_%d.res"
+var far: FarData; var graph: CityGraph; var sky: SkyRig; var props: PropField; var water: MeshInstance3D; var grass: MultiMeshInstance3D; var grass_mat: ShaderMaterial; var tree_nodes: Array[MultiMeshInstance3D] = []; var tree_mat: ShaderMaterial
+var cells := {}; var index := {}; var far_ground := {}; var pending := {}; var build_q: Array = []
+var focus := Vector3.ZERO; var focus_vel := Vector3.ZERO; var radius := 200.0; var col_radius := 120.0; var _t := 0.0; var active := true
+class Cell:
+	var key: Vector2i; var data: CellData; var node: Node3D; var body: StaticBody3D; var parts := 0
+static func key_of(p: Vector3) -> Vector2i: return Vector2i(int(floor((p.x + 1536.0) / CELL)), int(floor((p.z + 1536.0) / CELL)))
+static func cdist(c: Vector2i, p: Vector3) -> float: var dx := maxf(maxf(-1536.0 + c.x * CELL - p.x, p.x + 1536.0 - (c.x + 1) * CELL), 0.0); var dz := maxf(maxf(-1536.0 + c.y * CELL - p.z, p.z + 1536.0 - (c.y + 1) * CELL), 0.0); return sqrt(dx * dx + dz * dz)
+static func origin(c: Vector2i) -> Vector3: return Vector3(-1536.0 + (c.x + 0.5) * CELL, 0, -1536.0 + (c.y + 0.5) * CELL)
+func setup() -> void:
+	graph = load("res://world/graph.res"); far = load("res://world/far.res"); sky = SkyRig.new(); add_child(sky); props = PropField.new(); props.world = self; add_child(props); props.setup()
+	for i in far.cells.size():
+		var c := far.cells[i]; index[c] = i
+		for m in [far.base[i], far.ground[i]]:
+			if m == null: continue
+			var mi := MeshInstance3D.new(); mi.mesh = m; mi.position = origin(c); add_child(mi)
+			if m == far.ground[i]: far_ground[c] = mi; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_far_trees(); _water(); _grass()
+func height(x: float, z: float) -> float:
+	var h := graph.height; var u := clampf((x + 1536.0) / 3.0, 0.0, 1023.99); var v := clampf((z + 1536.0) / 3.0, 0.0, 1023.99); var i := int(u); var j := int(v); var fx := u - i; var fz := v - j; var k := j * 1025 + i
+	return lerpf(lerpf(h[k], h[k + 1], fx), lerpf(h[k + 1025], h[k + 1026], fx), fz)
+func _far_trees() -> void:
+	var qm := ArrayMesh.new(); var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)]); a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK]); a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 2, 1, 0, 3, 2]); qm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	tree_mat = ShaderMaterial.new(); tree_mat.shader = load("res://shaders/treefar.gdshader"); tree_mat.set_shader_parameter("ta", load("res://art/tex/tree_a.png")); tree_mat.set_shader_parameter("tb", load("res://art/tex/tree_b.png")); tree_mat.set_shader_parameter("height", PackedFloat32Array([14.337548966217, 13.4756814949036, 12.86322, 17.4123684677124, 17.493, 14.484, 8.93826, 7.84184639167786, 12.0462, 8.2059])); qm.surface_set_material(0, tree_mat); var bl := {}
+	for i in far.cells.size():
+		var t := far.trees[i]; var b := far.cells[i] / 4; var buf: PackedFloat32Array = bl.get(b, PackedFloat32Array())
+		for k in range(0, t.size(), 6): buf.append_array([1, 0, 0, t[k], 0, 1, 0, t[k + 1], 0, 0, 1, t[k + 2], t[k + 4], t[k + 5], t[k + 3], fposmod(sin(t[k] * 12.9898 + t[k + 2] * 78.233) * 43758.5453, 1.0)])
+		bl[b] = buf
+	for b in bl:
+		if bl[b].is_empty(): continue
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = qm; mm.instance_count = bl[b].size() / 16; mm.buffer = bl[b]; var o := origin(b * 4) - Vector3(96, 0, 96); mm.custom_aabb = AABB(o + Vector3(-12, -5, -12), Vector3(792, 320, 792)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); tree_nodes.append(mi)
+func _water() -> void:
+	var P := PackedVector3Array(); var I := PackedInt32Array(); var n := 40; var rg := 22
+	for r in rg + 1:
+		var R := 6000.0 * pow(float(r) / rg, 3.2)
+		for k in n: var an := TAU * k / n; P.append(Vector3(cos(an) * R, 0, sin(an) * R))
+	for r in rg:
+		for k in n: var a := r * n + k; var b := r * n + (k + 1) % n; I.append_array([a, a + n, b, b, a + n, b + n])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = P; var N := PackedVector3Array(); N.resize(P.size()); N.fill(Vector3.UP); arr[Mesh.ARRAY_NORMAL] = N; arr[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	water = MeshInstance3D.new(); water.mesh = m; var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); wm.set_shader_parameter("hmap", load("res://art/tex/shore.png")); water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; water.extra_cull_margin = 16000; water.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(water)
+func _grass() -> void:
+	var im := Image.create_from_data(1025, 1025, false, Image.FORMAT_RF, graph.height.to_byte_array()); grass_mat = ShaderMaterial.new(); grass_mat.shader = load("res://shaders/grass.gdshader"); grass_mat.set_shader_parameter("ta", load("res://art/tex/leaf_a.png")); grass_mat.set_shader_parameter("hf", ImageTexture.create_from_image(im)); grass_mat.set_shader_parameter("dens", load("res://art/tex/grass.png"))
+	grass = MultiMeshInstance3D.new(); grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; grass.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(grass); set_grass(4200, 56.0)
+func set_grass(n: int, span: float) -> void:
+	grass.visible = n > 0
+	if n <= 0: return
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var U := PackedVector2Array(); var I := PackedInt32Array()
+	for q in 2:
+		var d := Vector3(cos(q * PI / 2.0), 0, sin(q * PI / 2.0)) * 0.36; var o := P.size(); P.append_array([-d, d, d + Vector3.UP, -d + Vector3.UP]); U.append_array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]); I.append_array([o, o + 2, o + 1, o, o + 3, o + 2])
+		for k in 4: N.append(Vector3.UP)
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = P; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, grass_mat); grass_mat.set_shader_parameter("span", span)
+	var b := PackedFloat32Array(); b.resize(n * 16); var r := RandomNumberGenerator.new(); r.seed = 7
+	for i in n: var k := i * 16; b[k] = 1; b[k + 5] = 1; b[k + 10] = 1; b[k + 12] = r.randf(); b[k + 13] = r.randf(); b[k + 14] = float(i) / n; b[k + 15] = r.randf()
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = m; mm.instance_count = n; mm.buffer = b; mm.custom_aabb = AABB(Vector3(-2000, -50, -2000), Vector3(4000, 700, 4000)); grass.multimesh = mm
+func _process(dt: float) -> void:
+	if not active: return
+	var c := get_viewport().get_camera_3d()
+	if c: water.global_position = Vector3(c.global_position.x, 0, c.global_position.z)
+	_t -= dt
+	if _t <= 0.0: _t = 0.2; _want()
+	_poll(); _build(1)
+func _want() -> void:
+	var p := focus + focus_vel * 1.2; var k := key_of(p); var n := int(ceil(radius / CELL)) + 1
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			var c := k + Vector2i(i, j)
+			if not index.has(c) or cells.has(c) or pending.has(c) or minf(cdist(c, p), cdist(c, focus)) > radius: continue
+			pending[c] = 1; ResourceLoader.load_threaded_request(DIR % [c.x, c.y], "", false, ResourceLoader.CACHE_MODE_IGNORE)
+	for c in cells.keys():
+		if cdist(c, focus) > radius + 50.0 and cdist(c, p) > radius + 50.0: _drop(c)
+		else:
+			var ce: Cell = cells[c]; var near := minf(cdist(c, focus), cdist(c, p)) < col_radius
+			if near and ce.body == null and not build_q.has(ce): build_q.append(ce)
+			elif not near and ce.body != null and cdist(c, focus) > col_radius + 60.0: ce.body.queue_free(); ce.body = null; ce.parts = 0
+func _poll() -> void:
+	for c in pending.keys():
+		var st := ResourceLoader.load_threaded_get_status(DIR % [c.x, c.y])
+		if st == ResourceLoader.THREAD_LOAD_LOADED: pending.erase(c); _add(c, ResourceLoader.load_threaded_get(DIR % [c.x, c.y])); return
+		elif st != ResourceLoader.THREAD_LOAD_IN_PROGRESS: pending.erase(c)
+func _add(c: Vector2i, d: CellData) -> void:
+	var ce := Cell.new(); ce.key = c; ce.data = d; ce.node = Node3D.new(); ce.node.position = origin(c); add_child(ce.node); cells[c] = ce
+	if d.mesh: var mi := MeshInstance3D.new(); mi.mesh = d.mesh; ce.node.add_child(mi)
+	if far_ground.has(c): far_ground[c].visible = false
+	props.cell_added(ce); cell_loaded.emit(c)
+func _drop(c: Vector2i) -> void:
+	var ce: Cell = cells[c]; build_q.erase(ce); props.cell_removed(ce); ce.node.queue_free(); cells.erase(c)
+	if ce.body: ce.body = null
+	if far_ground.has(c): far_ground[c].visible = true
+func _build(n: int) -> void:
+	while n > 0 and build_q.size():
+		var ce: Cell = build_q[0]
+		if ce.body == null: ce.body = StaticBody3D.new(); ce.body.collision_layer = 1; ce.body.collision_mask = 0; ce.parts = 0; ce.node.add_child(ce.body)
+		if ce.parts < ce.data.faces.size():
+			var f := ce.data.faces[ce.parts]; ce.parts += 1
+			if f.size(): var s := ConcavePolygonShape3D.new(); s.set_faces(f); var cs := CollisionShape3D.new(); cs.shape = s; ce.body.add_child(cs); n -= 1
+		if ce.parts >= ce.data.faces.size(): build_q.pop_front()
+func prime(p: Vector3, col := true) -> void:
+	## Loads everything around p at once (start of game, teleports, screenshots).
+	focus = p; focus_vel = Vector3.ZERO; _want()
+	for c in pending.keys(): var d: CellData = ResourceLoader.load_threaded_get(DIR % [c.x, c.y]); pending.erase(c); _add(c, d)
+	if col: _want(); _build(1000)
+	props.flush()
+func has_ground(p: Vector3) -> bool: var c: Cell = cells.get(key_of(p)); return c != null and c.body != null and c.parts >= c.data.faces.size()

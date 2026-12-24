@@ -1,0 +1,7 @@
+extends SceneTree
+## build/world/maps -> res://world/graph.res (lanes, pavements, places, heights) and the shore map for the water shader.
+func _init() -> void:
+	var src := ProjectSettings.globalize_path("res://").path_join("../build/world/maps/"); var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src + "graph.json")); var g := CityGraph.new(); var raw := func(k: String) -> PackedByteArray: return Marshalls.base64_to_raw(j[k])
+	g.lane_pts = raw.call("lane_pts").to_vector3_array(); g.lane_off = raw.call("lane_off").to_int32_array(); g.lane_info = raw.call("lane_info").to_int32_array(); g.next_off = raw.call("next_off").to_int32_array(); g.nexts = raw.call("next").to_int32_array(); g.turn_pts = raw.call("turn_pts").to_vector3_array(); g.turn_off = raw.call("turn_off").to_int32_array(); g.node = raw.call("node").to_vector3_array(); g.names = PackedStringArray(j.names); g.walk = raw.call("walk").to_vector3_array(); g.walk_e = raw.call("walk_e").to_float32_array()
+	g.places = JSON.parse_string(FileAccess.get_file_as_string(src + "places.json")); g.height = FileAccess.get_file_as_bytes(src + "height.f32").to_float32_array(); ResourceSaver.save(g, "res://world/graph.res", ResourceSaver.FLAG_COMPRESS)
+	print("lanes ", g.lane_off.size() - 1, " walk ", g.walk.size(), " edges ", g.walk_e.size() / 4, " heights ", g.height.size(), "  ", FileAccess.get_file_as_bytes("res://world/graph.res").size() / 1e6, " MB"); quit()

@@ -1,0 +1,18 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx;
+// Baked leaf cards. UV2 = (flutter, season), COLOR = tint * 0.8, occlusion.
+#include "res://shaders/world.gdshaderinc"
+#include "res://shaders/plant.gdshaderinc"
+uniform sampler2D ta : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D tb : filter_linear_mipmap, repeat_disable;
+varying vec3 wp; varying vec3 tint; varying float ao; varying float hy;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz; float h = h21(o.xz * 1.37 + 3.1); vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec3 d = plant_wind(VERTEX, w, o, UV2.x, h, TIME); hy = w.y - o.y;
+	VERTEX += (inverse(mat3(MODEL_MATRIX)) * d); wp = w + d; float s = h21(o.zx * 0.73); tint = COLOR.rgb * 1.25 * mix(0.84, 1.14, h); tint *= mix(vec3(1.0), vec3(1.5, 1.02, 0.55), UV2.y * smoothstep(0.62, 1.0, s)); ao = COLOR.a;
+}
+void fragment() {
+	vec4 A = texture(ta, UV, -0.6); vec2 dx = dFdx(UV) * 2048.0, dy = dFdy(UV) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); ALPHA = A.a * (1.0 + mip * 0.07); ALPHA_SCISSOR_THRESHOLD = 0.5;
+	vec4 B = texture(tb, UV); vec3 N = normalize(FRONT_FACING ? NORMAL : -NORMAL); vec2 nxy = (B.xy * 2.0 - 1.0) * 0.55; mat3 F = frame(N, VERTEX, UV); vec3 n = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
+	vec3 alb = A.rgb * tint; vec4 L = street_light(wp.xz); float wet = g_wet; NORMAL = n; ALBEDO = alb * mix(1.0, 0.8, wet); ROUGHNESS = mix(0.62, 0.32, wet); SPECULAR = 0.3; BACKLIGHT = alb * vec3(0.95, 1.05, 0.5) * B.b * 0.75;
+	AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = alb * L.rgb * g_night * smoothstep(10.0, 3.0, hy) * 0.9 * ao;
+}
