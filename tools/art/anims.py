@@ -116,6 +116,21 @@ def climb():
             up = (k if sd == 'r' else k * 0.55); q.leg(sd, [sx * 0.11, max(0.08 + py - 0.05 + 0.25 * up * (1.2 - up), 0.076) if py < 1.0 else L + 0.076, pz + 0.18 * up - 0.12 * w], pitch=-20 * w)
         s.append((t, q))
     return keys(s)
+@anim
+def ladder():
+    """Opposite hand and foot hold a rung while the other pair reaches for the next one; 0.6 m of ladder a turn, the ladder 0.40 m in front."""
+    s = []; T = 0.95; D = 0.60; N = 20; hold_ = 0.62; sm = lambda x: x * x * (3 - 2 * x)
+    def at(u):                                               # height of a limb above its lowest hold, and how far it is off the rung
+        u %= 1.0
+        if u < hold_: return D * hold_ * (1 - u / hold_), 0.0
+        w = (u - hold_) / (1 - hold_); return D * hold_ * sm(w), np.sin(np.pi * w)
+    for k in range(N + 1):
+        u = k / N; sw = np.sin(2 * np.pi * u); q = Pose(); q.body(rx(7) @ ry(4 * sw) @ rz(2.5 * sw), rx(10) @ ry(-6 * sw), rx(-16) @ ry(-3 * sw)); q.P = J[0] + [0.018 * sw, 0.012 * np.cos(4 * np.pi * u), -0.02]
+        for sd, ph in (('l', 0.0), ('r', 0.5)):
+            sx = 1 if sd == 'l' else -1; h, off = at(u + ph); q.arm(sd, [sx * 0.19, 1.34 + h, 0.33 - 0.07 * off], (0.8, -0.9, -0.5), (-sx * 0.15, 0.55, 0.8), (-sx, 0.1, 0.1), GRIP if off < 0.35 else OPEN)
+            h, off = at(u + ph + 0.5); q.leg(sd, [sx * 0.13, 0.12 + h, 0.24 - 0.10 * off], (0.35, 0, 1), pitch=-4 - 10 * off, yaw=6)
+        s.append((T * u, q))
+    c = keys(s, True, True); c.speed = D / T; return c
 # ------------------------------------------------------------------ people being people
 @anim
 def talk(): return still(retarget('19_08', 1.0, 8.2), 3.5, 6.8, 0, 7.2)

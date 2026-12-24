@@ -67,6 +67,7 @@ func fire(who: Object, gun: String, from: Vector3, dir: Vector3, spread := 0.01)
 		Game.fx.muzzle(from, dir, k); var r := dir.cross(Vector3.UP).normalized()
 		if I.kind == "gun" and gun != "revolver": Game.fx.casing(from - dir * 0.35, r, gun == "shotgun")
 	if Game.audio: Game.audio.shot(I.get("snd", "pistol"), from)
+	if Game.amb: Game.amb.noise(from, 60.0)
 	if I.kind == "rocket": _launch(who, from, cone(dir, spread)); return
 	var skip := _skip(who)
 	for i in int(I.get("pellets", 1)): _bullet(who, from, cone(dir, spread), I.dmg, float(I.get("range", 220.0)), skip, i < 3)
@@ -89,7 +90,8 @@ func _bullet(who: Object, from: Vector3, d: Vector3, dmg: float, rng: float, ski
 func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := false) -> void:
 	var c: Object = h.collider; var p: Vector3 = h.position; var n: Vector3 = h.normal
 	if c is Vehicle:
-		c.damage(dmg * (1.0 if shot else 1.4), p, d, by)
+		var gone_: bool = c.dead; c.damage(dmg * (1.0 if shot else 1.4), p, d, by)
+		if by == Game.player and Game.hud and not gone_: Game.hud.hitmark(c.dead)
 		if shot: _through(c, p, d, dmg, by)
 		if Game.fx:
 			if shot: Game.fx.bullet(p, n, d, "car")

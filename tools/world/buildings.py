@@ -121,12 +121,15 @@ def emit(o, B, H, party, r):
             else:
                 nb = max(1, int(round(L_ / fw))); wall(o.facade, a, b, y, top, mi, nb, 0, fl, tint, seed + ti_ * 0.013, ya); nor = np.array([(b - a)[1], -(b - a)[0]]) / L_; bw = L_ / nb
                 if B['main'] == 'hotel_slider' and k == 'street':
-                    A = rk.get('balcony', round(min(bw * 0.7, 3.2), 1))
-                    for f in range(fl):
-                        for q in range(nb):
-                            t = (q + 0.5 + (0.0595)) / nb; c = a + (b - a) * t; put(o.trim, A, (c[0], y + f * fh + 0.05, c[1]), yawof(nor))
+                    if nb >= 3 and (seed * 7.3) % 1.0 < 0.6:           # one long balcony per floor
+                        A = rk.get('balcony_long', round(L_ - 1.0, 1), nb); c = (a + b) / 2; [put(o.trim, A, (c[0], y + f * fh + 0.05, c[1]), yawof(nor)) for f in range(fl)]
+                    else:
+                        A, A2 = (rk.get(n_, round(min(bw * 0.7, 3.2), 1)) for n_ in ('balcony', 'balcony_hi'))
+                        for f in range(fl):
+                            for q in range(nb):
+                                t = (q + 0.5 + (0.0595)) / nb; c = a + (b - a) * t; put(o.trim, A if f < 3 else A2, (c[0], y + f * fh + 0.05, c[1]), yawof(nor))
                 if B['main'] in ('brick_sash', 'brick_loft', 'brick_arch') and k == 'street' and L_ > 8 and r.random() < 0.3:
-                    c = a + (b - a) * ((nb // 2 + 0.5) / nb); A = rk.get('escape', round(fh, 2)); [put(o.trim, A, (c[0] + nor[0] * 0.02, y + f * fh + 0.45, c[1] + nor[1] * 0.02), yawof(nor)) for f in range(fl)]
+                    c = a + (b - a) * ((nb // 2 + 0.5) / nb); A, A2 = rk.get('escape', round(fh, 2)), rk.get('escape_hi', round(fh, 2)); [put(o.trim, A if f < 3 else A2, (c[0] + nor[0] * 0.02, y + f * fh + 0.45, c[1] + nor[1] * 0.02), yawof(nor)) for f in range(fl)]
                 if B['main'] == 'limestone_deco' and k == 'street':
                     for f in range(6, fl, 7): ring(o.trim, np.array([a, b]), y + f * fh - 0.12, [(0, 0), (0.22, 0.06), (0.22, 0.2), (0, 0.26)], trim, [True, False])
         cr = {'classic': [(0, -0.75), (0.08, -0.72), (0.1, -0.4), (0.32, -0.3), (0.55, -0.05), (0.6, 0.12), (0, 0.16)], 'metal': [(0, -0.9), (0.12, -0.85), (0.12, -0.3), (0.42, -0.1), (0.42, 0.06), (0, 0.1)], 'eave': [(0, -0.2), (0.6, -0.1), (0.66, 0.02), (0, 0.12)], 'deco': [(0, -1.1), (0.1, -1.0), (0.1, -0.7), (0.18, -0.65), (0.18, -0.3), (0.26, -0.25), (0.26, 0.05), (0, 0.08)], 'plain': [(0, -0.12), (0.1, -0.1), (0.1, 0.05), (0, 0.06)], 'glass': [(0, -0.06), (0.06, -0.05), (0.06, 0.04), (0, 0.05)]}[st[5]]

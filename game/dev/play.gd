@@ -108,6 +108,7 @@ func _run() -> void:
 					var m := await _ms(); print("  without %s: %.2f ms (saves %.2f)" % [k, m, base - m])
 					for x in st: x[0].process_mode = x[1]
 			"cost": await _cost()
+			"quality": Store.set_.quality = int(a[1]); Store.apply(false); print("quality ", a[1])
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
 func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)
@@ -122,7 +123,7 @@ func _ri() -> PackedInt64Array:
 	var v := get_viewport().get_viewport_rid(); var o := PackedInt64Array(); for t in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]: for k in [RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME]: o.append(RenderingServer.viewport_get_render_info(v, t, k))
 	return o
 func _cost() -> void:
-	var W: CityWorld = main.world; var G := {"city": [], "rooms": [], "far city": [], "far trees": W.tree_nodes.duplicate(), "grass": [W.grass], "water": [W.water], "cars": Vehicle.live.duplicate(), "people": Game.crowd.peds.duplicate() + [main.pl], "fx": [Game.fx], "props trees": [], "props plants": [], "props other": []}
+	var W: CityWorld = main.world; var G := {"city": [], "rooms": [], "far city": [], "far trees": W.tree_nodes.duplicate(), "grass": [W.grass], "water": [W.water], "cars": Vehicle.live.duplicate(), "people": Game.crowd.peds.duplicate() + [main.pl], "fx": [Game.fx], "props trees": [], "props plants": [], "props other": [], "parked": Game.traffic.mm.values()}
 	for c in W.cells:
 		for m in W.cells[c].node.get_children(): if m is MeshInstance3D: G["rooms" if m.mesh == W.cells[c].data.room else "city"].append(m)
 	for m in W.get_children(): if m is MeshInstance3D and m != W.water: G["far city"].append(m)

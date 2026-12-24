@@ -27,6 +27,22 @@ def escape(fh):
     return M
 def balcony(w):
     M = Mesh(); d = 1.35; s = Mat('#d6d2c6', 0.85, 0, 'concrete'); M.box((-w / 2, -d, -0.16), (w / 2, 0, 0.02), 0, s, skip='Y'); r = Mat('#b9bdbd', 0.3, 0, 'galv'); g = Mat('#9fb8b8', 0.12); y = -d + 0.04; x = w / 2 - 0.04; M.add([(-x, y, 0.06), (x, y, 0.06), (x, y, 0.98), (-x, y, 0.98)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, g); [M.add([(q, y, 0.06), (q, 0, 0.06), (q, 0, 0.98), (q, y, 0.98)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, g) for q in (-x, x)]; M.box((-w / 2, -d, 0.98), (w / 2, -d + 0.07, 1.04), 0, r, skip='xX'); [M.box((q - 0.03, -d + 0.07, 0.98), (q + 0.03, 0, 1.04), 0, r, skip='yY') for q in (-x, x)]; return M
+def escape_hi(fh):
+    """The same fire escape for the upper storeys: fewer bars, steps two at a time."""
+    M = Mesh(); w = 1.7; d = 1.15; M.box((-w, -d, -0.05), (w, 0, 0.0), 0, BLK, skip='Y'); M.box((-w, -d - 0.015, 0.98), (w, -d + 0.015, 1.02), 0, BLK, skip='xXy'); M.add([(-w, -d, 0.5), (w, -d, 0.5), (w, -d, 0.535), (-w, -d, 0.535)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, BLK)
+    for x in (-w, w): M.add([(x, -d, 0.96), (x, 0, 0.96), (x, 0, 1.01), (x, -d, 1.01)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, BLK); M.add([(x, -d, -0.05), (x, 0, -0.75), (x, 0, -0.6), (x, -d + 0.15, -0.05)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, BLK)
+    [M.add([(x - 0.016, -d, 0), (x + 0.016, -d, 0), (x + 0.016, -d, 1.0), (x - 0.016, -d, 1.0)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, BLK) for x in np.linspace(-w, w, 6)]
+    n = 9; [M.add([(-0.95 + 1.9 * i / n, -0.98, fh * i / n), (-0.71 + 1.9 * i / n, -0.98, fh * i / n), (-0.71 + 1.9 * i / n, -0.38, fh * i / n), (-0.95 + 1.9 * i / n, -0.38, fh * i / n)], [(3, 2, 1, 0)], False, BLK) for i in range(1, n, 2)]
+    for y in (-0.98, -0.36): M.add([(-0.95, y, 0), (-0.82, y, 0), (1.2, y, fh), (1.07, y, fh)], [(0, 1, 2, 3), (3, 2, 1, 0)], False, BLK)
+    return M
+def balcony_hi(w):
+    """Balcony seen from far below: slab, glass and the front rail only."""
+    M = Mesh(); d = 1.35; s = Mat('#d6d2c6', 0.85, 0, 'concrete'); M.box((-w / 2, -d, -0.16), (w / 2, 0, 0.02), 0, s, skip='Y'); r = Mat('#b9bdbd', 0.3, 0, 'galv'); g = Mat('#9fb8b8', 0.12); y = -d + 0.04; x = w / 2 - 0.04; M.add([(-x, y, 0.06), (x, y, 0.06), (x, y, 0.98), (-x, y, 0.98)], [(0, 1, 2, 3)], False, g); M.add([(-x, 0, 0.06), (-x, y, 0.06), (-x, y, 0.98), (-x, 0, 0.98)], [(0, 1, 2, 3)], False, g); M.add([(x, y, 0.06), (x, 0, 0.06), (x, 0, 0.98), (x, y, 0.98)], [(0, 1, 2, 3)], False, g); M.box((-w / 2, -d, 0.98), (w / 2, -d + 0.07, 1.04), 0, r, skip='xXY'); return M
+def balcony_long(w, nb):
+    """One balcony along the whole front, a screen between every two rooms."""
+    M = balcony(w); d = 1.35; s = Mat('#cfcabd', 0.8, 0, 'smooth')
+    for i in range(1, nb): x = -w / 2 + w * i / nb; M.add([(x, -d + 0.06, 0.02), (x, 0, 0.02), (x, 0, 2.2), (x, -d + 0.3, 2.2), (x, -d + 0.06, 1.7)], [(0, 1, 2, 3, 4), (4, 3, 2, 1, 0)], False, s)
+    return M
 def awning(w, col, col2):
     M = Mesh(); n = max(3, int(w / 0.8)); 
     for i in range(n):

@@ -278,6 +278,19 @@ def can(): o = np.zeros(int(0.9 * SR)); place(o, knock(), 0.0, 0.8); place(o, cl
 @reg()
 def eat(): return ui_eat()
 @reg()
+def groan():                                             # fifteen hundred tons of steel giving way under water
+    t = T(9.0); r = rng(91); o = np.zeros(len(t))
+    for f, a, p in ((46, 1.0, 0.0), (71, 0.8, 1.3), (113, 0.55, 2.1), (168, 0.35, 0.4), (263, 0.18, 3.0)): w = 1 + 0.05 * np.sin(2 * pi * 0.23 * t + p) + 0.035 * filt(r.standard_normal(len(t)), None, 1.6) * 6; o += a * np.sin(2 * pi * np.cumsum(f * w) / SR) * (0.35 + 0.65 * np.clip(np.sin(2 * pi * 0.31 * t + p * 2), 0, 1) ** 2)
+    rub = filt(r.standard_normal(len(t)), 180, 900) * np.clip(filt(r.standard_normal(len(t)), None, 5) * 9, 0, 1) ** 1.5; gur = filt(r.standard_normal(len(t)), 90, 700) * (0.4 + 0.6 * np.clip(filt(r.standard_normal(len(t)), 3, 14) * 14, 0, 1)); e = np.minimum(t / 0.6, 1) * np.clip((9.0 - t) / 2.4, 0, 1)
+    return norm(room(sat(o * 0.7 + rub * 1.2, 1.6), 1.6, 0.4)[:len(t)] * e + gur * 0.55 * e, 0.8)
+@reg()
+def flutter():                                           # a handful of birds going up at once
+    o = np.zeros(int(1.5 * SR)); r = rng(77)
+    for b in range(6):
+        at = r.uniform(0, 0.22); per = r.uniform(0.060, 0.078)
+        for i in range(15): n = T(0.055); place(o, filt(r.standard_normal(len(n)), 260, 2600) * env(n, 0.006, 0.012), at + i * per * (1 + 0.012 * i) + r.uniform(0, 0.006), np.exp(-i / 6.5) * r.uniform(0.6, 1.0))
+    return norm(tail(o, 0.2), 0.5)
+@reg()
 def static(): t = T(0.35); return norm(filt(noise(0.35, 10), 400, 6000) * np.hanning(len(t)) + np.sin(2 * pi * np.cumsum(500 + 2500 * t) / SR) * np.hanning(len(t)) * 0.25, 0.4)
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); L = sys.argv[1:] or list(REG); s = 0; b = 0

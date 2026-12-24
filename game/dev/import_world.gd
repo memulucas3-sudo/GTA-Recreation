@@ -9,8 +9,11 @@ func _init() -> void:
 	for f in DirAccess.get_files_at(src):
 		var key := f.get_basename()
 		if only.size() and only[0] != "far" and not only.has(key): continue
-		var ij := Vector2i(int(key.split("_")[1]), int(key.split("_")[2])); var d := read(src + f)
-		var m := build(d, ["ground", "terrain", "decal", "trim", "atlas"], true); var c := CellData.new(); c.mesh = m; c.room = build(d, ["room"], false)
+		var isl := key == "ship"; var ij := Vector2i(99, 99) if isl else Vector2i(int(key.split("_")[1]), int(key.split("_")[2])); if isl: key = "c_99_99"
+		var d := read(src + f)
+		var m := build(d, ["ground", "terrain", "decal", "atlas"], true); var c := CellData.new(); c.mesh = m
+		for k in 4: var tq := build(d, ["trim%d" % k], true); if tq: c.trims.append(tq)
+		c.room = build(d, ["room"], false)
 		if d.h.x.has("col"):
 			var fa := blob(d, d.h.x.col).to_vector3_array(); maxf = maxi(maxf, fa.size() / 3); var pt := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 			for i in range(0, fa.size(), 3): var m3 := (fa[i] + fa[i + 1] + fa[i + 2]) / 3.0; pt[int(m3.x > 0) + 2 * int(m3.z > 0)].append_array(fa.slice(i, i + 3))
@@ -18,7 +21,7 @@ func _init() -> void:
 		var ft := PackedFloat32Array()
 		for k in d.h.x:
 			if not k.begins_with("p:"): continue
-			var a: PackedFloat32Array = blob(d, d.h.x[k]).to_float32_array(); var kind: String = k.substr(2); var cnt := a.size() / 9; var order := []; var cx := -1536.0 + (ij.x + 0.5) * 192.0; var cz := -1536.0 + (ij.y + 0.5) * 192.0
+			var a: PackedFloat32Array = blob(d, d.h.x[k]).to_float32_array(); var kind: String = k.substr(2); var cnt := a.size() / 9; var order := []; var cx := 0.0 if isl else -1536.0 + (ij.x + 0.5) * 192.0; var cz := 0.0 if isl else -1536.0 + (ij.y + 0.5) * 192.0
 			for i in cnt: order.append([clampi(int((a[i * 9 + 2] + 96.0) / 24.0), 0, 7) * 8 + clampi(int((a[i * 9] + 96.0) / 24.0), 0, 7), i])
 			order.sort(); var b := PackedFloat32Array(); b.resize(cnt * 16); var tl := PackedInt32Array(); var last := -1; var pal: Array = PAL.get(kind, [])
 			for n_ in cnt:
@@ -30,6 +33,7 @@ func _init() -> void:
 				if FT.has(kind): ft.append_array([x, a[o + 1], z, sc, float(FT[kind]), a[o + 3]])
 			c.kinds.append(kind); c.bufs.append(b); c.tiles.append(tl)
 		if not (only.size() and only[0] == "far"): ResourceSaver.save(c, DST + key + ".res", ResourceSaver.FLAG_COMPRESS); bytes += FileAccess.get_file_as_bytes(DST + key + ".res").size()
+		if isl: n += 1; continue
 		far.cells.append(ij); far.base.append(build(d, ["facade", "roof"], true)); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
 	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, "res://world/far.res", ResourceSaver.FLAG_COMPRESS)
 	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
@@ -39,13 +43,38 @@ func read(p: String) -> Dictionary:
 	var f := FileAccess.open(p, FileAccess.READ); f.get_32(); var n := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(n).get_string_from_utf8()); return {h = h, f = f, o = 8 + n}
 func blob(d: Dictionary, r: Array) -> PackedByteArray: d.f.seek(d.o + int(r[0])); return d.f.get_buffer(int(r[1]))
 func build(d: Dictionary, names: Array, squash: bool) -> ArrayMesh:
-	var m := ArrayMesh.new()
+	var m := ArrayMesh.new(); var sh := ArrayMesh.new(); var special := false
 	for nm in names:
 		if not d.h.s.has(nm): continue
 		var s: Dictionary = d.h.s[nm]; var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = blob(d, s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = blob(d, s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = blob(d, s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = blob(d, s.V).to_vector2_array(); a[Mesh.ARRAY_INDEX] = blob(d, s.I).to_int32_array()
 		var cb := blob(d, s.C); var col := PackedColorArray(); col.resize(int(s.n))
 		for i in int(s.n): col[i] = Color8(cb[i * 4], cb[i * 4 + 1], cb[i * 4 + 2], cb[i * 4 + 3])
-		a[Mesh.ARRAY_COLOR] = col; m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if squash else 0); var i := m.get_surface_count() - 1; m.surface_set_name(i, nm); m.surface_set_material(i, mats[nm])
+		var lods := {}
+		for l in s.get("L", []): lods[float(l[0])] = blob(d, [l[1], l[2]]).to_int32_array()
+		# the engine leaves out a level that is no smaller than the full one; an empty extra triangle in the full list keeps the levels of mesh and shadow in step
+		var full := PackedInt32Array(a[Mesh.ARRAY_INDEX])
+		if lods.size(): var i_ := PackedInt32Array(full); i_.append_array([full[0], full[0], full[0]]); a[Mesh.ARRAY_INDEX] = i_
+		a[Mesh.ARRAY_COLOR] = col; m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if squash else 0); var i := m.get_surface_count() - 1; m.surface_set_name(i, nm); m.surface_set_material(i, mats[nm.rstrip("0123")])
+		# the shape used for shadows: positions only, without the small parts; it has to keep the bounding box and the number of levels of the surface it stands for
+		var S := []
+		for r in s.get("S", []): S.append(blob(d, r).to_int32_array())
+		if S.size() or nm in ["ground", "decal"]: special = true
+		if nm in ["ground", "decal"] and S.is_empty(): S = [PackedInt32Array([0, 0, 0])]
+		if S.is_empty(): S = [full]
+		var at := {}; var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var V := PackedVector3Array(); var J := []
+		for l: PackedInt32Array in S:
+			var o := PackedInt32Array(); o.resize(l.size())
+			for q in l.size():
+				var v := P[l[q]]; var n_: int = at.get(v, -1)
+				if n_ < 0: n_ = V.size(); at[v] = n_; V.append(v)
+				o[q] = n_
+			J.append(o)
+		var bb := AABB(P[0], Vector3.ZERO)
+		for v in P: bb = bb.expand(v)
+		V.append(bb.position); V.append(bb.end); var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = V; var j0 := PackedInt32Array(J[0]); j0.append_array([0, 0, 0]); b[Mesh.ARRAY_INDEX] = j0; var k_ := 0; var sl := {}
+		for key in lods: k_ += 1; sl[key] = J[mini(k_, J.size() - 1)]
+		sh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b, [], sl, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if squash else 0)
+	if special: m.shadow_mesh = sh
 	return m if m.get_surface_count() else null
 func make_materials() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/mat")); var T := "res://art/tex/"

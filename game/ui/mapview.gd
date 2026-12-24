@@ -40,6 +40,13 @@ func _tap(p: Vector2) -> void:
 	var b := {}; var bd := 26.0
 	for q in items: var d := w2s(q.p).distance_to(p); if d < bd: bd = d; b = q
 	sel = b; var w: Vector2 = b.p if b.size() else s2w(p); if on_pick.is_valid(): on_pick.call(w, b)
+## District names step up or down a little so that no symbol sits on them
+func _clear(p: Vector2, w: float, fs: int, at: Array[Vector2]) -> Vector2:
+	var best := p; var bs := 1e9
+	for d: Vector2 in [Vector2.ZERO, Vector2(0, -16), Vector2(0, 16), Vector2(0, -30), Vector2(0, 30), Vector2(0, -44), Vector2(0, 44), Vector2(-34, 0), Vector2(34, 0), Vector2(-34, -24), Vector2(34, 24), Vector2(34, -24), Vector2(-34, 24)]:
+		var r := Rect2(p.x + d.x - w * 0.5, p.y + d.y - fs * 0.78, w, fs * 0.82).grow(9.0); var s := d.length() * 0.012; for q in at: if r.has_point(q): s += 1.0
+		if s < bs: bs = s; best = p + d
+	return best
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("34505e")); draw_set_transform(size * 0.5 - c * z, 0, Vector2(z, z)); draw_texture_rect(hud.map, Rect2(-1536, -1536, 3072, 3072), false)
 	draw_set_transform(Vector2.ZERO); var g := 192.0
@@ -50,7 +57,9 @@ func _draw() -> void:
 	if hud.way.size() > 1:
 		var W := PackedVector2Array(); for i in range(hud.way_i, hud.way.size()): W.append(w2s(Vector2(hud.way[i].x, hud.way[i].z)))
 		if W.size() > 1: draw_polyline(W, Color(UI.INK, 0.6), 8.0); draw_polyline(W, hud.way_col, 4.5)
-	if z < 1.1: for T in TOWNS: UI.text(self, w2s(Vector2(T[1], T[2])), T[0], int(clampf(24 * sqrt(z / 0.34), 17, 34)), Color(UI.SALT, 0.62 if z < 0.8 else 0.3), 1, UI.stencil, 0.35)
+	if z < 1.1:
+		var at: Array[Vector2] = []; for q in items: at.append(w2s(q.p))
+		for T in TOWNS: var fs := int(clampf(24 * sqrt(z / 0.34), 17, 34)); UI.text(self, _clear(w2s(Vector2(T[1], T[2])), UI.stencil.get_string_size(T[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, fs, at), T[0], fs, Color(UI.SALT, 0.62 if z < 0.8 else 0.3), 1, UI.stencil, 0.35)
 	var small := z < 0.45
 	for q in items:
 		if q.big: continue

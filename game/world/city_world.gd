@@ -3,14 +3,19 @@ class_name CityWorld extends Node3D
 signal cell_loaded(key: Vector2i)
 const CELL := 192.0
 const DIR := "res://world/cells/c_%d_%d.res"
+const SHIP := Vector2i(99, 99)                         # the Calder Rose is a piece of her own, so that she can go down
+const SHIP_AT := Vector3(-1072.6, 0, 115)
+var sunk := 0.0
 var far: FarData; var graph: CityGraph; var sky: SkyRig; var props: PropField; var water: MeshInstance3D; var grass: MultiMeshInstance3D; var grass_mat: ShaderMaterial; var tree_nodes: Array[MultiMeshInstance3D] = []; var tree_mat: ShaderMaterial
 var cells := {}; var index := {}; var far_ground := {}; var pending := {}; var build_q: Array = []
 var focus := Vector3.ZERO; var focus_vel := Vector3.ZERO; var radius := 200.0; var col_radius := 120.0; var _t := 0.0; var active := true
 class Cell:
 	var key: Vector2i; var data: CellData; var node: Node3D; var body: StaticBody3D; var parts := 0
 static func key_of(p: Vector3) -> Vector2i: return Vector2i(int(floor((p.x + 1536.0) / CELL)), int(floor((p.z + 1536.0) / CELL)))
-static func cdist(c: Vector2i, p: Vector3) -> float: var dx := maxf(maxf(-1536.0 + c.x * CELL - p.x, p.x + 1536.0 - (c.x + 1) * CELL), 0.0); var dz := maxf(maxf(-1536.0 + c.y * CELL - p.z, p.z + 1536.0 - (c.y + 1) * CELL), 0.0); return sqrt(dx * dx + dz * dz)
-static func origin(c: Vector2i) -> Vector3: return Vector3(-1536.0 + (c.x + 0.5) * CELL, 0, -1536.0 + (c.y + 0.5) * CELL)
+static func cdist(c: Vector2i, p: Vector3) -> float:
+	if c == SHIP: return Vector2(maxf(absf(p.x - SHIP_AT.x) - 16.0, 0.0), maxf(absf(p.z - SHIP_AT.z) - 82.0, 0.0)).length()
+	var dx := maxf(maxf(-1536.0 + c.x * CELL - p.x, p.x + 1536.0 - (c.x + 1) * CELL), 0.0); var dz := maxf(maxf(-1536.0 + c.y * CELL - p.z, p.z + 1536.0 - (c.y + 1) * CELL), 0.0); return sqrt(dx * dx + dz * dz)
+static func origin(c: Vector2i) -> Vector3: return SHIP_AT if c == SHIP else Vector3(-1536.0 + (c.x + 0.5) * CELL, 0, -1536.0 + (c.y + 0.5) * CELL)
 func setup() -> void:
 	graph = load("res://world/graph.res"); far = load("res://world/far.res"); sky = SkyRig.new(); add_child(sky); props = PropField.new(); props.world = self; add_child(props); props.setup()
 	for i in far.cells.size():
@@ -70,8 +75,10 @@ func _want() -> void:
 			var c := k + Vector2i(i, j)
 			if not index.has(c) or cells.has(c) or pending.has(c) or minf(cdist(c, p), cdist(c, focus)) > radius: continue
 			pending[c] = 1; ResourceLoader.load_threaded_request(DIR % [c.x, c.y], "", false, ResourceLoader.CACHE_MODE_IGNORE)
+	if not cells.has(SHIP) and not pending.has(SHIP) and cdist(SHIP, focus) < radius + 170.0: pending[SHIP] = 1; ResourceLoader.load_threaded_request(DIR % [99, 99], "", false, ResourceLoader.CACHE_MODE_IGNORE)
 	for c in cells.keys():
-		if cdist(c, focus) > radius + 50.0 and cdist(c, p) > radius + 50.0: _drop(c)
+		var keep := radius + (220.0 if c == SHIP else 50.0)
+		if cdist(c, focus) > keep and cdist(c, p) > keep: _drop(c)
 		else:
 			var ce: Cell = cells[c]; var near := minf(cdist(c, focus), cdist(c, p)) < col_radius
 			if near and ce.body == null and not build_q.has(ce): build_q.append(ce)
@@ -84,11 +91,26 @@ func _poll() -> void:
 func _add(c: Vector2i, d: CellData) -> void:
 	var ce := Cell.new(); ce.key = c; ce.data = d; ce.node = Node3D.new(); ce.node.position = origin(c); add_child(ce.node); cells[c] = ce
 	if d.mesh: var mi := MeshInstance3D.new(); mi.mesh = d.mesh; ce.node.add_child(mi)
+	for t in d.trims: var mi := MeshInstance3D.new(); mi.mesh = t; ce.node.add_child(mi)
 	if d.room: var ri := MeshInstance3D.new(); ri.mesh = d.room; ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ri.visibility_range_end = 95.0; ce.node.add_child(ri)
+	if c == SHIP: _cargo(ce); ce.node.transform = ship_xf(); return
 	if far_ground.has(c): far_ground[c].visible = false
 	props.cell_added(ce); cell_loaded.emit(c)
+## Containers on her hatches move with her
+func _cargo(ce: Cell) -> void:
+	for i in ce.data.kinds.size():
+		var K: PropField.Kind = props.kinds.get(ce.data.kinds[i]); if K == null: continue
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = K.res.lods[mini(1, K.res.lods.size() - 1)]; mm.instance_count = ce.data.bufs[i].size() / 16; mm.buffer = ce.data.bufs[i]; mm.custom_aabb = AABB(Vector3(-14, 0, -80), Vector3(28, 24, 160)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; ce.node.add_child(mi)
+## Her place at the quay; sunk 0..1 = stern first, then the whole ship settles on the harbour bed with a list to seaward
+func ship_xf() -> Transform3D:
+	if sunk <= 0.0: return Transform3D(Basis(), SHIP_AT)
+	var s := smoothstep(0.0, 1.0, sunk); var pv := Vector3(0, 2, 0); var b := Basis.from_euler(Vector3(0.062 * smoothstep(0.0, 0.45, sunk) - 0.040 * smoothstep(0.45, 1.0, sunk), 0, 0.215 * smoothstep(0.12, 1.0, sunk)))
+	return Transform3D(b, SHIP_AT + Vector3(-0.8 * s, -6.4 * s, 0) + pv - b * pv)
+func set_sunk(k: float) -> void:
+	sunk = clampf(k, 0.0, 1.0); var ce: Cell = cells.get(SHIP); if ce: ce.node.transform = ship_xf()
 func _drop(c: Vector2i) -> void:
-	var ce: Cell = cells[c]; build_q.erase(ce); props.cell_removed(ce); ce.node.queue_free(); cells.erase(c)
+	var ce: Cell = cells[c]; build_q.erase(ce); ce.node.queue_free(); cells.erase(c)
+	if c != SHIP: props.cell_removed(ce)
 	if ce.body: ce.body = null
 	if far_ground.has(c): far_ground[c].visible = true
 func _build(n: int) -> void:
@@ -105,4 +127,5 @@ func prime(p: Vector3, col := true) -> void:
 	for c in pending.keys(): var d: CellData = ResourceLoader.load_threaded_get(DIR % [c.x, c.y]); pending.erase(c); _add(c, d)
 	if col: _want(); _build(1000)
 	props.flush()
-func has_ground(p: Vector3) -> bool: var c: Cell = cells.get(key_of(p)); return c != null and c.body != null and c.parts >= c.data.faces.size()
+func has_ground(p: Vector3) -> bool: return _solid(key_of(p)) and (p.y < 5.0 or cdist(SHIP, p) > 1.0 or _solid(SHIP))
+func _solid(k: Vector2i) -> bool: var c: Cell = cells.get(k); return c != null and c.body != null and c.parts >= c.data.faces.size()

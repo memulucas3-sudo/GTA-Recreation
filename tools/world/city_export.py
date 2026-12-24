@@ -1,13 +1,15 @@
 # ============================================================ terrain, light maps, map images, AI graphs, per-cell binaries (runs inside city.py)
-import struct, shutil
+import struct, shutil, detail
 BW = os.path.join(ROOT, 'build', 'world'); OUTD = os.path.join(BW, 'cells'); shutil.rmtree(OUTD, ignore_errors=True); os.makedirs(OUTD); MAPD = os.path.join(BW, 'maps'); os.makedirs(MAPD, exist_ok=True)
 GR = 3.0                                                     # country roads follow the 3 m terrain grid exactly
 ground(rural, 'asphalt_old', 0.05); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
 RS = rural.difference(zone)
-ax = -HALF + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, ax); inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.4
+ax = -HALF + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, ax); wet_ = (GX < -1060) & (GZ > -603) & (GZ < 655); HF[wet_] = np.minimum(HF[wet_], -5.2);          # deep water right up to the quay wall
+inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.4
 for F, _, _ in FIELDS: HT[shapely.contains_xy(F.buffer(-0.5), GX, GZ)] -= 0.3
+HT[(GX >= -1060) & (GX < -1057) & (GZ > -600) & (GZ < 652)] = -5.2        # the ground behind the wall is covered by the quay itself
 gy_, gx_ = np.gradient(HF, HSTEP); SL = np.hypot(gx_, gy_); TN = np.stack([-gx_, np.ones_like(gx_), -gy_], -1); TN /= np.linalg.norm(TN, axis=-1, keepdims=True); nA = NZ.fbm(GX / 110, GZ / 110, 4); nB = NZ.fbm(GX / 28 + 7, GZ / 28, 3); d_sea = ndi.distance_transform_edt(HF > 0) * HSTEP
-rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230))); sand_ = smooth(4.4, 2.6, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
+rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230) | ((GX < -870) & (GZ < 470)))); sand_ = smooth(6.6, 4.8, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
 class TerrainSurf(Surf): pass
 q_in = inz[:-1, :-1] & inz[1:, :-1] & inz[:-1, 1:] & inz[1:, 1:]
 def grid_mesh(j0, i0, n, st, HH, mask=None):
@@ -29,7 +31,7 @@ def rast(polys, k=1, mode='L'):
     for g, v in polys:
         for q in geoms(g): d.polygon([f2(*p, k) for p in q.exterior.coords], fill=v); [d.polygon([f2(*p, k) for p in h.coords], fill=0) for h in q.interiors]
     return np.asarray(im)
-al = np.zeros((S, S, 3), 'f4'); L_all = list(lights) + [l for c in cells.values() for l in c.lights]
+al = np.zeros((S, S, 3), 'f4'); L_all = list(lights) + [l for c in [*cells.values(), SHIPO] for l in c.lights]
 yy, xx = np.mgrid[-24:25, -24:25]
 for x, z, rad, col, st in L_all:
     px, pz = f2(x, z); i, j = int(px), int(pz); R_ = rad * PX_
@@ -131,7 +133,7 @@ _pp = np.array([(p[0], p[2]) for c in cells.values() for k_, l in c.props.items(
 def _free(p):                                                # no lamp post through a parked car
     q = _pp[_pt.query_ball_point((p[0], p[1]), 2.7)] - np.array((p[0], p[1])); c_, s_ = math.cos(p[2]), math.sin(p[2]); return not len(q) or not np.any((np.abs(q[:, 0] * c_ - q[:, 1] * s_) < 1.12) & (np.abs(q[:, 0] * s_ + q[:, 1] * c_) < 2.55))
 PARK = [p for p in PARK if _free(p)]; print('parking spots', _n0, '->', len(PARK), flush=True)
-json.dump(dict(rooms=[[round(min(p[0] for p in r_['poly']), 2), round(min(p[1] for p in r_['poly']), 2), round(max(p[0] for p in r_['poly']), 2), round(max(p[1] for p in r_['poly']), 2), round(r_['y'], 2), round(r_['h'], 2), *r_['col']] for r_ in indoors.ROOMS], poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
+json.dump(dict(manholes=MANH, ladders=LADD, rooms=[[round(min(p[0] for p in r_['poly']), 2), round(min(p[1] for p in r_['poly']), 2), round(max(p[0] for p in r_['poly']), 2), round(max(p[1] for p in r_['poly']), 2), round(r_['y'], 2), round(r_['h'], 2), *r_['col']] for r_ in indoors.ROOMS], poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
 # ------------------------------------------------------------ binaries: header json + raw arrays, positions relative to the cell centre
 def dump(path, surfs, extra=None, org=(0, 0, 0)):
     hd = dict(s={}, x={}); blob = []; off = 0
@@ -139,7 +141,14 @@ def dump(path, surfs, extra=None, org=(0, 0, 0)):
     for nm, S_ in surfs.items():
         a = S_.arrays(nm in ('trim', 'roof'), nm in ('trim', 'roof', 'ground', 'terrain', 'room')) if S_ is not None else None
         if a is None or not len(a['I']): continue
-        hd['s'][nm] = dict(n=len(a['P']), i=len(a['I']) * 3, P=w((a['P'] - np.asarray(org, 'f4')).astype('<f4')), N=w(a['N'].astype('<f4')), U=w(a['U'].astype('<f4')), V=w(a['V'].astype('<f4')), C=w(a['C']), I=w(a['I'].astype('<i4')))
+        up_ = None
+        if nm == 'ground':                                     # raised roads throw a shadow, everything lying on the earth does not
+            m_ = a['P'][a['I']].mean(1); g_ = lambda v: np.clip(np.round((v + HALF) / 3.0).astype(int), 0, 1024); up_ = a['I'][m_[:, 1] - HF[g_(m_[:, 2]), g_(m_[:, 0])] > 1.6]
+        a['P'] = (a['P'] - np.asarray(org, 'f4')).astype('<f4')
+        for k, q in enumerate(detail.quarters(a) if nm == 'trim' else [a]):
+            d = hd['s'][nm + (str(k) if nm == 'trim' else '')] = dict(n=len(q['P']), i=len(q['I']) * 3, P=w(q['P']), N=w(q['N'].astype('<f4')), U=w(q['U'].astype('<f4')), V=w(q['V'].astype('<f4')), C=w(q['C']), I=w(q['I'].astype('<i4')))
+            if up_ is not None and len(up_): d['S'] = [w(up_.astype('<i4'))]
+            if 'L' in q: d['L'] = [[key, *w(l.astype('<i4'))] for key, l in q['L']]; d['S'] = [w(l.astype('<i4')) for l in q['S']]
     for nm, a in (extra or {}).items(): hd['x'][nm] = [*w(a), list(a.shape)]
     h = json.dumps(hd).encode(); h += b' ' * (-len(h) % 4); open(path, 'wb').write(struct.pack('<4sI', b'SLT1', len(h)) + h + b''.join(blob))
 KN = sorted({k for c in cells.values() for k in c.props}); json.dump(KN, open(MAPD + '/kinds.json', 'w')); tot = 0
@@ -149,4 +158,5 @@ for (ci, cj) in sorted(set(cells) | set(TERR) | set(FAR)):
         if c.cn: V_, I_ = np.vstack(c.cp), np.vstack(c.ci); a_, b_, c_ = V_[I_[:, 0]], V_[I_[:, 1]], V_[I_[:, 2]]; k = np.linalg.norm(np.cross(b_ - a_, c_ - a_), axis=1) > 1e-4; ex['col'] = (V_[I_[k]].reshape(-1, 3) - np.array(org)).astype('<f4')
         for k_, l in c.props.items(): A = np.array(l, 'f8'); A[:, 0] -= org[0]; A[:, 2] -= org[2]; ex['p:' + k_] = A.astype('<f4')
     dump(f'{OUTD}/c_{ci}_{cj}.bin', dict(facade=c.facade, roof=c.roof, ground=c.ground, decal=c.decal, trim=c.trim, room=c.room, atlas=c.atlas, terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))) if c is not None else dict(terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))), ex, org); tot += os.path.getsize(f'{OUTD}/c_{ci}_{cj}.bin')
+_v, _i = np.vstack(SHIPO.cp), np.vstack(SHIPO.ci); dump(f'{OUTD}/ship.bin', dict(trim=SHIPO.trim, room=SHIPO.room, atlas=SHIPO.atlas), {'col': (_v[_i].reshape(-1, 3) - np.array(SHIP_AT)).astype('<f4'), **{'p:' + k_: (np.array(l, 'f8') - (*SHIP_AT, 0, 0, 0, 0, 0, 0)).astype('<f4') for k_, l in SHIPO.props.items()}}, SHIP_AT)      # a piece of her own: she can go down
 print('export', round(time.time() - t0, 1), 's', len(os.listdir(OUTD)), 'cells', round(tot / 1e6, 1), 'MB raw', flush=True)

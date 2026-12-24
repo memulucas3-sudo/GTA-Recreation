@@ -14,6 +14,7 @@ func _physics_process(dt: float) -> void:
 	best = _pick(P); Game.hud.offer(best)
 func _pick(P: Player) -> Dictionary:
 	if sitting: return {label = "Stand up", icon = "use", call = _stand}
+	if P.state == Player.SWIM: var q := P.near_ladder(); return {label = "Climb the ladder", icon = "use", call = P.climb_ladder.bind(q)} if q.size() else {}
 	var foot := P.state == Player.FOOT and not P.down and P.act == ""; var car := P.state == Player.CAR and P.car and P.car.linear_velocity.length() < 3.0
 	if not foot and not car: return {}
 	var p := P.global_position; var b := {}; var bd := 1e9

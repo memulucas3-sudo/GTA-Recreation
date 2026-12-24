@@ -26,11 +26,11 @@ const PRICE := {"corvane": 14500, "taxi": 12000, "police": 21000, "pipkin": 8200
 const PAINTS := ["#8c1c13", "#1d3a5f", "#20242a", "#c9c7c0", "#7b7f82", "#3d4a3a", "#5b2333", "#a8741a", "#d9d4c5", "#26485a", "#4b4f54", "#6b1f1f", "#2f5d50", "#b5b8ba", "#101214", "#70543a"]
 static var _kinds := {}; static var _hulls := {}; static var live: Array[Vehicle] = []; static var cam_pos := Vector3.ZERO; static var world: CityWorld; static var night := 0.0
 var id := ""; var K: CarKind; var M := {}; var T := {}; var kind := ""; var mode := OFF
-var vis: Node3D; var mi: MeshInstance3D; var cs: Array[CollisionShape3D] = []; var lod := -1; var cam_d := 0.0
+var vis: Node3D; var mi: MeshInstance3D; var sh: MeshInstance3D; static var lod_k := 1.0; var cs: Array[CollisionShape3D] = []; var lod := -1; var cam_d := 0.0
 var thr := 0.0; var brk := 0.0; var st := 0.0; var hb := false               # inputs: throttle -1..1, brake, steer (+ = left), handbrake
 var steer := 0.0; var speed := 0.0; var rpm := 0.0; var gear := 1; var load_ := 0.0; var on_ground := 0; var slip := 0.0; var air := 0.0; var lean := 0.0
 var mount: Array[Vector3] = []; var share := [0.25, 0.25, 0.25, 0.25]; var comp := [0.0, 0.0, 0.0, 0.0]; var spin := [0.0, 0.0]; var slide := [0.0, 0.0, 0.0, 0.0]; var hitp: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var hitn: Array[Vector3] = [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]; var tyre := [1.0, 1.0, 1.0, 1.0]
-var door := [0.0, 0.0, 0.0, 0.0]; var door_to := [0.0, 0.0, 0.0, 0.0]; var loose_door := [false, false, false, false]; var lid := [0.0, 0.0, 0.0, 0.0]; var lid_v := [0.0, 0.0]; var loose_lid := [false, false]; var gone := 0; var glass := 0; var dents: Array[Vector4] = []; var hurt := [0.0, 0.0, 0.0, 0.0]
+var door := [0.0, 0.0, 0.0, 0.0]; var door_to := [0.0, 0.0, 0.0, 0.0]; var loose_door := [false, false, false, false]; var lid := [0.0, 0.0, 0.0, 0.0]; var lid_v := [0.0, 0.0]; var lid_to := [0.0, 0.0]; var loose_lid := [false, false]; var gone := 0; var glass := 0; var dents: Array[Vector4] = []; var hurt := [0.0, 0.0, 0.0, 0.0]
 var hp := 1000.0; var hp0 := 1000.0; var fire := 0.0; var burnt := 0.0; var dead := false; var dirt := 0.15; var paint := Color.WHITE; var paint2 := Color.WHITE
 var driver: Object; var riders := {}; var brain: Object; var owner_tag := ""; var locked := false; var engine := false; var lights := false; var blink := 0; var siren := false; var horn := 0.0; var still := 0.0; var last_hit := -99.0; var last_by: Object; var age := 0.0; var _last_v := Vector3.ZERO; var _acc := Vector3.ZERO; var _touch := 0.0; var _dirty := true; var _ray := PhysicsRayQueryParameters3D.new(); var wet := 1.0; var spot_i := -1; var tuned := {}; var _bits := -1; var _pitch := 0.0; var boost := 0.0
 
@@ -50,7 +50,7 @@ static func hull_of(n: String) -> Array:
 	return _hulls[n]
 func _init() -> void:
 	collision_layer = 0; collision_mask = 0; freeze = true; contact_monitor = true; max_contacts_reported = 6; can_sleep = true; continuous_cd = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = 0.0; angular_damp = 0.5; center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	var pm := PhysicsMaterial.new(); pm.friction = 0.28; pm.bounce = 0.08; physics_material_override = pm; vis = Node3D.new(); add_child(vis); mi = MeshInstance3D.new(); mi.layers = 1 | 8; vis.add_child(mi); _ray.collision_mask = 1 | 16; _ray.hit_from_inside = false
+	var pm := PhysicsMaterial.new(); pm.friction = 0.28; pm.bounce = 0.08; physics_material_override = pm; vis = Node3D.new(); add_child(vis); mi = MeshInstance3D.new(); mi.layers = 1 | 8; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; vis.add_child(mi); sh = MeshInstance3D.new(); sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; vis.add_child(sh); _ray.collision_mask = 1 | 16; _ray.hit_from_inside = false
 	for i in 3: var c := CollisionShape3D.new(); c.disabled = true; cs.append(c); add_child(c)
 	sleeping_state_changed.connect(func(): if mode == PHYS and not sleeping: still = 0.0; set_physics_process(true))
 func setup(n: String, xf: Transform3D, m := PHYS, col = null, col2 = null) -> Vehicle:
@@ -72,7 +72,7 @@ func set_mode_(m: int, vel := Vector3.ZERO) -> void:
 	else: freeze = true; visible = false; process_mode = Node.PROCESS_MODE_DISABLED; live.erase(self); position = Vector3(0, -500, 0)
 func park() -> void: engine = false; hb = true; thr = 0.0; still = 0.3; linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; set_physics_process(true)      # settles on its springs, then falls asleep by itself
 func reset_damage() -> void:
-	hp = hp0; fire = 0; burnt = 0; dead = false; gone = 0; glass = 0; dents.clear(); hurt = [0.0, 0.0, 0.0, 0.0]; door = [0.0, 0.0, 0.0, 0.0]; door_to = [0.0, 0.0, 0.0, 0.0]; loose_door = [false, false, false, false]; lid = [0.0, 0.0, 0.0, 0.0]; loose_lid = [false, false]; tyre = [1.0, 1.0, 1.0, 1.0]; _dirty = true
+	hp = hp0; fire = 0; burnt = 0; dead = false; gone = 0; glass = 0; dents.clear(); hurt = [0.0, 0.0, 0.0, 0.0]; door = [0.0, 0.0, 0.0, 0.0]; door_to = [0.0, 0.0, 0.0, 0.0]; lid_to = [0.0, 0.0]; loose_door = [false, false, false, false]; lid = [0.0, 0.0, 0.0, 0.0]; loose_lid = [false, false]; tyre = [1.0, 1.0, 1.0, 1.0]; _dirty = true
 	for i in 6: mi.set_instance_shader_parameter("i_d%d" % i, Vector4.ZERO)
 func label() -> String: return LABEL.get(id, id.capitalize())
 func seat(i := 0) -> Vector3: var s: Array = M.seat; var x: float = s[0]; var z := -float(s[2]); return Vector3(x if i % 2 == 0 else -x, s[1], z - (0.86 if i > 1 else 0.0)) if kind != "bike" else Vector3(0, s[1] + (0.06 if i else 0.0), z - 0.34 * i)
@@ -257,8 +257,8 @@ func fix() -> void: reset_damage(); hp = hp0; _dirty = true
 # ------------------------------------------------------------------ looks
 func _process(dt: float) -> void:
 	if mode == OFF: return
-	age += dt; cam_d = global_position.distance_to(cam_pos); var l := 0 if cam_d < (26.0 if driver == null or brain != null else 60.0) else (1 if cam_d < 78.0 else 2)
-	if l != lod: lod = l; mi.mesh = K.lods[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _dirty = true
+	age += dt; cam_d = global_position.distance_to(cam_pos); var l := 0 if cam_d < (24.0 * lod_k if driver == null or brain != null else 60.0) else (1 if cam_d < 58.0 * lod_k else 2)
+	if l != lod: lod = l; mi.mesh = K.lods[l]; sh.visible = l < 2; sh.mesh = K.lods[mini(l + 1, 2)]; _dirty = true
 	if not dead:
 		if hp < hp0 * 0.32 and Game.fx and cam_d < 90.0: Game.fx.engine_smoke(self, hp / hp0, dt)
 		if hp < hp0 * 0.12: fire += dt; hp -= hp0 * 0.017 * dt; if hp <= 0.0: explode()
@@ -272,7 +272,9 @@ func _process(dt: float) -> void:
 		_flap(dt)
 	var bits := (1 if lights or night > 0.35 and (engine or brain) else 0) | (2 if engine and (brk > 0.05 or (thr < 0 and speed > 1) or hb) else 0) | (4 if engine and speed < -0.4 else 0) | (8 if blink & 1 else 0) | (16 if blink & 2 else 0) | (32 if siren else 0) | (64 if engine and kind in ["taxi", "bus"] and riders.size() < 2 else 0)
 	if dead: bits = 0
-	if bits != _bits or _dirty: _bits = bits; mi.set_instance_shader_parameter("i_state", Vector4(bits, gone, dirt, burnt)); mi.set_instance_shader_parameter("i_tex", Vector4(M.layers[0], M.layers[1], -1.0, glass)); mi.set_instance_shader_parameter("i_door", Vector4(door[0], door[1], door[2], door[3])); mi.set_instance_shader_parameter("i_lid", Vector4(lid[0], lid[1], lid[2], lid[3])); _dirty = false
+	if bits != _bits or _dirty: _bits = bits; mi.set_instance_shader_parameter("i_state", Vector4(bits, gone, dirt, burnt)); mi.set_instance_shader_parameter("i_tex", Vector4(M.layers[0], M.layers[1], -1.0, glass)); mi.set_instance_shader_parameter("i_door", Vector4(door[0], door[1], door[2], door[3])); mi.set_instance_shader_parameter("i_lid", Vector4(lid[0], lid[1], lid[2], lid[3])); _dirty = false; if lod < 2: _shade()
+## The shadow mesh follows doors, lids and lost parts, but not every turn of the wheels
+func _shade() -> void: sh.set_instance_shader_parameter("i_state", Vector4(0, gone, 0, 0)); sh.set_instance_shader_parameter("i_tex", Vector4(M.layers[0], M.layers[1], -1.0, glass)); sh.set_instance_shader_parameter("i_door", Vector4(door[0], door[1], door[2], door[3])); sh.set_instance_shader_parameter("i_lid", Vector4(lid[0], lid[1], lid[2], lid[3])); sh.set_instance_shader_parameter("i_wheel", Vector4(steer, 0, 0, 0))
 func _flap(dt: float) -> void:
 	var b := global_basis; var al := _acc.dot(b.x); var af := _acc.dot(b.z)
 	for i in 4:
@@ -280,5 +282,7 @@ func _flap(dt: float) -> void:
 		if loose_door[i] and mode == PHYS: door_to[i] = clampf(door[i] + clampf(-al * sx * 0.03 - af * 0.02 - speed * 0.012 * door[i], -0.12, 0.12) + 0.01, 0.0, 1.15)
 		if absf(door[i] - door_to[i]) > 0.002: door[i] = lerpf(door[i], door_to[i], 1.0 - exp(-11.0 * dt)); _dirty = true
 	for i in 2:
+		if not loose_lid[i] and absf(lid[i] - lid_to[i]) > 0.002: lid[i] = lerpf(lid[i], lid_to[i], 1.0 - exp(-6.0 * dt)); _dirty = true
 		if loose_lid[i]: var push := (absf(speed) * 0.045 if i == 0 else 0.25); var to := clampf(push + 0.06 * sin(age * 13.0) * minf(absf(speed) * 0.1, 1.0), 0.04, 1.0); if absf(lid[i] - to) > 0.004: lid[i] = lerpf(lid[i], to, 1.0 - exp(-5.0 * dt)); _dirty = true
+func set_lid(i: int, a: float) -> void: lid_to[i] = a
 func set_door(i: int, a: float) -> void: door_to[i % 4] = a; if a < 0.01 and loose_door[i % 4]: loose_door[i % 4] = false

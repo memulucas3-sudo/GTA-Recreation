@@ -29,5 +29,5 @@ func _draw() -> void:
 		var I: Dictionary = Arms.INFO.get(n, {}); if int(I.get("mag", 0)) > 0: var g: Dictionary = P.guns[n]; UI.text(self, r.end - Vector2(9, 9), str(g.mag + g.ammo if I.kind != "throw" else g.ammo), 18, UI.INK if on else UI.BRASS, 2, UI.bold, 0.0)
 		elif n == "medkit": UI.text(self, r.end - Vector2(9, 9), str(Game.econ.meds), 18, UI.INK if on else UI.BRASS, 2, UI.bold, 0.0)
 	if at >= 0 and at < L.size():
-		var n: String = L[at]; var I: Dictionary = Arms.INFO.get(n, {}); UI.text(self, o + Vector2(0, 2), I.get("label", "Medkit").to_upper(), 34, UI.SALT, 1, UI.stencil); if I.get("kind", "") in ["gun", "rocket"]: UI.text(self, o + Vector2(0, 32), "%d loaded, %d spare" % [P.guns[n].mag, P.guns[n].ammo], 20, UI.DIM, 1)
-		elif n == "medkit": UI.text(self, o + Vector2(0, 32), "Patch yourself up", 20, UI.DIM, 1)
+		var n: String = L[at]; var I: Dictionary = Arms.INFO.get(n, {}); UI.text(self, o + Vector2(0, 4), I.get("label", "Medkit").to_upper(), 34, UI.SALT, 1, UI.stencil); if I.get("kind", "") in ["gun", "rocket"]: UI.text(self, o + Vector2(0, 38), "%d loaded, %d spare" % [P.guns[n].mag, P.guns[n].ammo], 20, UI.DIM, 1)
+		elif n == "medkit": UI.text(self, o + Vector2(0, 38), "Patch yourself up", 20, UI.DIM, 1)

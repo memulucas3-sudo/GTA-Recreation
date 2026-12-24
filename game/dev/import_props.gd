@@ -37,8 +37,24 @@ func _init() -> void:
 							if c.size() <= full * frac: break
 					add(m, im.get_surface_name(i), compact(a, idx), mats)
 				pk.lods.append(m)
+		if set_ == "props" and not kind.begins_with("tree_") and not kind.begins_with("palm"):
+			for l in 2: shade(pk.lods[l], pk.lods[l + 1])
 		ResourceSaver.save(pk, dst + kind + ".res", ResourceSaver.FLAG_COMPRESS); rep += "%s %s | " % [kind, "/".join(pk.lods.map(func(m): return str(tri(m))))]
 	print(rep); print((Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
+## Shadow shape of m made from the lighter mesh lo: positions only, one surface for each surface of m and the same bounding boxes (the engine unpacks both with the box of m)
+func shade(m: ArrayMesh, lo: ArrayMesh) -> void:
+	var sh := ArrayMesh.new()
+	for i in m.get_surface_count():
+		var P: PackedVector3Array = m.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]; var bb := AABB(P[0], Vector3.ZERO)
+		for v in P: bb = bb.expand(v)
+		var V := PackedVector3Array(); var I := PackedInt32Array(); var j := -1
+		for k in lo.get_surface_count(): if lo.surface_get_name(k) == m.surface_get_name(i): j = k
+		if j >= 0:
+			var a := lo.surface_get_arrays(j); V = a[Mesh.ARRAY_VERTEX]; I = a[Mesh.ARRAY_INDEX]
+			for q in V.size(): V[q] = V[q].clamp(bb.position, bb.end)
+		else: I = PackedInt32Array([0, 0, 0])
+		V.append(bb.position); V.append(bb.end); var o := []; o.resize(Mesh.ARRAY_MAX); o[Mesh.ARRAY_VERTEX] = V; o[Mesh.ARRAY_INDEX] = I; sh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, o, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	m.shadow_mesh = sh
 func tri(m: ArrayMesh) -> int:
 	var n := 0
 	for i in m.get_surface_count(): n += m.surface_get_array_index_len(i) / 3

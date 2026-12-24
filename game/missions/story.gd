@@ -420,9 +420,22 @@ func m9() -> void:
 	if e == 1:
 		await Game.main.place(aft + Vector3(0, 0.1, 0), PI * 0.5); timer("ENGINE ROOM", 40.0, "You went down with her."); goal("Get off the ship!"); await use("off", aft, 7.0, "Down the gangway", "anchor"); H.fade(1.0, 0.25); await wait(0.3); P.warp(foot, PI * 0.5); H.fade(0.0, 0.3); goal("Run!"); await until(func(): return P.global_position.x > -1012.0 or _auto_far(Vector3(-1000, 3.4, 190))); no_timer()
 		for i in 7: Game.fx.explosion(Vector3(-1072.6 + randf_range(-6, 6), 9.0, 30 + i * 21), 9.0, 0.0, null); Game.cam.add_shake(0.6); await wait(0.45)
-		talk("m9_boom"); await wait(7.0)
+		await _go_down()
 	Game.law.enabled = true; var X := {"lead": [G(-0.2, -6.4), PI], "sib": [G(0.9, -4.6), -0.5], "abena": [G(-1.3, -4.7), 0.5], "tully": [G(2.6, -5.6), -1.2]}; if e == 0: X["nadia"] = [G(-2.7, -5.8), 1.2]
 	await scene("m9_enda" if e == 0 else "m9_endb", X, {hour = 6.6, open = true}); await scene("m9_last", {}); win(0 if e == 0 else 200000, ["The city is yours. Jobs, races and businesses stay open."]); await wait(5.5); H.screens.show_("credits")
+## The Calder Rose settles at her berth, seen from the quay
+func _go_down() -> void:
+	var c := clock(); await _open({}, {}); var t := 0.0; var n := 0.0; var said := false; var T := 15.0; Game.audio.at("groan", Vector3(-1068, 6, 150))
+	while t < T + 2.5:
+		var dt: float = await c.tick; t += dt; n -= dt; Game.world.set_sunk(clampf((t - 0.8) / T, 0.0, 1.0)); var u := t / T
+		if t < 6.5: shot(Vector3(-1030.0 - t * 0.8, 7.2, 206.0 - t * 1.1), Vector3(-1070, 10.0, 160), 56.0)
+		else: shot(Vector3(-1049.0, 5.4 + (t - 6.5) * 0.25, 60.0 + (t - 6.5) * 1.2), Vector3(-1071, 7.0, 128), 60.0)
+		if t > 3.2 and not said: said = true; talk("m9_boom")
+		if n <= 0.0 and t < T:
+			n = 0.16; Game.cam.shake_k = 0.0; var z := randf_range(40.0, 188.0); var side := -1086.0 if randf() < 0.6 else -1060.8; Game.fx.splash(Vector3(side + randf_range(-1, 1), 0.0, z), randf_range(0.8, 1.9)); Game.fx.emit(Vector3(-1072.6 + randf_range(-7, 7), 9.0 - 5.0 * u, z), Vector3(randfn(0, 0.8), randf_range(1.5, 3.5), randfn(0, 0.8)), 3.5, 2.0, 6.5, randi() % 3, Fx.SMOKE, Color(0.10, 0.10, 0.10, 0.7), 1.0, 0.6, -0.4, randfn(0, 0.4))
+			if randf() < 0.05 and u < 0.7: Game.fx.explosion(Vector3(-1072.6 + randf_range(-6, 6), 8.0 - 4.0 * u, z), 6.0, 0.0, null)
+		if skip_all and t > 1.5: break
+	Game.world.set_sunk(1.0); await _shut()
 # ------------------------------------------------------------------ parts shared by the missions
 ## Wait until the "use" button is pressed at a place
 func use(id: String, p: Vector3, r: float, label: String, ic: String, o := {}) -> void:
@@ -462,4 +475,4 @@ func fuel() -> void: H.screens.shops.shop(Game.nav.poi("fuel", P.global_position
 func earned(_n: float, _cat: String) -> void: pass
 func save() -> Dictionary: return {stage = stage, ending = ending, told = told, races = races, met = {haran = met.get("haran", 0), proud = met.get("proud", false)}, side = side.save()}
 func restore(d: Dictionary) -> void:
-	stage = int(d.get("stage", 0)); ending = d.get("ending", ""); told = d.get("told", {}); races = d.get("races", {}); met = d.get("met", {}); side.restore(d.get("side", {})); call_t = 6.0
+	stage = int(d.get("stage", 0)); ending = d.get("ending", ""); Game.world.set_sunk(1.0 if ending == "b" else 0.0); told = d.get("told", {}); races = d.get("races", {}); met = d.get("met", {}); side.restore(d.get("side", {})); call_t = 6.0

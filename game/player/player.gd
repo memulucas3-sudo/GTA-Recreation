@@ -114,8 +114,23 @@ func _swim(dt: float, dir: Vector3, mag: float) -> void:
 	if speed > 0.5: rig.play("swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.30, 0.1)
 	else: rig.play("tread", 0.4); rig.position.y = lerpf(rig.position.y, 0.0, 0.1)
 	rig.upper().stop()
+	var L := near_ladder(); toward = toward + dt if L.size() and mag > 0.5 and dir.x > 0.6 else 0.0
+	if L.size() and (toward > 0.35 or input.take("jump")): climb_ladder(L); return
 	if input.take("jump"): _try_climb()
 	input.take("car"); input.take("crouch")
+var toward := 0.0; var rungs := []
+## The quay ladders hang on a wall that faces west: [x of the wall, height of the quay, z]
+func near_ladder() -> Array:
+	for q: Array in Game.nav.g.places.get("ladders", []) if Game.nav else []:
+		if absf(global_position.x - float(q[0])) < 3.0 and absf(global_position.z - float(q[2])) < 2.4: return q
+	return []
+func climb_ladder(q: Array) -> void:
+	rungs = q; state = CLIMB; act_t = 0.0; toward = 0.0; velocity = Vector3.ZERO; cs.disabled = true; yaw = PI * 0.5; want = yaw; rig.upper().stop(0.1); rig.play("ladder", 0.25, 1.0, true); rig.position.y = 0.0; if Game.audio: Game.audio.at("splash", global_position, -8.0)
+func _ladder(dt: float) -> void:
+	act_t += dt; rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-10.0 * dt)); var x: float = rungs[0]; var top: float = rungs[1]; var p := global_position; p.x = lerpf(p.x, x - 0.54, 1.0 - exp(-9.0 * dt)); p.z = lerpf(p.z, float(rungs[2]), 1.0 - exp(-9.0 * dt))
+	if act_t > 0.3: p.y += 0.63 * 1.6 * dt; rig.stride("ladder", 0.63 * 1.6, 0.2)
+	global_position = p; wet = maxf(wet, 0.8)
+	if p.y >= top - 1.12: climb_to = Vector3(x + 0.9, top, float(rungs[2])); climb_h = top - p.y; spot = Vector3(x - 0.36, p.y, float(rungs[2])); rungs = []; act_t = 0.0; rig.play("climb", 0.15, 1.15, true)
 func _try_climb() -> bool:
 	var f := Vector3(sin(yaw), 0, cos(yaw)); var p := global_position; var r := {}
 	for h in [0.55, 0.95, 1.4]: r = Game.ray(p + Vector3(0, h, 0), p + Vector3(0, h, 0) + f * 0.95, 1 | 2 | 8); if r.size(): break
@@ -127,6 +142,7 @@ func _try_climb() -> bool:
 	if Game.ray(d.position + Vector3(0, 0.1, 0), d.position + Vector3(0, 1.6, 0), 1).size() or Game.ray(p + Vector3(0, 1.2, 0), p + Vector3(0, H + 0.8, 0), 1).size(): return false
 	var n: Vector3 = r.normal; n.y = 0; yaw = atan2(-n.x, -n.z); want = yaw; rotation.y = yaw; state = CLIMB; climb_to = d.position; climb_h = H; act_t = 0.0; velocity = Vector3.ZERO; var back := Vector3(r.position.x, p.y, r.position.z) + n.normalized() * 0.36; spot = back; cs.disabled = true; crouch = false; rig.upper().stop(0.05); rig.play("climb", 0.1, 1.15, true); return true
 func _climb(dt: float) -> void:
+	if rungs.size(): _ladder(dt); return
 	act_t += dt; var L := Rig.length("climb") / 1.15; global_position = global_position.lerp(spot, 0.25); rig.position.y = (climb_h - 1.15) * smoothstep(0.0, 0.32, act_t)
 	if act_t >= L - 0.03: var f := Vector3(sin(yaw), 0, cos(yaw)); global_position = Vector3(spot.x, climb_to.y + 0.02, spot.z) + f * 0.74; rig.position.y = 0; cs.disabled = false; state = FOOT; velocity = f * 1.0; rig.play("idle", 0.0); rig.advance(0.001); reset_physics_interpolation(); act_t = 0.0
 # ------------------------------------------------------------------ weapons

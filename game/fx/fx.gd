@@ -176,6 +176,7 @@ func _burn(f: Array, dt: float) -> void:
 	f[2] -= dt; f[4] -= dt; flames(f[0] + Vector3(0, 0.25, 0), Vector2(f[1], f[1]) * 0.7, Basis(), clampf(f[2] / 3.0, 0.25, 1.4), dt)
 	if f[4] <= 0.0 and Game.arms: f[4] = 0.4; Game.arms.scorch(f[0], f[1], 9.0, f[3])
 func explosion(p: Vector3, rad := 7.5, dmg := 420.0, by: Object = null, source: Object = null) -> void:
+	if Game.amb: Game.amb.noise(p, 110.0)
 	var k := rad / 7.5; var g := floor_y(p); var h := p.distance_to(Vehicle.cam_pos); light(p + Vector3(0, 1.5, 0), Color(1.0, 0.62, 0.28), 9.0 * k, 26.0 * k, 0.55); decal(Vector3(p.x, g, p.z), Vector3.UP, 6.5 * k, 3); emit(p, Vector3.ZERO, 0.20, 4.0 * k, 9.0 * k, 9, GLOW, Color(1, 0.86, 0.6), 2.4); emit(p + Vector3(0, 0.2, 0), Vector3.ZERO, 0.32, 1.5 * k, 13.0 * k, 11, GLOW, Color(0.9, 0.85, 0.75), 0.5)
 	for i in n_(15): var d := (rv(1.0) + Vector3(0, 0.55, 0)).normalized(); emit(p + d * 0.5 * k, d * randf_range(2.5, 8.0) * k, randf_range(0.55, 1.15), 1.3 * k, randf_range(3.2, 5.2) * k, [4, 5, 7][i % 3], FIRE, Color(0.05, 0.045, 0.04, 1.0), 3.3, 2.6, -2.2, randf_range(-1.2, 1.2), INF, randf() * 0.07)
 	for i in n_(13): var d := (rv(1.0) + Vector3(0, 0.6, 0)).normalized(); emit(p + d * 0.8 * k, d * randf_range(2.0, 5.5) * k + Vector3(0, 1.4, 0), randf_range(2.6, 4.6), 1.6 * k, randf_range(4.5, 7.5) * k, i % 3, SMOKE, Color(0.075, 0.07, 0.066, 0.82), 1.0, 1.5, -0.55, randf_range(-0.5, 0.5), INF, 0.12 + randf() * 0.2)

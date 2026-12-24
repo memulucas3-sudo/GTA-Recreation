@@ -118,6 +118,7 @@ def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
         q = min(s + (dash[0] if dash else 7.0), s1); p, v = along(e, (s + q) / 2); r_ = np.array([-v[1], v[0]]); decal('paint', p + r_ * off, v, q - s, w, col, a, yf, rep=True); s = q + (dash[1] if dash else 0)
 xy = cKDTree(XP); 
 def deck(x, z): d_, i = xy.query((x, z)); i0 = max(0, min(i, len(XP) - 2)); a, b_ = XP[i0], XP[i0 + 1]; v = b_ - a; t = float(np.clip(np.dot((x, z) - a, v) / (v @ v), -1, 1)); t = t if t >= 0 or i0 == 0 else t; j = i0 if t >= 0 else i0 - 1; t = t if t >= 0 else 1 + t; j = max(j, 0); c = XP[j] + (XP[j + 1] - XP[j]) * t; return float(H(*c) + XL[j] + (XL[j + 1] - XL[j]) * t)
+MANH = []
 for e in edges:
     L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple); 
     if e['elev'] is not None: s0, s1 = 0, L_
@@ -145,7 +146,7 @@ for e in edges:
     if e['elev'] is None:                                    # wear and ironwork
         for _ in range(int(L_ / 15)):
             p, v = along(e, rng.uniform(ta, max(L_ - tb, ta + 1))); r_ = np.array([-v[1], v[0]]); q = rng.uniform(-hw * 0.75, hw * 0.75); k = rng.random()
-            if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8)
+            if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8); MANH.append([round(float(p[0] + r_[0] * q), 2), round(float(p[1] + r_[1] * q), 2)])
             elif k < 0.4: decal('crack%d' % rng.integers(2), p + r_ * q, v, 3.4, 3.4, a=0.8)
             elif k < 0.72: decal('stain%d' % rng.integers(2), p + r_ * q, v, rng.uniform(1.5, 4), rng.uniform(1.2, 2.4), a=0.8)
             elif k < 0.86 and urban: decal('patch', p + r_ * q, v, rng.uniform(1.8, 5), rng.uniform(1.4, 2.6), a=0.8)

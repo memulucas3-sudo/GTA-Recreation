@@ -194,9 +194,13 @@ for x, z, y in zip(X[forest | lone], Z[forest | lone], Y[forest | lone]): hi = y
 for x, z, y in zip(X[bush], Z[bush], Y[bush]): prop(['shrub', 'shrub', 'fern', 'heather'][r.integers(4)], x + r.uniform(-2, 2), z + r.uniform(-2, 2), r.uniform(0, 6.28), r.uniform(0.8, 1.6), None)
 for x, z, y in zip(X[rocks], Z[rocks], Y[rocks]): prop(['rock_l', 'rock_s', 'rock_s'][r.integers(3)], x, z, r.uniform(0, 6.28), r.uniform(0.6, 1.7), y - 0.2)
 cg = land.boundary.intersection(sg.box(-HALF, -HALF, HALF, HALF)); cg = max(getattr(cg, 'geoms', [cg]), key=lambda t: t.length)
+hard_ = shapely.union_all([b['poly'].buffer(1.2) for b in blocks if b['dist'] in ('port', 'industrial')])
 for s in np.arange(0, cg.length, 5.0): p = cg.interpolate(s); (p.y < -620 or p.x > 1230) and r.random() < 0.7 and prop(['rock_l', 'rock_s'][r.integers(2)], p.x + r.normal(0, 3), p.y + r.normal(0, 3), r.uniform(0, 6.28), r.uniform(0.9, 2.4), None)
+for s in np.arange(0, cg.length, 1.7):                    # rock armour along the harbour, wherever there is no quay wall
+    p = cg.interpolate(s)
+    if p.x < -870 and p.y < 470 and hard_.distance(p) > 0.5: q_ = (p.x + r.normal(0, 2.2), p.y + r.normal(0, 2.2)); hard_.contains(sg.Point(q_)) or prop(['rock_l', 'rock_l', 'rock_s'][r.integers(3)], *q_, r.uniform(0, 6.28), r.uniform(0.6, 1.5), None)
 # ------------------------------------------------------------ glass floats and ramps
-FLOATS = [(PX + 19, py_, PZ + 201), (PADS['light'][0] + 9, None, PADS['light'][1] + 8), (PADS['lookout'][0] + 5, None, PADS['lookout'][1] - 12), (PADS['farm'][0] + 34, None, PADS['farm'][1] - 25), (PADS['quarry'][0] + 18, None, PADS['quarry'][1] + 34), tuple(float(v) for v in (cs.w(-9, 5, 18.05))), tuple(float(v) for v in shp['bridge']), tuple(float(v) for v in MADE['wh']['office']), (float(lp(-0.5, -0.02)[0]), hy(*lp(-0.5, -0.02)) + 0.62, float(lp(-0.5, -0.02)[1]) + 1.5), (-1048.0, None, -560.0), (1360.0, None, 960.0), (-700.0, None, -840.0), (505.0, None, -1330.0)]
+FLOATS = [(PX + 19, py_, PZ + 201), (PADS['light'][0] + 9, None, PADS['light'][1] + 8), (PADS['lookout'][0] + 5, None, PADS['lookout'][1] - 12), (PADS['farm'][0] + 34, None, PADS['farm'][1] - 25), (PADS['quarry'][0] + 18, None, PADS['quarry'][1] + 34), tuple(float(v) for v in (cs.w(-9, 5, 18.05))), tuple(float(v) for v in shp['float']), tuple(float(v) for v in MADE['wh']['office']), (float(lp(-0.5, -0.02)[0]), hy(*lp(-0.5, -0.02)) + 0.62, float(lp(-0.5, -0.02)[1]) + 1.5), (-1048.0, None, -560.0), (1360.0, None, 960.0), (-700.0, None, -840.0), (505.0, None, -1330.0)]
 cts = [q for b in blocks for q in b['courts'] if q.area > 250]; r = np.random.default_rng(17); r.shuffle(cts)
 for q in cts:
     if len(FLOATS) >= 30: break

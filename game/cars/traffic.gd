@@ -1,7 +1,7 @@
 class_name Traffic extends Node3D
 ## Fills the streets around the player: moving cars, parked cars, drivers behind the wheel.
 var world: CityWorld; var nav: Nav; var cars: Array[RoadCar] = []; var on := {}; var claims := {}; var pool: Array[Vehicle] = []; var time := 0.0; var clock := 0.0; var pace := 1.0; var target := 26; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var hazards: Array = []; var _t := 0.0; var _pt := 0.0; var rig_pool: Array[Rig] = []; var enabled := true
-var spots := {}; var taken := {}; var parked := {}; var mm := {}; var mm_at := Vector3.INF; var P: Array; var seed_ := 7
+var spots := {}; var taken := {}; var parked := {}; var mm := {}; var mm_at := Vector3.INF; var fk := PackedStringArray(); var fp := PackedVector3Array(); var fb: Array[PackedFloat32Array] = []; var fyaw := INF; var feye := Vector3.ZERO; var P: Array; var seed_ := 7
 const MIX := {"downtown": {corvane = 5, taxi = 5, vantro = 2, serrano = 0.6, highmoor = 3, courier = 1.5, bus = 0.8, brawler = 0.8, pipkin = 2, kestrel = 0.8, police = 0.7}, "midtown": {corvane = 6, taxi = 3, pipkin = 4, highmoor = 3, haulette = 1.5, courier = 1.5, bus = 0.8, vantro = 1, brawler = 1, drover = 1, kestrel = 0.8, police = 0.5}, "oldquay": {pipkin = 6, corvane = 4, haulette = 2, taxi = 2, drover = 1, kestrel = 1.2, courier = 1, police = 0.3}, "beach": {vantro = 3, brawler = 2.5, pipkin = 4, corvane = 3, serrano = 0.8, kestrel = 1.6, taxi = 1.5, highmoor = 2, police = 0.4}, "northside": {corvane = 5, brawler = 2, drover = 2.5, pipkin = 3, haulette = 2, highmoor = 1.5, police = 0.6}, "industrial": {haulette = 5, drover = 4, hauler = 3, pell = 1.5, corvane = 2, courier = 1.5}, "port": {pell = 5, haulette = 3, drover = 3, hauler = 2, corvane = 1.5}, "suburb": {highmoor = 5, corvane = 5, pipkin = 4, drover = 2, vantro = 0.8, courier = 1, kestrel = 0.5}, "": {drover = 5, highmoor = 3, corvane = 3, hauler = 1.5, haulette = 1.5, brawler = 1}}
 const FIXED := {"tow": "towline", "sedan": "corvane", "police": "police", "ambulance": "ambulance", "van": "haulette", "truck": "hauler", "pickup": "drover"}
 func setup(w: CityWorld, n: Nav) -> void:
@@ -28,6 +28,7 @@ func give(v: Vehicle) -> void:
 	v.brain = null; v.driver = null
 	for r in v.riders.values(): if is_instance_valid(r) and r.has_method("left_behind"): r.left_behind()
 	v.riders.clear(); v.set_mode_(Vehicle.OFF); if not pool.has(v): pool.append(v)
+func _process(_dt: float) -> void: if fk.size(): _draw_parked()
 func _physics_process(dt: float) -> void:
 	if world == null or not enabled: return
 	time += dt; clock = world.sky.clock if world.sky else time; _t -= dt; _pt -= dt
@@ -164,19 +165,33 @@ func _park() -> void:
 				n += 1; var v := take(k, spot_xf(i), Vehicle.PHYS, null if Vehicle.kind_res(k).meta.has("paint") else spot_col(i)); v.park(); v.locked = hash(i) % 3 == 0; parked[i] = v; mm_at = Vector3.INF
 	for k in taken.keys(): if time - taken[k] > 240.0 and spot_xf(k).origin.distance_to(center) > 150.0: taken.erase(k)
 	if mm_at.distance_to(center) > 10.0: _far_parked()
+	_draw_parked()
 func _far_parked() -> void:
-	mm_at = center; var B := {}; var c0 := Vector2i(floori(center.x / 48.0), floori(center.z / 48.0))
+	mm_at = center; fk.clear(); fp.clear(); fb.clear(); fyaw = INF; var c0 := Vector2i(floori(center.x / 48.0), floori(center.z / 48.0))
 	for x in range(c0.x - 4, c0.x + 5):
 		for z in range(c0.y - 4, c0.y + 5):
 			for i: int in spots.get(Vector2i(x, z), PackedInt32Array()):
 				if parked.has(i) or taken.has(i): continue
 				var k := spot_kind(i); if k == "": continue
 				var t := spot_xf(i); var d := t.origin.distance_to(center); if d > 175.0: continue
-				var key := k + ("1" if d < 64.0 else "2"); var c := spot_col(i) if not Vehicle.kind_res(k).meta.has("paint") else Color(Vehicle.kind_res(k).meta.paint); c = c.srgb_to_linear(); var b := t.basis
-				B.get_or_add(key, PackedFloat32Array()).append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z, c.r, c.g, c.b, 1.0]))
+				var c := spot_col(i) if not Vehicle.kind_res(k).meta.has("paint") else Color(Vehicle.kind_res(k).meta.paint); c = c.srgb_to_linear(); var b := t.basis
+				fk.append(k); fp.append(t.origin); fb.append(PackedFloat32Array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z, c.r, c.g, c.b, 1.0]))
+## Shares the gathered cars out among the MultiMeshes: one per kind and detail level, and one more per kind (level 3) that only throws the shadows
+func _draw_parked() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	var eye := cam.global_position; var f := -cam.global_basis.z; var yaw := atan2(f.x, f.z); var steep := absf(f.y) > 0.8
+	if fyaw != INF and absf(angle_difference(yaw, fyaw)) < 0.12 and feye.distance_to(eye) < 3.0: return
+	fyaw = yaw; feye = eye; var h := Vector2(f.x, f.z).normalized(); var asp := get_viewport().get_visible_rect().size; var half := atan(tan(deg_to_rad(cam.fov) * 0.5) * asp.x / maxf(asp.y, 1.0)) + 0.30; var lim := cos(minf(half, 3.1)); var n1 := 40.0 * Vehicle.lod_k; var B := {}
+	for i in fk.size():
+		var q := Vector2(fp[i].x - eye.x, fp[i].z - eye.z); var d := q.length()
+		if d > 14.0 and not steep and q.dot(h) < d * lim: continue
+		var k := fk[i]; B.get_or_add(k + ("1" if d < n1 else "2"), PackedFloat32Array()).append_array(fb[i])
+		if d < 46.0: B.get_or_add(k + "3", PackedFloat32Array()).append_array(fb[i])
 	for key in mm: if not B.has(key): mm[key].visible = false
 	for key: String in B:
 		if not mm.has(key):
-			var q := MultiMeshInstance3D.new(); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; var K := Vehicle.kind_res(key.left(-1)); m.mesh = K.lods[int(key.right(1))]; q.multimesh = m; add_child(q); q.set_instance_shader_parameter("i_wheel", Vector4(0, 0, 0, 1)); q.set_instance_shader_parameter("i_tex", Vector4(K.meta.layers[0], K.meta.layers[1], -1, 0)); q.set_instance_shader_parameter("i_paint2", Color(K.meta.get("paint2", "#c9c7c0"))); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.ends_with("1") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.custom_aabb = AABB(Vector3(-1600, -20, -1600), Vector3(3200, 200, 3200)); mm[key] = q
-		var m2: MultiMesh = mm[key].multimesh; var n: int = B[key].size() / 16; if m2.instance_count != n: m2.instance_count = n
-		m2.buffer = B[key]; mm[key].visible = true
+			var q := MultiMeshInstance3D.new(); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; var K := Vehicle.kind_res(key.left(-1)); m.mesh = K.lods[mini(int(key.right(1)), 2)]; q.multimesh = m; add_child(q); q.set_instance_shader_parameter("i_wheel", Vector4(0, 0, 0, 1)); q.set_instance_shader_parameter("i_tex", Vector4(K.meta.layers[0], K.meta.layers[1], -1, 0)); q.set_instance_shader_parameter("i_paint2", Color(K.meta.get("paint2", "#c9c7c0"))); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if key.ends_with("3") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.custom_aabb = AABB(Vector3(-1600, -20, -1600), Vector3(3200, 200, 3200)); mm[key] = q
+		var m2: MultiMesh = mm[key].multimesh; var a: PackedFloat32Array = B[key]; var n: int = a.size() / 16; var cap := maxi(nearest_po2(n), 4)
+		if m2.instance_count < cap or m2.instance_count > cap * 4: m2.instance_count = cap
+		a.resize(m2.instance_count * 16); m2.buffer = a; m2.visible_instance_count = n; mm[key].visible = true

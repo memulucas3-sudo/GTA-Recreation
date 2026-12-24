@@ -184,7 +184,7 @@ func begin_event(k: String, p: Vector3) -> void:
 		"thief":
 			var o: Ped = add.call(Looks.random(randi(), D), p, "point"); var a: Ped = add.call(Looks.random(randi(), "northside", 1), p + Vector3(2.0, 0, 0.6), "run"); a.hp0 = 40.0; a.hp = 40.0; a.floor_hp = 8.0; o.tell(Lines.pick("help", o.look)); _thief_run(a)
 		"broken":
-			var e: Array = st.kerb(p, 2.3); var v: Vehicle = Game.traffic.take(rng(["corvane", "pipkin", "highmoor"]), Transform3D(Basis(Vector3.UP, e[1]), st.ground(e[0], 3.0) + Vector3(0, 0.08, 0)), Vehicle.PHYS, Color(rng(Vehicle.PAINTS))); v.owner_tag = "story"; v.park(); v.hp = v.hp0 * 0.45; v.locked = true; v.blink = 3; v.set_door(5, 1.0); ev.car = v; var n := v.global_transform * Vector3(0, 0, v.mid_z() + v.half().y + 0.6); var o: Ped = add.call(Looks.random(randi(), D), n, "fix"); st.look_at_(o, v.global_position); ev.n = n
+			var e: Array = st.kerb(p, 2.3); var v: Vehicle = Game.traffic.take(rng(["corvane", "pipkin", "highmoor"]), Transform3D(Basis(Vector3.UP, e[1]), st.ground(e[0], 3.0) + Vector3(0, 0.08, 0)), Vehicle.PHYS, Color(rng(Vehicle.PAINTS))); v.owner_tag = "story"; v.park(); v.hp = v.hp0 * 0.45; v.locked = true; v.blink = 3; v.set_lid(0, 0.95); ev.car = v; var n := v.global_transform * Vector3(0, 0, v.mid_z() + v.half().y + 0.6); var o: Ped = add.call(Looks.random(randi(), D), n, "fix"); st.look_at_(o, v.global_position); ev.n = n
 	Game.hud.blip("event", p, {"shake": "enemy", "thief": "enemy", "broken": "wrench"}[k], UI.TIDE, false, "", false)
 func _thief_run(a: Ped) -> void:
 	var i := -1; var bs := -1e9; var me: Vector3 = Game.player.global_position
@@ -214,7 +214,7 @@ func _fix() -> void:
 	await get_tree().create_timer(3.4).timeout
 	if P.state == Player.SCENE and not st.in_scene: P.state = Player.FOOT; P.rig.play("idle", 0.2)
 	if ev != e: return
-	var v: Vehicle = ev.car; v.fix(); v.blink = 0; v.locked = false; v.set_door(5, 0.0); _event_paid(o, 80.0, "Roadside repair")
+	var v: Vehicle = ev.car; v.fix(); v.blink = 0; v.locked = false; v.set_lid(0, 0.0); _event_paid(o, 80.0, "Roadside repair")
 func _event_paid(o: Ped, n: float, why: String) -> void:
 	done.event += 1; Game.econ.earn(n, why, "other"); o.state = Ped.STAND; o.tell(Lines.pick("thanks", o.look)); o.rig.play("give", 0.2); Game.hud.toast(why + "   +" + UI.money(n), "heart"); _end_event()
 func _end_event() -> void:

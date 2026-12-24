@@ -52,7 +52,7 @@ func flush() -> void:
 	_shoot(); _work(); _apply()
 func _shoot() -> void:
 	_f = world.focus + world.focus_vel * 0.35; _snap = []
-	for c in world.cells: var ce: CityWorld.Cell = world.cells[c]; var o := CityWorld.origin(c); _snap.append([world.index[c], o.x - 96.0, o.z - 96.0, ce.data.kinds, ce.data.bufs.duplicate(), ce.data.tiles])
+	for c in world.cells: if c != CityWorld.SHIP: var ce: CityWorld.Cell = world.cells[c]; var o := CityWorld.origin(c); _snap.append([world.index[c], o.x - 96.0, o.z - 96.0, ce.data.kinds, ce.data.bufs.duplicate(), ce.data.tiles])
 func _work() -> void:
 	var f := _f; var res := {}; var col := PackedInt64Array(); var cr2 := col_r * col_r
 	for s in _snap:
@@ -167,6 +167,7 @@ func blast(c: Vector3, rad: float, power: float) -> void:
 func find(kind: String, c: Vector3, r: float) -> Array[Transform3D]:
 	var o: Array[Transform3D] = []
 	for k in world.cells:
+		if k == CityWorld.SHIP: continue
 		var ce: CityWorld.Cell = world.cells[k]; var i: int = Array(ce.data.kinds).find(kind)
 		if i < 0 or CityWorld.cdist(k, c) > r: continue
 		var b: PackedFloat32Array = ce.data.bufs[i]
