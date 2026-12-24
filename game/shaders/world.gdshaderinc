@@ -10,7 +10,7 @@ vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0);
 mat3 frame(vec3 N, vec3 p, vec2 uv) {
 	vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 d1 = dFdx(uv), d2 = dFdy(uv);
 	vec3 a = cross(dp2, N), b = cross(N, dp1); vec3 T = a * d1.x + b * d2.x; vec3 B = a * d1.y + b * d2.y;
-	float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); return mat3(T * m, B * m, N);
+	float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)) * (dot(cross(dp1, dp2), p) > 0.0 ? -1.0 : 1.0); return mat3(T * m, B * m, N);   // the sign makes u and v point the true way whatever the renderer's screen direction
 }
 float h11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

@@ -1,0 +1,26 @@
+extends Node3D
+## People studio. args: out hour cols lod views "part+part+...;skin;hair;top;bot;ext" ...  views: h head 3/4, f face front, s face side, k head back, b body 3/4, r body rear, l body side, c close body front
+func _ready() -> void:
+	get_tree().create_timer(70.0).timeout.connect(func(): push_error("sheet timed out"); get_tree().quit()); var a := OS.get_cmdline_user_args(); var cols := int(a[2]); var lod := int(a[3]); var views := a[4]; var ks := a.slice(5); var W := get_viewport().get_visible_rect().size; var w := CityWorld.new(); add_child(w); w.active = false; var rows := ceili(ks.size() * views.length() / float(cols)); var sky := SkyRig.new(); sky.fixed = true; sky.hour = float(a[1]); w.add_child(sky); w.sky = sky
+	var cl := CanvasLayer.new(); add_child(cl); var src := ProjectSettings.globalize_path("res://").path_join("../build/people/"); var ia := []; var ib := []; var layer := {}; var blank_a := Image.create(512, 512, false, Image.FORMAT_RGBA8); blank_a.fill(Color(0.5, 0.5, 0.5, 1)); var blank_b := Image.create(512, 512, false, Image.FORMAT_RGBA8); blank_b.fill(Color(0.5, 0.5, 1.0, 0.8))
+	for k in ks:
+		for n in k.split(";")[0].split("+"):
+			if layer.has(n): continue
+			var tn := n if FileAccess.file_exists(src + n + "_a.png") else str(PeopleLib.part(n).meta.get("tex", "")); layer[n] = ia.size(); var x := Image.load_from_file(src + tn + "_a.png") if tn else blank_a.duplicate(); x.convert(Image.FORMAT_RGBA8); x.generate_mipmaps(); ia.append(x); var y := Image.load_from_file(src + tn + "_b.png") if tn else blank_b.duplicate(); y.convert(Image.FORMAT_RGBA8); y.generate_mipmaps(); ib.append(y); PeopleLib.part(n).layer = layer[n]
+	var A := Texture2DArray.new(); A.create_from_images(ia); var B := Texture2DArray.new(); B.create_from_images(ib)
+	for m: ShaderMaterial in PeopleLib.mats().values(): m.set_shader_parameter("ta", A); m.set_shader_parameter("tb", B)
+	var i := 0
+	for k in ks:
+		var q := k.split(";"); var M: ArrayMesh = PeopleLib.compose(Array(q[0].split("+")))[lod]; var cs := ["i_skin", "i_hair", "i_top", "i_bot", "i_ext"]
+		for v in views:
+			var o := Vector3((i % 6) * 40.0 - 900.0, 0, -1500.0 + (i / 6) * 40.0); var mi := MeshInstance3D.new(); mi.mesh = M; mi.position = o; add_child(mi)
+			for c in 5:
+				if q.size() > c + 1 and q[c + 1] != "": mi.set_instance_shader_parameter(cs[c], Color(q[c + 1]))
+			var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var smt := StandardMaterial3D.new(); smt.albedo_color = Color(0.27, 0.27, 0.27); fl.material_override = smt; fl.position = o; add_child(fl)
+			var vc := SubViewportContainer.new(); vc.position = Vector2((i % cols) * W.x / cols, (i / cols) * W.y / rows); vc.size = Vector2(W.x / cols, W.y / rows); vc.stretch = true; cl.add_child(vc); var vp := SubViewport.new(); vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vc.add_child(vp); var cam := Camera3D.new(); vp.add_child(cam); var top := M.get_aabb().end.y
+			var hd := v in "hfsk"; var c := o + (Vector3(0, top - 0.13, 0.05) if hd else Vector3(0, top * (0.5 if not v in "cgu" else (0.74 if v != "g" else 0.36)), 0.0)); var dir: Vector3 = {h = Vector3(0.55, 0.06, 0.85), f = Vector3(0, 0.0, 1), s = Vector3(1, 0, 0.05), k = Vector3(0.5, 0.25, -0.9), b = Vector3(0.5, 0.12, 0.95), r = Vector3(-0.45, 0.15, -0.95), l = Vector3(1, 0.05, 0), c = Vector3(0.25, 0.05, 1), g = Vector3(0.35, 0.05, 1), u = Vector3(-0.35, 0.3, -1)}[v]; cam.fov = 22; cam.position = c + dir.normalized() * (1.05 if hd else (5.4 if not v in "cgu" else 2.6)); cam.look_at(c); cam.near = 0.05; cam.current = true
+			var t := Label.new(); var nt := 0
+			for s in M.get_surface_count(): nt += M.surface_get_array_index_len(s) / 3
+			t.text = "%s %d" % [q[0].left(34), nt]; t.position = vc.position + Vector2(5, 2); t.add_theme_font_size_override("font_size", 12); cl.add_child(t); i += 1
+	for z in 8: await get_tree().process_frame
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(a[0]); get_tree().quit()
