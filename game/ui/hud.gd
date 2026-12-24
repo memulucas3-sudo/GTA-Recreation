@@ -13,13 +13,16 @@ func _size() -> void:
 	if OS.has_feature("mobile"):
 		var w := DisplayServer.window_get_size(); var a := DisplayServer.get_display_safe_area(); var k := W / maxf(w.x, 1.0); margin = Vector4(maxf(a.position.x * k, 14), maxf(a.position.y * k, 12), maxf((w.x - a.end.x) * k, 14), maxf((w.y - a.end.y) * k, 10))
 	radar.position = Vector2(margin.x, margin.y); if pad.btns.size(): pad.btns.clear()
-func playing() -> bool: return show and not Game.paused and P.state not in [Player.DEADS, Player.SCENE] and not P.input.locked and (screens == null or not screens.open_)
+func playing() -> bool: return show and not Game.paused and (P.state not in [Player.DEADS, Player.SCENE] or Game.act != null and Game.act.sitting) and not P.input.locked and (screens == null or not screens.open_)
 # ------------------------------------------------------------------ what other parts of the game call
 func toast(s: String, ic := "") -> void:
 	for q in toasts: if q.s == s and q.t < 4.0: q.t = minf(q.t, 0.4); return
 	toasts.append({s = s, ic = ic, t = 0.0}); if toasts.size() > 5: toasts.pop_front()
 func big(a: String, b := "", secs := 3.0, col := UI.SALT) -> void: title = {a = a, b = b, t = 0.0, T = secs, c = col}
-func fade(a: float, time := 0.5, wait := 0.0) -> void: var tw := create_tween(); if wait > 0.0: tw.tween_interval(wait); tw.tween_property(curtain, "color:a", a, time)
+func fade(a: float, time := 0.5, wait := 0.0) -> void:
+	var tw := create_tween()
+	if wait > 0.0: tw.tween_interval(wait)
+	tw.tween_property(curtain, "color:a", a, time)
 func say(who: String, s: String, secs := 3.0, col := UI.BRASS) -> void: said = {who = who, s = s, t = 0.0, T = secs, c = col}
 func goal(s: String) -> void: objective = s; obj_t = 0.0
 func hint(s: String, secs := 6.0) -> void: hint_ = {s = _keys(s), t = 0.0, T = secs}
@@ -64,7 +67,7 @@ func _process(dt: float) -> void:
 		if playing():
 			if P.input.take("use") and act.size(): var f: Callable = act.call; f.call()
 			if screens: screens.keys(P.input)
-	face.visible = show and P.state != Player.SCENE and bars < 0.5 and (screens == null or not screens.hides); face.queue_redraw(); top.queue_redraw()
+	face.visible = show and (P.state != Player.SCENE or Game.act.sitting) and bars < 0.5 and (screens == null or not screens.hides); face.queue_redraw(); top.queue_redraw()
 func _where() -> void:
 	var p := P.global_position; var a: String = Nav.AREA[Nav.district(p)]; if a != area: area = a; area_t = 0.0
 	var e: Array = Game.nav.nearest_lane(p, Vector3.ZERO, 1); street = Game.nav.street(e[0]) if e.size() else ""

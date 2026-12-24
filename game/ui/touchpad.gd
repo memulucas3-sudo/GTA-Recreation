@@ -46,7 +46,10 @@ func _process(dt: float) -> void:
 		match steer_mode:
 			0: st = signf(stick.x) * pow(absf(stick.x), 1.35)
 			1: st = (1.0 if d.has("right") else 0.0) - (1.0 if d.has("left") else 0.0)
-			2: var g := Input.get_gravity(); if g == Vector3.ZERO: g = Input.get_accelerometer(); st = clampf((g.x / 9.8) * 2.1, -1, 1); st = 0.0 if absf(st) < 0.05 else st
+			2:
+				var g := Input.get_gravity()
+				if g == Vector3.ZERO: g = Input.get_accelerometer()
+				st = clampf((g.x / 9.8) * 2.1, -1, 1); st = 0.0 if absf(st) < 0.05 else st
 		c.t_steer = move_toward(c.t_steer, st, dt * (5.5 if steer_mode == 1 else 14.0))
 	c.t_down = d
 	for o: B in btns.values(): o.down = d.has(o.n); o.press = lerpf(o.press, 1.0 if o.down else 0.0, 1.0 - exp(-22.0 * dt)); o.a = move_toward(o.a, 1.0 if o.on else 0.0, dt * 6.0)

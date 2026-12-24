@@ -20,3 +20,14 @@ func _physics_process(dt: float) -> void:
 	if pl == null: return
 	input.sample(dt); var v := pl.vel(); var p := pl.global_position; world.focus = p; world.focus_vel = v; Game.traffic.center = p; Game.traffic.center_v = v; Game.crowd.center = p; Game.crowd.center_v = v
 	if world.sky: Vehicle.night = world.sky.night; Vehicle.world = world
+	_catch_fall(p, dt)
+var deep := 0.0
+## Nobody falls out of the world: back up to the surface, car and all
+func _catch_fall(p: Vector3, dt: float) -> void:
+	deep = deep + dt if ready_ and p.y < world.height(p.x, p.z) - 2.4 else 0.0
+	if deep < 0.35 or pl.state == Player.DEADS: return
+	deep = 0.0; world.prime(p); var h := maxf(world.height(p.x, p.z), 0.0); await get_tree().physics_frame
+	var r := Game.ray(Vector3(p.x, h + 60.0, p.z), Vector3(p.x, h - 3.0, p.z), 1); var to: Vector3 = r.position if r.size() else Vector3(p.x, h, p.z); var i := Game.nav.near_walk(Vector3(p.x, h, p.z))
+	if to.y > h + 1.5 and i >= 0: to = Game.nav.g.walk[i]
+	if pl.seated() and pl.car: pl.car.global_transform = Transform3D(Basis(Vector3.UP, pl.car.global_rotation.y), to + Vector3(0, 0.4, 0)); pl.car.linear_velocity = Vector3.ZERO; pl.car.angular_velocity = Vector3.ZERO; pl.car.reset_physics_interpolation()
+	elif not pl.seated(): pl.warp(to + Vector3(0, 0.05, 0), pl.yaw)

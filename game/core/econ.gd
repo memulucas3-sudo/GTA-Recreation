@@ -24,7 +24,7 @@ func _spots() -> void:
 func _label(q: Dictionary) -> String: return q.name if q.kind in ["food", "biz", "home", "clothes", "clinic", "hospital", "bank", "pawn", "pharmacy", "dealer", "paint", "garage", "fuel", "radio"] else KIND[q.kind][0]
 func door(q: Dictionary) -> Dictionary:
 	var p := Nav.spot(q, "door"); var y := 0.0; var d = q.get("door"); if d is Array and d.size() > 3: y = float(d[3])
-	elif d is Array and d.size() < 4: y = float(q.get("yaw", 0.0))
+	else: y = float(q.get("yaw", 0.0))
 	if p == Vector3.INF or p == Vector3.ZERO: p = Vector3(float(q.x), float(q.get("y", 0.0)), float(q.z))
 	return {pos = p + Vector3(sin(y), 0, cos(y)) * 1.1, yaw = y}
 func post_pos(n: String) -> Vector3: var a: Array = POSTS[n].p; return Vector3(a[0], Game.world.height(a[0], a[1]), a[1])

@@ -2,7 +2,8 @@ class_name Store
 ## Settings and saved games, kept in user://
 static var set_ := {quality = 2, scale = 0.85, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1}; static var boot := ""; static var pending := {}
 static func read() -> void:
-	if FileAccess.file_exists("user://settings.json"): var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
+	if FileAccess.file_exists("user://settings.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
 	elif OS.has_feature("mobile"): set_.quality = 1; set_.scale = 0.75
 static func apply(write := true) -> void:
 	var s := set_; if write: var f := FileAccess.open("user://settings.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(s))

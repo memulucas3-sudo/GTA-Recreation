@@ -82,9 +82,9 @@ func _wheel(_d) -> void: var w := GunWheel.new(func(n: String): close(); shops.u
 # ------------------------------------------------------------------ map
 func _map(_d) -> void:
 	var root := Control.new(); root.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(root); body = root; var mv := MapView.new(hud); root.add_child(mv); mv.grab_focus(); var m: Vector4 = hud.margin
-	var bar := HBoxContainer.new(); bar.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT); bar.offset_left = -430 - m.z; bar.offset_right = -m.z - 4; bar.offset_top = m.y + 2; bar.alignment = BoxContainer.ALIGNMENT_END; root.add_child(bar)
+	var bar := HBoxContainer.new(); bar.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT); bar.grow_horizontal = GROW_DIRECTION_BEGIN; bar.offset_left = -430 - m.z; bar.offset_right = -m.z - 8; bar.offset_top = m.y + 4; bar.alignment = BoxContainer.ALIGNMENT_END; root.add_child(bar)
 	var solid := func(b: UI.Btn): b.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.88), 10, 3, 10)); b.set_meta("skip", 1); bar.add_child(b)
-	var clr := UI.btn("Clear", func(): hud.unblip("mark"); hud.unguide(); again(), "pin"); solid.call(clr); clr.visible = hud.blips.has("mark"); solid.call(UI.btn("Me", func(): var p := P.global_position; mv.c = Vector2(p.x, p.z), "arrow")); solid.call(UI.btn("", back, "cross"))
+	var clr := UI.btn("Clear", func(): hud.unblip("mark"); hud.unguide(); again(), "pin"); solid.call(clr); clr.visible = hud.blips.has("mark"); solid.call(UI.btn("Me", func(): var p := P.global_position; mv.c = Vector2(p.x, p.z), "arrow")); var cb := UI.btn("", back, "cross"); cb.custom_minimum_size.x = 60; solid.call(cb)
 	var info := PanelContainer.new(); info.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); info.offset_left = m.x + 4; info.offset_top = -150 - m.w; info.offset_bottom = -m.w - 4; info.offset_right = 420; info.visible = false; root.add_child(info); var lb := VBoxContainer.new(); info.add_child(lb)
 	mv.on_pick = func(w: Vector2, b: Dictionary):
 		for c in lb.get_children(): c.queue_free()
@@ -108,7 +108,7 @@ func _phone(_d) -> void:
 func _photo(_d) -> void: close(); if Game.story and Game.story.has_method("photo_mode"): Game.story.photo_mode()
 func _jobs(_d) -> void:
 	var v := panel(560, "Jobs", "Story, odd jobs and races", 1, "case"); var c := scroll(v)
-	for q in (Game.story.board() if Game.story and Game.story.has_method("board") else []): item(c, q.n, q.t, q.r, func(): close(); q.call.call(), UI.tex(q.ic), q.get("off", false), UI.GREEN if q.get("done", false) else UI.BRASS)
+	for q in (Game.story.board_list() if Game.story else []): item(c, q.n, q.t, q.r, func(): close(); q.call.call(), UI.tex(q.ic), q.get("off", false), UI.GREEN if q.get("done", false) else UI.BRASS)
 # ------------------------------------------------------------------ record, ledger, news, bill
 func _record(_d) -> void:
 	var v := panel(520, "Record", "What you've been up to", -1, "chart"); var c := scroll(v); var S: Dictionary = P.stats; var E = Game.econ; var T: Dictionary = Game.story.tally() if Game.story and Game.story.has_method("tally") else {}
@@ -169,3 +169,27 @@ func _result(d: Dictionary) -> void:
 	if d.has("text"): para(v, d.text)
 	if d.has("retry"): v.add_child(UI.btn("Try again", func(): close(); d.retry.call(), "reload"))
 	v.add_child(UI.btn("Carry on", close, "right"))
+# ------------------------------------------------------------------ title screen and choosing who you play
+func _title(_d) -> void:
+	var root := Control.new(); root.set_anchors_and_offsets_preset(PRESET_FULL_RECT); root.mouse_filter = MOUSE_FILTER_IGNORE; add_child(root); body = root; var m: Vector4 = hud.margin
+	var g := GradientTexture2D.new(); var gr := Gradient.new(); gr.colors = PackedColorArray([Color(UI.INK, 0.86), Color(UI.INK, 0.5), Color(UI.INK, 0.0)]); gr.offsets = PackedFloat32Array([0.0, 0.45, 1.0]); g.gradient = gr; g.width = 128; g.height = 4
+	var sh := TextureRect.new(); sh.texture = g; sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sh.stretch_mode = TextureRect.STRETCH_SCALE; sh.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); sh.offset_right = 620; sh.mouse_filter = MOUSE_FILTER_IGNORE; root.add_child(sh)
+	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); v.offset_left = m.x + 46; v.offset_right = m.x + 400; v.offset_top = m.y + 26; v.offset_bottom = -m.w - 26; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 7); root.add_child(v)
+	var t := UI.label("SALTLINE", 104, UI.SALT, UI.stencil); t.add_theme_color_override("font_shadow_color", Color(UI.RUST, 0.95)); t.add_theme_constant_override("shadow_offset_x", 5); t.add_theme_constant_override("shadow_offset_y", 5); v.add_child(t); var u := UI.label("PORT MAREN IS WHERE IT WASHES UP", 21, UI.BRASS, UI.bold); v.add_child(u); v.add_child(UI.gap(20))
+	var n := Store.newest(); var h := 48.0 if hud.H > 640 else 43.0
+	if n >= 0: var q := Store.peek(n); v.add_child(UI.btn("Continue", func(): _loading(); Store.load_.call_deferred(n), "right", h)); v.add_child(UI.label("      " + String(q.get("line", "")) + "   " + String(q.get("cash", "")), 17, UI.DIM, UI.med))
+	v.add_child(UI.btn("New game", func(): show_("lead"), "run", h)); var l := UI.btn("Load", func(): show_("load"), "reload", h); l.disabled = n < 0; v.add_child(l); v.add_child(UI.btn("Settings", func(): show_("settings"), "gear", h)); v.add_child(UI.btn("Credits", func(): show_("credits"), "heart", h))
+	if not OS.has_feature("mobile"): v.add_child(UI.btn("Quit", func(): get_tree().quit(), "exit", h))
+	for b in v.get_children(): if b is UI.Btn: b.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.42), 9, 2))
+	root.modulate.a = 0.0; create_tween().tween_property(root, "modulate:a", 1.0, 0.8)
+func _loading() -> void:
+	hud.fade(1.0, 0.0); var l := UI.label("Loading Port Maren…", 26, UI.DIM, UI.med); l.set_anchors_and_offsets_preset(PRESET_CENTER); add_child(l)
+func _lead(_d) -> void:
+	var v := panel(860, "Who comes home?", "The other one stays on the radio. You can't change your mind later.", 0, "", false, false); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 18); v.add_child(h)
+	for q in [["jude", "Jude Calloway", "Left to drive long-haul. Fixes things by hitting them, mostly with success."], ["wren", "Wren Calloway", "Left to race other people's cars. Came back with better reflexes and no car."]]:
+		var b := UI.btn("", func(): Game.story.new_game(q[0]), "", 372); b.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(b); var c := VBoxContainer.new(); c.set_anchors_and_offsets_preset(PRESET_FULL_RECT); c.offset_left = 16; c.offset_right = -16; c.offset_top = 12; c.offset_bottom = -12; c.mouse_filter = MOUSE_FILTER_IGNORE; b.add_child(c)
+		var f := UI.pic(UI.face_tex(q[0]), 230, 230); f.size_flags_horizontal = SIZE_SHRINK_CENTER; c.add_child(f); c.add_child(UI.label(q[1], 30, UI.SALT, UI.bold)); c.add_child(UI.para(q[2], 19))
+	v.add_child(UI.btn("Back", back, "left"))
+func _bring(_d) -> void:
+	var v := panel(520, "Bring me a car", "Abena drives it over for " + UI.money(60), 1, "car", true); var c := scroll(v); var E = Game.econ
+	for i in E.garage.size(): var q: Dictionary = E.garage[i]; item(c, Vehicle.LABEL[q.id], "In good shape" if float(q.get("hp", 1.0)) > 0.8 else "Has seen better days", UI.money(60), func(): close(); Game.story.deliver(i), null, E.cash < 60)

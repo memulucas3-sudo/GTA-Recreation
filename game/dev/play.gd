@@ -2,7 +2,7 @@ extends Node
 ## Scripted play-testing: loads the real game, then runs steps like "at x z yaw", "wait 2", "hold move 0 1", "press car", "shot name", "say".
 var main: Node; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true
 func _ready() -> void:
-	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); get_tree().create_timer(float(OS.get_environment("LIMIT")) if OS.has_environment("LIMIT") else 400.0, true, false, true).timeout.connect(func(): print("LIMIT"); get_tree().quit()); _run()
+	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); Store.boot = "test"; main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); get_tree().create_timer(float(OS.get_environment("LIMIT")) if OS.has_environment("LIMIT") else 400.0, true, false, true).timeout.connect(func(): print("LIMIT"); get_tree().quit()); _run()
 func _physics_process(_dt: float) -> void:
 	if main.input == null: return
 	var i: Controls = main.input
@@ -55,6 +55,27 @@ func _run() -> void:
 				if a.size() > 3:
 					for c in Game.traffic.cars.duplicate(): if c.v.global_position.distance_to(pl.global_position) < 14.0: Game.traffic.give(c.v)
 					var v: Vehicle = Game.traffic.take(a[3], Transform3D(Basis(Vector3.UP, pl.yaw), pl.global_position + Vector3(0, 0.05, 0)), Vehicle.PHYS); v.owner_tag = "test"; pl.seat_i = 0; pl._board(v); pl.cs.disabled = true; pl._sit(v)
+			"mission":                              # mission id [checkpoint] [limit] [auto]: let it play itself and report what happens
+				var Y: Story = Game.story; Y.auto = int(a[4]) if a.size() > 4 else 1; var was := ""; var lim: float = Game.time + (float(a[3]) if a.size() > 3 else 240.0); Y.stage = maxi(Y.stage, Y.LIST.find(Y.info(a[1]))); Y.begin(a[1], int(a[2]) if a.size() > 2 else 0); var c0: float = Game.econ.cash
+				while Y.run != null and Game.time < lim:
+					var g: String = Game.hud.objective + " | " + str(Y.job.get("cp", "")); if g != was: was = g; print("   %6.1f  cp %s  %s" % [Game.time, str(Y.job.get("cp", "")), Game.hud.objective])
+					if OS.has_environment("DBG") and Y.watched and Y.watched.v and fmod(Game.time, 4.0) < 0.017: var R := Y.watched; print("      t %.0f s %.0f of %.0f lost %.1f speed %.1f lane %.1f back %.1f stuck %.1f at %s thr %.2f brk %.2f st %.2f" % [Game.time, R.s, R.cum[-1], R.lost, R.v.speed, R.lane, R.back, R.stuck, R.v.global_position.snappedf(0.1), R.v.thr, R.v.brk, R.v.st])
+					await get_tree().process_frame
+				print("  ", a[1], " ended" if Y.run == null else " STUCK", "  stage ", Y.stage, " cash ", Game.econ.cash - c0, " fail '", Y.last_fail, "'  state ", pl.state, " pos ", pl.global_position.snappedf(0.1), " foes ", Y.foes.size(), " cars ", Y.cars.size(), " things ", Y.things.size(), " people ", Y.people.keys()); Y.after_death = {}
+				if Game.hud.screens.open_: print("   screen ", Game.hud.screens.name_); Game.hud.screens.close()
+			"job":                                  # job tow|parcel|race|taxi [index]
+				var D: SideJobs = Game.story.side; var Y: Story = Game.story; Y.auto = 1; Y.stage = maxi(Y.stage, 1); D.board(); var x = D.tows[0] if a[1] == "tow" else (D.RACES[int(a[2]) if a.size() > 2 else 0] if a[1] == "race" else null); D.start(a[1], x); var lim: float = Game.time + 200.0; var was := ""
+				while Y.run != null and Game.time < lim:
+					if Game.hud.objective != was: was = Game.hud.objective; print("   %6.1f  %s" % [Game.time, was])
+					await get_tree().process_frame
+				print("  job ", a[1], " ended" if Y.run == null else " STUCK", " cash ", Game.econ.cash, " done ", D.done, " state ", pl.state)
+				if Game.hud.screens.open_: print("   screen ", Game.hud.screens.name_, " ", Game.hud.screens.data); Game.hud.screens.close()
+			"event": Game.story.side._end_event(); Game.story.side.begin_event(a[1], _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0, float(a[3]))))
+			"use":                                  # press whatever the use button offers
+				await get_tree().create_timer(0.3).timeout; print("  use: ", Game.act.best.get("label", "nothing")); if Game.act.best.size(): var f: Callable = Game.act.best.call; f.call()
+			"keep": Store.save(int(a[1])); print("  saved ", Store.peek(int(a[1])))
+			"back":                                 # load a save into the running test (what a scene reload would do)
+				Store.pending = JSON.parse_string(FileAccess.get_file_as_string(Store.path(int(a[1])))); Store.restore(); print("  loaded: stage ", Game.story.stage, " cash ", Game.econ.cash, " guns ", pl.guns.keys(), " floats ", Game.story.side.floats.size(), " garage ", Game.econ.garage.size())
 			"eval": var e := Expression.new(); e.parse(" ".join(a.slice(1)), ["pl", "Game", "main"]); print("eval ", e.execute([pl, Game, main], self))
 			"info": print("%.1fs " % (Time.get_ticks_msec() * 0.001), "t=%.1f state %d act '%s' pos %s speed %.1f car %s hp %.0f cars %d (road %d) peds %d parked %d clip %s fps-cost" % [Game.time, pl.state, pl.act, pl.global_position.snappedf(0.1), pl.speed, pl.car.id if pl.car else "-", pl.hp, Game.traffic.cars.size(), Game.traffic.cars.filter(func(c): return c.v.mode == 1).size(), Game.crowd.peds.size(), Game.traffic.parked.size(), pl.rig.clip])
 			"shot":

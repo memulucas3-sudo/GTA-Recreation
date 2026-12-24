@@ -112,7 +112,7 @@ func _shapes(K: Kind, sc: float) -> Array:
 	if K.shapes.has(key): return K.shapes[key]
 	var o := []; var m := K.meta; var s := key / 10.0
 	if m.get("cyl") != null: var c := CylinderShape3D.new(); c.radius = float(m.cyl[0]) * s; c.height = float(m.cyl[1]) * s; o.append([c, Transform3D(Basis(), Vector3(0, c.height * 0.5, 0))])
-	if m.get("box") is Array:
+	elif m.get("box") is Array:
 		for b in m.box: var x := BoxShape3D.new(); x.size = Vector3(maxf(float(b[3]), 0.02), maxf(float(b[4]), 0.02), maxf(float(b[5]), 0.02)) * 2.0 * s; o.append([x, Transform3D(Basis(), Vector3(float(b[0]), float(b[1]), float(b[2])) * s)])
 	K.shapes[key] = o; return o
 func _add_body(id: int) -> void:

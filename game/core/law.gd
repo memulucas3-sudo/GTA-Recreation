@@ -126,16 +126,19 @@ func _arms_for(c: Ped, i: int) -> void:
 	var g: String = "" if level < 2 and not Game.player.scary() else ("pistol" if level < 3 else (["pistol", "shotgun"][i % 2] if level == 3 else ["smg", "rifle"][i % 2]))
 	if g != "" and c.gun == "": c.arm(g)
 # ------------------------------------------------------------------ sending cars
-func _dispatch(P: Player) -> void:
+## [lane, distance along it] for a car that should turn up nearby without being seen to appear
+static func lane_for(P: Player, near := 60.0, far := 165.0) -> Array:
 	var c := P.global_position + P.vel() * 3.0; var best := []; var bs := -1e9
 	for l in Game.nav.lanes_in(c, 150.0):
 		if Game.nav.len_[l] < 16.0: continue
 		var path: PackedVector3Array = Game.nav.lane_path(l); var k := randf_range(6.0, Game.nav.len_[l] - 6.0); var q := RoadCar._on(path, Nav.cumulate(path), k); var d := q.distance_to(P.global_position)
-		if d < 60.0 or d > 165.0 or Game.traffic.seen(q) and d < 125.0: continue
+		if d < near or d > far or Game.traffic.seen(q) and d < 125.0: continue
 		var s := -absf(d - 88.0) * 0.5 + randf() * 22.0 + (14.0 if P.seated() and (q - P.global_position).dot(P.vel()) > 0 else 0.0)
 		for v in Vehicle.live: if v.global_position.distance_squared_to(q) < 90.0: s = -1e9
 		if s > bs: bs = s; best = [l, k]
-	if best.is_empty() or bs < -1e8: return
+	return [] if bs < -1e8 else best
+func _dispatch(P: Player) -> void:
+	var best := lane_for(P); if best.is_empty(): return
 	var rc: RoadCar = Game.traffic.spawn("police", best[0], best[1]); rc.keep = true; rc.wake(); var u := Unit.new(); u.setup(self, rc); units.append(u)
 func _roadblock(P: Player) -> void:
 	var e: Array = Game.nav.nearest_lane(P.global_position, P.car.global_basis.z, 1); if e.is_empty(): return
@@ -154,8 +157,8 @@ func _roadblock(P: Player) -> void:
 	if Game.hud: Game.hud.toast("Roadblock ahead", "heat")
 # ------------------------------------------------------------------ a patrol car with its crew
 class Unit extends RefCounted:
-	var law: Law; var rc: RoadCar; var v: Vehicle; var crew := 2; var path := PackedVector3Array(); var pi := 0; var pt := 0.0; var stuck := 0.0; var back := 0.0; var still := 0.0; var shoot := 1.5; var wander := Vector3.INF; var going := false; var bs := 0.0; var seed_ := randi()
-	func setup(l: Law, r: RoadCar) -> void: law = l; rc = r; v = r.v; rc.chase = self; rc.free_road(); v.siren = true; v.blink = 0; v.lights = true; v.owner_tag = "law"; pt = 0.0
+	var law; var rc: RoadCar; var v: Vehicle; var crew := 2; var path := PackedVector3Array(); var pi := 0; var pt := 0.0; var stuck := 0.0; var back := 0.0; var still := 0.0; var shoot := 1.5; var wander := Vector3.INF; var going := false; var bs := 0.0; var seed_ := randi()
+	func setup(l, r: RoadCar) -> void: law = l; rc = r; v = r.v; rc.chase = self; rc.free_road(); v.siren = l is Law; v.blink = 0; v.lights = true; v.owner_tag = "law" if l is Law else "tally"; pt = 0.0
 	func leave() -> void:                       # back to normal traffic
 		if rc and is_instance_valid(v) and not v.dead:
 			v.siren = false; rc.chase = null; rc.keep = false; var e: Array = Game.nav.nearest_lane(v.global_position, v.global_basis.z, 1)
@@ -167,7 +170,7 @@ class Unit extends RefCounted:
 		elif rc and is_instance_valid(v): rc.chase = null; rc.keep = false; if not v.dead: Game.traffic.abandon(rc)
 		rc = null; law.units.erase(self)
 	func chase_drive(_rc: RoadCar, car: Vehicle, dt: float) -> void:
-		var P: Player = Game.player; var p := car.global_position; var sp := car.speed; var tv: Vector3 = P.vel(); var on_foot := not P.seated(); var goal := P.global_position + tv * 0.35 if not law.searching else law.last_pos
+		var P: Player = Game.player; var p := car.global_position; var sp := car.speed; var tv: Vector3 = P.vel(); var on_foot := not P.seated(); var goal: Vector3 = P.global_position + tv * 0.35 if not law.searching else law.last_pos
 		if law.searching:
 			if wander == Vector3.INF or p.distance_to(wander) < 14.0: var a := randf() * TAU; wander = law.last_pos + Vector3(cos(a), 0, sin(a)) * randf_range(20, law.radius())
 			goal = wander
@@ -215,11 +218,11 @@ class Unit extends RefCounted:
 	func _out(hurt: bool) -> void:
 		var P: Player = Game.player; var n := crew
 		for i in n:
-			var c := law.officer(v.door_spot(i), law.level); c.yaw = v.global_rotation.y; c.want = c.yaw; c.foe = P; c.state = Ped.CHASE; law._arms_for(c, i); c.cover = v.global_position
+			var c: Ped = law.officer(v.door_spot(i), law.level); c.yaw = v.global_rotation.y; c.want = c.yaw; c.foe = P; c.state = Ped.CHASE; law._arms_for(c, i); c.cover = v.global_position
 			if hurt: c.damage(20.0, c.chest(), Vector3.ZERO)
-			if i == 0: c.say("freeze", true)
+			if i == 0: c.say("freeze" if law is Law else "angry", true)
 			if not v.dead: v.set_door(i, 0.9)
-		crew = 0; var r := rc; rc = null; r.chase = null; r.keep = false; Game.traffic.abandon(r); if not v.dead: v.siren = true; v.engine = true
+		crew = 0; var r := rc; rc = null; r.chase = null; r.keep = false; Game.traffic.abandon(r); if not v.dead: v.siren = law is Law; v.engine = true
 		law.units.erase(self)
 # ------------------------------------------------------------------ consequences
 func _detain(P: Player) -> void:
@@ -287,6 +290,7 @@ func _hunt(p: Ped, dt: float) -> void:
 	if p.move_t <= 0.0 or p.spot == Vector3.INF or p.global_position.distance_to(p.spot) < 1.5: var a := randf() * TAU; p.move_t = randf_range(4, 8); p.spot = last_pos + Vector3(cos(a), 0, sin(a)) * randf_range(2, 16)
 	if p.rig.mod and p.rig.mod.w > 0.1: p.rig.mod.stop(0.4)
 	p.duck = 0.0; p.state = Ped.CHASE; p._steer(p.spot, 2.6, dt)
+static func fp_y(f: Object) -> float: return (f as Node3D).global_position.y
 func _brawler(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> void:
 	var cop: bool = p.team == "police"; p.hit_t -= dt
 	if cop and f == Game.player:
@@ -297,13 +301,14 @@ func _brawler(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) ->
 		if v.speed > 6.0 and l > 30.0 and not cop: _done(p); return
 		p._steer(s, 4.6 if e > 1.0 else 1.0, dt); return
 	if l > 45.0 and not cop: _done(p); return
+	var dy := absf(fp_y(f) - p.global_position.y)
 	if l > 1.25: p.state = Ped.CHASE; p._steer(p.global_position + d, clampf(1.2 + (l - 1.0) * 2.4, 1.4, 4.7 if not cop else 5.1), dt)
 	else:
 		p.state = Ped.FIGHT; p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt)); p.want = atan2(d.x, d.z)
 	if cop and f == Game.player and level <= 3 and not Game.player.scary(): return                        # they want to arrest, not to brawl
 	if p.swing != "" and p.hit_t <= 0.0:
 		var c := p.swing; p.swing = ""
-		if l < 1.75 and p.state != Ped.DOWN and p.hurt_t <= 0.0:
+		if l < 1.75 and dy < 1.6 and p.state != Ped.DOWN and p.hurt_t <= 0.0:
 			var bat: bool = p.gun != ""; var n: float = (float(Game.arms.INFO[p.gun].dmg) * 0.55 if bat else float(Player.HURT.get(c, 9.0)) * 0.85) * (0.8 if f is Player else 1.0); var push := d.normalized() * (3.0 if not bat else 5.0)
 			f.damage(n, mid(f), push, p, "blunt")
 			if Game.audio: Game.audio.at("bat" if bat else "punch", mid(f))
@@ -318,11 +323,12 @@ func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> 
 		if p.reload_t <= 0.0: p.ammo = int(I.mag); m.stop(0.15)
 		return
 	var moving := false
+	if p.post != Vector3.INF: p.spot = p.post; p.move_t = 1.0                       # told to hold a place
 	if p.spot != Vector3.INF:
 		var e := p.global_position.distance_to(p.spot)
 		if e > 0.7 and p.move_t > -4.0: moving = true
 	if p.move_t <= 0.0 and not moving or l > best * 2.4 or (not p.los and p.age - p.seen_t > 2.2 and p.move_t < 2.0):
-		if p.spot == Vector3.INF or p.move_t <= 0.0: p.spot = _spot(p, f, best); p.move_t = randf_range(3.0, 6.5); moving = true
+		if p.post == Vector3.INF and (p.spot == Vector3.INF or p.move_t <= 0.0): p.spot = _spot(p, f, best); p.move_t = randf_range(3.0, 6.5); moving = true
 	var close: bool = p.los and l < best * 1.9
 	if moving and not (close and p.burst > 0):
 		p.state = Ped.CHASE; p.duck = 0.0; p.aim_acc = 0.0; p._steer(p.spot, 4.3 if l > best * 1.6 or p.hp < p.hp0 * 0.5 else 3.0, dt)
