@@ -1,7 +1,11 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://shaders/hair.gdshader" id="1_hjgvs"]
+[ext_resource type="Shader" path="res://shaders/hair.gdshader" id="1_vdn7u"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/people_a.png" id="2_kk5h4"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/tex/people_b.png" id="3_70c8s"]
 
 [resource]
 render_priority = 0
-shader = ExtResource("1_hjgvs")
+shader = ExtResource("1_vdn7u")
+shader_parameter/ta = ExtResource("2_kk5h4")
+shader_parameter/tb = ExtResource("3_70c8s")

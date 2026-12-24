@@ -8,7 +8,7 @@ func _init() -> void:
 			if ResourceLoader.exists("res://art/tex/people_%s.png" % t): m.set_shader_parameter("t" + t, load("res://art/tex/people_%s.png" % t))
 		ResourceSaver.save(m, "res://art/mat/%s.tres" % n)
 	for fn in DirAccess.get_files_at(src):
-		if not fn.ends_with(".bin") or (only.size() and not only.has(fn.get_basename())): continue
+		if not fn.ends_with(".bin") or fn == "anims.bin" or (only.size() and not only.has(fn.get_basename())): continue
 		var f := FileAccess.open(src + fn, FileAccess.READ); f.get_32(); var hn := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(hn).get_string_from_utf8()); var base := 8 + hn; var K := PersonPart.new(); K.meta = h.meta; K.layer = int(lay.get(fn.get_basename(), 0))
 		for lod in h.lods:
 			var d := {}
