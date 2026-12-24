@@ -1,6 +1,6 @@
 class_name Traffic extends Node3D
 ## Fills the streets around the player: moving cars, parked cars, drivers behind the wheel.
-var world: CityWorld; var nav: Nav; var cars: Array[RoadCar] = []; var on := {}; var claims := {}; var pool: Array[Vehicle] = []; var time := 0.0; var clock := 0.0; var pace := 1.0; var target := 18; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var hazards: Array = []; var _t := 0.0; var _pt := 0.0; var rig_pool: Array[Rig] = []; var enabled := true
+var world: CityWorld; var nav: Nav; var cars: Array[RoadCar] = []; var on := {}; var claims := {}; var pool: Array[Vehicle] = []; var time := 0.0; var clock := 0.0; var pace := 1.0; var target := 26; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var hazards: Array = []; var _t := 0.0; var _pt := 0.0; var rig_pool: Array[Rig] = []; var enabled := true
 var spots := {}; var taken := {}; var parked := {}; var mm := {}; var mm_at := Vector3.INF; var P: Array; var seed_ := 7
 const MIX := {"downtown": {corvane = 5, taxi = 5, vantro = 2, serrano = 0.6, highmoor = 3, courier = 1.5, bus = 0.8, brawler = 0.8, pipkin = 2, kestrel = 0.8, police = 0.7}, "midtown": {corvane = 6, taxi = 3, pipkin = 4, highmoor = 3, haulette = 1.5, courier = 1.5, bus = 0.8, vantro = 1, brawler = 1, drover = 1, kestrel = 0.8, police = 0.5}, "oldquay": {pipkin = 6, corvane = 4, haulette = 2, taxi = 2, drover = 1, kestrel = 1.2, courier = 1, police = 0.3}, "beach": {vantro = 3, brawler = 2.5, pipkin = 4, corvane = 3, serrano = 0.8, kestrel = 1.6, taxi = 1.5, highmoor = 2, police = 0.4}, "northside": {corvane = 5, brawler = 2, drover = 2.5, pipkin = 3, haulette = 2, highmoor = 1.5, police = 0.6}, "industrial": {haulette = 5, drover = 4, hauler = 3, pell = 1.5, corvane = 2, courier = 1.5}, "port": {pell = 5, haulette = 3, drover = 3, hauler = 2, corvane = 1.5}, "suburb": {highmoor = 5, corvane = 5, pipkin = 4, drover = 2, vantro = 0.8, courier = 1, kestrel = 0.5}, "": {drover = 5, highmoor = 3, corvane = 3, hauler = 1.5, haulette = 1.5, brawler = 1}}
 const FIXED := {"tow": "towline", "sedan": "corvane", "police": "police", "ambulance": "ambulance", "van": "haulette", "truck": "hauler", "pickup": "drover"}
@@ -40,9 +40,21 @@ func _physics_process(dt: float) -> void:
 			for v in phys: if v != c.v and _will_touch(v, c): c.wake(); break
 			if c.v.mode == Vehicle.ROAD: c.road_step(dt)
 		elif c.v.mode == Vehicle.PHYS and c.think_t <= 0.0 and c.chase == null: c.think(0.125 - c.think_t); c.think_t = 0.125
-		var d := c.v.global_position.distance_to(center); if not c.keep and (d > 205.0 or (d > 95.0 and (c.wait > 10.0 or c.v.dead) and not seen(c.v.global_position))): give(c.v)
+		var d := c.v.global_position.distance_to(center); if not c.keep and (d > 180.0 + center_v.length() * 1.2 or (d > 95.0 and (c.wait > 10.0 or c.v.dead) and not seen(c.v.global_position))): give(c.v)
 	if _t <= 0.0: _t = 0.2; _fill(); _riders()
-	if _pt <= 0.0: _pt = 0.33; _park()
+	if _pt <= 0.0: _pt = 0.33; _park(); _tidy()
+## Cars the player drove and left behind: the last three stay where they are, older ones go once nobody is near
+func _tidy() -> void:
+	var L: Array[Vehicle] = []
+	for v in Vehicle.live:
+		if v.owner_tag == "player" and v.driver == null and v.brain == null and v.mode != Vehicle.OFF: L.append(v)
+	if L.size() < 2: return
+	L.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return int(a.get_meta("left", 0)) > int(b.get_meta("left", 0)))
+	for i in L.size():
+		var v := L[i]; var d := v.global_position.distance_to(center)
+		if d < (260.0 if i > 2 else 900.0) and not (v.dead and d > 110.0 and not seen(v.global_position)): continue
+		if Game.econ and not Game.econ.cargo_of(v).is_empty(): continue
+		v.owner_tag = ""; give(v); return
 func _will_touch(v: Vehicle, c: RoadCar) -> bool:
 	var rel := v.global_position - c.v.global_position
 	if rel.length_squared() > 220.0: return false
@@ -73,11 +85,11 @@ func _fill() -> void:
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 7.0 and h < 20.0 else (0.75 if h >= 20.0 and h < 24.0 else 0.4); var n := int(target * density * tod); var have := 0
 	for c in cars: if not c.keep: have += 1
 	if have >= n: return
-	var ls := nav.lanes_in(center + center_v * 2.0, 185.0); if ls.is_empty(): return
+	var R := clampf(138.0 + center_v.length() * 2.0, 138.0, 195.0); var ls := nav.lanes_in(center + center_v * 2.0, R); if ls.is_empty(): return
 	for t in 5:
 		var l := ls[randi() % ls.size()]; if nav.len_[l] < 14.0 or nav.exits(l).is_empty(): continue
 		var s := randf_range(4.0, nav.len_[l] - 5.0); var p := RoadCar._on(nav.lane_path(l), Nav.cumulate(nav.lane_path(l)), s); var d := p.distance_to(center)
-		if d < 62.0 or d > 185.0 or (d < 150.0 and seen(p) and time > 2.0): continue
+		if d < 58.0 or d > R + 20.0 or (d < minf(R - 14.0, 150.0) and seen(p) and time > 2.0): continue
 		var ok := true
 		for c: RoadCar in on.get(l, []): if absf(c.s - s) < 15.0: ok = false
 		for v in Vehicle.live: if v.global_position.distance_squared_to(p) < 110.0: ok = false

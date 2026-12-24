@@ -66,6 +66,7 @@ func win(extra := 0, lines := []) -> void:
 	for s in lines: H.toast(s, "check")
 	if id == "m9": call_t = 1e9
 	met.hub = false; _hub()
+	if Game.audio: Game.audio.after(stage - 1 if id != "m9" else (8 if ending == "a" else 9))
 	Store.save(0); H.toast("Autosaved", "save")
 ## Odd jobs run on the same clock as missions
 func odd(kind: String) -> void: run = Run.new(); add_child(run); job = {id = kind, odd = true, cp = 0, from = 0}; H.unblip("next")

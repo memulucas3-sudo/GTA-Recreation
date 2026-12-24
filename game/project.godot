@@ -6,7 +6,7 @@ config_version=5
 config/name="Saltline"
 config/description="An original open-world crime drama set in Port Maren."
 config/version="1.0.0"
-run/main_scene="res://main.tscn"
+run/main_scene="res://start.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.043, 0.063, 0.078, 1)
 boot_splash/show_image=false
@@ -115,6 +115,14 @@ g_l1={
 "value": Vector4(0, 0, 0, 0)
 }
 g_l1c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_in={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_inb={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }

@@ -103,6 +103,12 @@ func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := fa
 			c.apply_impulse(d * (26.0 if shot else 50.0), p - c.global_position)
 			if shot and Game.fx: Game.fx.blood(p, d)
 		elif is_instance_valid(q): q.damage(dmg, p, d * (3.4 if dmg > 40.0 else 2.2), by, "bullet" if shot else "blunt")
+	elif c.has_meta("hit"):
+		c.get_meta("hit").call(dmg * (1.0 if shot else 0.6), p, by)
+		if Game.fx and shot: Game.fx.bullet(p, n, d, "metal")
+		elif Game.fx: Game.fx.impact(p)
+		if Game.audio: Game.audio.at("ricochet" if shot else "clang", p)
+		if by == Game.player and Game.hud: Game.hud.hitmark(false)
 	elif c == Game.world.props: _prop(h, d, dmg, shot)
 	elif c is RigidBody3D:
 		c.apply_impulse(d * (5.0 if shot else 9.0) * minf(c.mass, 14.0) * 0.25, p - c.global_position)
@@ -207,6 +213,8 @@ func blast(p: Vector3, rad: float, dmg: float, by: Object, source: Object = null
 		if v.mode != Vehicle.PHYS: v.set_mode_(Vehicle.PHYS, v.linear_velocity)
 		v.sleeping = false; v.damage(dmg * k * 1.9, p, d, by, true); v.linear_velocity += (d + Vector3.UP * 0.55) * 7.5 * k * clampf(1500.0 / v.mass, 0.25, 1.6); v.angular_velocity += Fx.rv(2.2) * k
 		if v.brain is RoadCar: v.brain.bumped(9.0 * k, by == P)
+	for q in get_tree().get_nodes_in_group("blast"):
+		if q != source: var l: float = (q.global_position + Vector3(0, 1, 0)).distance_to(p) - 1.2; if l < R: q.hurt(dmg * (1.0 - maxf(l, 0.0) / R), p, by)
 	for d in Game.crowd.dolls:
 		for b: RigidBody3D in d.parts:
 			var v := b.global_position - p

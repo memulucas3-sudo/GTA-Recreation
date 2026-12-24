@@ -47,6 +47,8 @@ for a in range(nd):
     for st in (1, 2, 3, 4, 6, 8, 11, 15, 21, 30): dx, dz = int(round(math.cos(an) * st)), int(round(math.sin(an) * st)); sh = np.roll(np.roll(topo, -dz, 0), -dx, 1); mx = np.maximum(mx, (sh - h1 - 1.0) / (math.hypot(dx, dz) * 3.0))
     svf += 1 / (1 + np.maximum(mx, 0) ** 2)
 svf /= nd; svf = np.where(bt > 0, np.nan, svf); w = np.isfinite(svf).astype('f4'); v = np.nan_to_num(svf); num, den_ = ndi.gaussian_filter(v, 1.1), ndi.gaussian_filter(w, 1.1); svf = np.where(den_ > 0.02, num / np.maximum(den_, 0.02), 0.75); svf = np.asarray(Image.fromarray(svf.astype('f4')).resize((S, S), Image.BICUBIC)).clip(0, 1)
+import indoors
+for R1 in indoors.ROOMS: q_ = np.array([f2(*v) for v in R1['poly']]); a0, a1 = q_.min(0) + 0.5, q_.max(0) - 0.5; svf[int(a0[1]):int(a1[1]) + 1, int(a0[0]):int(a1[0]) + 1] = R1['sky']
 tr_ = np.zeros((S, S), 'f4')
 for c in cells.values():
     for k_, l in c.props.items():
@@ -129,13 +131,13 @@ _pp = np.array([(p[0], p[2]) for c in cells.values() for k_, l in c.props.items(
 def _free(p):                                                # no lamp post through a parked car
     q = _pp[_pt.query_ball_point((p[0], p[1]), 2.7)] - np.array((p[0], p[1])); c_, s_ = math.cos(p[2]), math.sin(p[2]); return not len(q) or not np.any((np.abs(q[:, 0] * c_ - q[:, 1] * s_) < 1.12) & (np.abs(q[:, 0] * s_ + q[:, 1] * c_) < 2.55))
 PARK = [p for p in PARK if _free(p)]; print('parking spots', _n0, '->', len(PARK), flush=True)
-json.dump(dict(poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
+json.dump(dict(rooms=[[round(min(p[0] for p in r_['poly']), 2), round(min(p[1] for p in r_['poly']), 2), round(max(p[0] for p in r_['poly']), 2), round(max(p[1] for p in r_['poly']), 2), round(r_['y'], 2), round(r_['h'], 2), *r_['col']] for r_ in indoors.ROOMS], poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
 # ------------------------------------------------------------ binaries: header json + raw arrays, positions relative to the cell centre
 def dump(path, surfs, extra=None, org=(0, 0, 0)):
     hd = dict(s={}, x={}); blob = []; off = 0
     def w(a): global _o; nonlocal off; b_ = a.tobytes(); b_ += b'\0' * (-len(b_) % 4); blob.append(b_); r = (off, len(b_)); off += len(b_); return r
     for nm, S_ in surfs.items():
-        a = S_.arrays(nm in ('trim', 'roof'), nm in ('trim', 'roof', 'ground', 'terrain')) if S_ is not None else None
+        a = S_.arrays(nm in ('trim', 'roof'), nm in ('trim', 'roof', 'ground', 'terrain', 'room')) if S_ is not None else None
         if a is None or not len(a['I']): continue
         hd['s'][nm] = dict(n=len(a['P']), i=len(a['I']) * 3, P=w((a['P'] - np.asarray(org, 'f4')).astype('<f4')), N=w(a['N'].astype('<f4')), U=w(a['U'].astype('<f4')), V=w(a['V'].astype('<f4')), C=w(a['C']), I=w(a['I'].astype('<i4')))
     for nm, a in (extra or {}).items(): hd['x'][nm] = [*w(a), list(a.shape)]
@@ -146,5 +148,5 @@ for (ci, cj) in sorted(set(cells) | set(TERR) | set(FAR)):
     if c is not None:
         if c.cn: V_, I_ = np.vstack(c.cp), np.vstack(c.ci); a_, b_, c_ = V_[I_[:, 0]], V_[I_[:, 1]], V_[I_[:, 2]]; k = np.linalg.norm(np.cross(b_ - a_, c_ - a_), axis=1) > 1e-4; ex['col'] = (V_[I_[k]].reshape(-1, 3) - np.array(org)).astype('<f4')
         for k_, l in c.props.items(): A = np.array(l, 'f8'); A[:, 0] -= org[0]; A[:, 2] -= org[2]; ex['p:' + k_] = A.astype('<f4')
-    dump(f'{OUTD}/c_{ci}_{cj}.bin', dict(facade=c.facade, roof=c.roof, ground=c.ground, decal=c.decal, trim=c.trim, atlas=c.atlas, terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))) if c is not None else dict(terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))), ex, org); tot += os.path.getsize(f'{OUTD}/c_{ci}_{cj}.bin')
+    dump(f'{OUTD}/c_{ci}_{cj}.bin', dict(facade=c.facade, roof=c.roof, ground=c.ground, decal=c.decal, trim=c.trim, room=c.room, atlas=c.atlas, terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))) if c is not None else dict(terrain=TERR.get((ci, cj)), far=FAR.get((ci, cj))), ex, org); tot += os.path.getsize(f'{OUTD}/c_{ci}_{cj}.bin')
 print('export', round(time.time() - t0, 1), 's', len(os.listdir(OUTD)), 'cells', round(tot / 1e6, 1), 'MB raw', flush=True)

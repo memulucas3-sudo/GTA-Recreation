@@ -38,7 +38,10 @@ w = 0.42 * np.clip(1 - (0.5 - y * 0.5) ** 1.5, 0, 1) * (0.6 + 0.4 * np.clip((y +
 d, l, v = cloud(52, 0.85, 3, True, 13, 0.64, 16.0); C[7] = (d, nz(np.asarray(Image.fromarray((v * np.exp(-np.cumsum(v, 0) * 0.5)).sum(0).astype('f4')).resize((N, N), Image.BICUBIC))) * 0.7 + 0.3 * l, nz(noise(6, 53)))
 d = np.exp(-(y / 0.10) ** 2) * np.clip(1 - np.abs(x), 0, 1) ** 0.7; C[8] = (d, np.exp(-(y / 0.045) ** 2) * np.clip(1 - np.abs(x), 0, 1), np.ones((N, N)))
 d = np.clip(1 - R, 0, 1) ** 2.2; C[9] = (d, d, np.ones((N, N)))
-a = np.arctan2(y, x); st = 0.35 + 0.65 * np.abs(np.cos(a * 2.5 + 0.4)) ** 6 * (0.7 + 0.3 * np.cos(a * 3 + 1)); d = np.clip(1 - R / np.maximum(st, 0.05), 0, 1) ** 0.8; C[10] = (np.clip(gf(d, 2) * 1.3, 0, 1), np.clip(1 - R * 1.8, 0, 1), np.ones((N, N)))
+# muzzle blast: a hot heart and a few ragged tongues of burning gas, no two alike
+a = np.arctan2(y, x) + 0.35 * noise(3, 91) * R; g_ = np.random.default_rng(17); st = np.full((N, N), 0.24)
+for an, ln, wd in ((0.3, 0.92, 0.22), (1.5, 0.62, 0.30), (2.55, 0.80, 0.20), (3.7, 0.55, 0.34), (4.45, 0.86, 0.18), (5.4, 0.60, 0.28)): da = np.abs((a - an + np.pi) % (2 * np.pi) - np.pi); st = np.maximum(st, 0.24 + (ln - 0.24) * np.exp(-(da / wd) ** 2))
+st = st * (1 + 0.20 * noise(9, 92)); d = np.clip(1 - R / np.maximum(st, 0.05), 0, 1); d = gf(np.clip(d ** 0.62 * (0.92 + 0.22 * noise(12, 93)), 0, 1), 1.4) * np.clip((0.96 - R) * 6, 0, 1); C[10] = (np.clip(d, 0, 1), np.clip(gf(np.clip(1 - R / (st * 0.72), 0, 1), 3) * 1.5, 0, 1), nz(noise(6, 94)))
 d = np.exp(-((R - 0.80) / 0.05) ** 2) * 0.9 + np.exp(-((R - 0.68) / 0.12) ** 2) * 0.35; C[11] = (d, d, nz(noise(6, 61)))
 sh = np.zeros((N, N)); lt = np.zeros((N, N))
 from PIL import ImageDraw

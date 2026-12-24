@@ -23,6 +23,8 @@ HMIX = {'downtown': (12, 40), 'midtown': (4, 10), 'oldquay': (3, 5), 'beach': (5
 
 def ccw(poly):
     P = np.array(sg.polygon.orient(poly, 1).exterior.coords)[:-1]; return P
+# shop sign -> picture behind the glass (0 grocer 1 clothes 2 cafe 3 records and books 4 bar 5 pharmacy 6 barber 7 lobby)
+ROOM_OF = [4, 3, 0, 2, 5, 7, 2, 4, 7, 7, 1, 0, 3, 7, 7, 3, 3, 2, 7, 4, 2, 3, 0, 0, 4, 7, 5, 7, 6, 4, 2, 2, 2, 4, 1, 2, 0, 3, 3, 7, 0, 3, 7, 1, 7, 7, 5, 7]
 def wall(S, A, B, y0, y1, layer, nu, v0, v1, tint, seed, ya, uoff=0):
     d = B - A; L_ = np.hypot(*d); n = np.array([d[1], 0, -d[0]]) / L_; a = lambda y: min(max((y - ya) / 20, 0), 1)
     S.add([(B[0], y1, B[1]), (A[0], y1, A[1]), (A[0], y0, A[1]), (B[0], y0, B[1])], n, [(uoff, v0), (uoff + nu, v0), (uoff + nu, v1), (uoff, v1)], (layer, seed), [(*tint, a(y1)), (*tint, a(y1)), (*tint, a(y0)), (*tint, a(y0))], [(0, 1, 2), (0, 2, 3)])
@@ -49,7 +51,7 @@ def atlas(S, name, c, right, up, w, h, emit, mirror=False):
 
 class Out:
     """Where a building writes: facade walls, kit trim, atlas quads, collision."""
-    def __init__(s): s.facade = Surf(); s.trim = Surf(); s.atlas = Surf(); s.cp = []; s.ci = []; s.cn = 0; s.lights = []; s.fence = Surf(); s.roof = Surf()
+    def __init__(s): s.facade = Surf(); s.trim = Surf(); s.atlas = Surf(); s.cp = []; s.ci = []; s.cn = 0; s.lights = []; s.fence = Surf(); s.roof = Surf(); s.room = Surf()
     def collide(s, P, I): s.cp.append(np.asarray(P, 'f8').reshape(-1, 3)); s.ci.append(np.asarray(I, int).reshape(-1, 3) + s.cn); s.cn += len(s.cp[-1])
     def cbox(s, c, h, yaw=0):
         q = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float) * h; co, si = math.cos(yaw), math.sin(yaw); q = q @ np.array([[co, 0, si], [0, 1, 0], [-si, 0, co]]).T + np.asarray(c); s.collide(q, [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)])
@@ -93,10 +95,11 @@ def emit(o, B, H, party, r):
         for q in range(nb):
             t0, t1 = q / nb, (q + 1) / nb; A_ = a + (b - a) * t0; B_ = a + (b - a) * t1; lay = gi
             if q % 3 == 2 and len(alt) > 1 and g not in ('lobby', 'dock_door') and nb > 2 and not (B.get('sign') and q == nb // 2): lay = TX[alt[(alt.index(g) + 1) % len(alt)]] if g in alt else gi
-            wall(o.facade, A_, B_, y0, y0 + gh, lay, 1, 0, 1, tint, seed, ya, q)
-            nm = TI[lay]['name']; c = (A_ + B_) / 2; yaw = yawof(nor)
+            nm = TI[lay]['name']; c = (A_ + B_) / 2; yaw = yawof(nor); si = None
+            if nm in ('shop_glass', 'shop_wood', 'cafe_steel'): s = B.get('sign'); si = s if s is not None and q == nb // 2 else f'shop{int(r.integers(0, 41)):02d}'
+            wall(o.facade, A_, B_, y0, y0 + gh, lay, 1, 0, 1, tint, seed if si is None else 1 + ROOM_OF[int(si[4:])] + min(max(seed % 1.0, 0.08), 0.92), ya, q)      # the whole number says which room lies behind the glass
             if nm in ('shop_glass', 'shop_wood', 'cafe_steel'):
-                sy = {'shop_glass': 3.77, 'shop_wood': 3.63, 'cafe_steel': 3.86}[nm] * gh / TI[lay]['h']; off = {'shop_glass': 0.03, 'shop_wood': 0.1, 'cafe_steel': 0.05}[nm]; w = min(bw * 0.86, 4.6); s = B.get('sign'); si = s if s is not None and q == nb // 2 else f'shop{int(r.integers(0, 41)):02d}'
+                sy = {'shop_glass': 3.77, 'shop_wood': 3.63, 'cafe_steel': 3.86}[nm] * gh / TI[lay]['h']; off = {'shop_glass': 0.03, 'shop_wood': 0.1, 'cafe_steel': 0.05}[nm]; w = min(bw * 0.86, 4.6)
                 p = c + nor * off; atlas(o.atlas, si, (p[0], y0 + sy, p[1]), (right[0], 0, right[1]), (0, 1, 0), w, w / 8 * 1.05, 0.55); fronts.append((c, nor, si)); o.lights.append((c[0] + nor[0] * 1.6, c[1] + nor[1] * 1.6, 5.5, (1.0, 0.82, 0.58), 0.5))
                 if r.random() < 0.42 and nm != 'cafe_steel': cc = [('#8a2f28', '#d8cdb4'), ('#264d43', '#d8cdb4'), ('#2c4668', '#d9d6cb'), ('#b3752a', '#efe3c4'), ('#30302e', '#30302e')][r.integers(5)]; p = c + nor * 0.02; put(o.trim, rk.get('awning', round(bw * 0.9, 1), *cc), (p[0], y0 + sy - 0.42, p[1]), yaw)
                 if r.random() < 0.2: 

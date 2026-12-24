@@ -1,6 +1,7 @@
 class_name Blaze extends Node3D
 ## A fire that stays: flames, smoke, sparks, light, and heat for whoever comes too close.
 var k := 1.0; var hot := 1.2; var smoke := 1.0; var t := 0.0; var h := 0.0; var s := 0.0; var l := 0.0
+func _ready() -> void: add_to_group("blaze")
 func _process(dt: float) -> void:
 	if k <= 0.02 or Game.fx == null: return
 	var d := global_position.distance_to(Game.cam_pos()); if d > 240.0: return

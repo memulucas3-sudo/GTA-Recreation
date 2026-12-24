@@ -160,14 +160,16 @@ static func _box() -> BoxShape3D:
 func _surface(p: Vector3) -> Vector3: var h := half(); return Vector3(clampf(p.x, -h.x, h.x), clampf(p.y, 0.35, 1.2), clampf(p.z, mid_z() - h.y, mid_z() + h.y))
 # ------------------------------------------------------------------ damage
 func _integrate_forces(s: PhysicsDirectBodyState3D) -> void:
-	var n := s.get_contact_count()
+	var n := s.get_contact_count(); scrape = maxf(scrape - s.step, 0.0)
 	if n == 0: return
 	var J := Vector3.ZERO; var at := Vector3.ZERO; var tot := 0.0; var other: Object = null
 	for i in n: var j := s.get_contact_impulse(i); var l := j.length(); J += j; at += s.get_contact_local_position(i) * l; tot += l; if l > 0.0 and other == null: other = s.get_contact_collider_object(i)
 	if tot <= 0.0: return
 	at /= tot; var dv := J.length() / mass; _touch = Time.get_ticks_msec() * 0.001
 	if dv > 1.3 and age > 0.3: call_deferred("_bang", dv, at, other)
-	elif linear_velocity.length_squared() > 30.0 and Game.fx and randf() < 0.35: Game.fx.call_deferred("sparks", at, linear_velocity * 0.4, 2)
+	elif linear_velocity.length_squared() > 9.0: scrape = 0.22
+	if dv <= 1.3 and linear_velocity.length_squared() > 30.0 and Game.fx and randf() < 0.35: Game.fx.call_deferred("sparks", at, linear_velocity * 0.4, 2)
+var scrape := 0.0                       # seconds of metal still dragging along something
 func _bang(dv: float, at: Vector3, other: Object) -> void:
 	if mode != PHYS: return
 	last_hit = Time.get_ticks_msec() * 0.001; hit(dv, _surface(global_transform.affine_inverse() * at), other); crashed.emit(self, dv, at, other)
@@ -232,6 +234,7 @@ func damage(n: float, at := Vector3.INF, dir := Vector3.ZERO, by: Object = null,
 			if p.distance_to(mount[i]) < mount[i].y + 0.06 and tyre[i] > 0.5:
 				tyre[i] = 0.0
 				if Game.fx: Game.fx.puff(at, Color(0.8, 0.8, 0.8, 0.5), 0.6)
+				if Game.audio: Game.audio.at("pop", at)
 				return
 		if p.y > 0.92 * float(M.H) * 0.72:
 			if absf(p.x) > float(M.W) - 0.42: _glass((3 if p.z > seat(2).z + 0.3 else 4) + (0 if p.x > 0 else 8))

@@ -22,18 +22,8 @@ def garage(o, pos, y, yaw):
     for x0, x1 in ((-9.2, -4.6), (-3.4, 1.2)): M.box((x0 - 0.18, -0.06, 0), (x0, 0.32, 4.25), 0.01, ST); M.box((x1, -0.06, 0), (x1 + 0.18, 0.32, 4.25), 0.01, ST); M.box((x0 - 0.18, -0.06, 4.1), (x1 + 0.18, 0.4, 4.4), 0.01, ST)
     [M.box((-9.2, 0.12, 2.6 + i * 0.25), (-4.6, 0.2, 2.6 + i * 0.25 + 0.235), 0.02, BL) for i in range(6)]; [M.box((-3.4, 0.12, 3.5 + i * 0.2), (1.2, 0.2, 3.5 + i * 0.2 + 0.18), 0.02, BL) for i in range(3)]
     M.box((3.6, 0.1, 0), (4.7, 0.16, 2.3), 0.01, BL); M.box((3.75, 0.08, 1.2), (4.55, 0.12, 2.1), 0.005, Mat('#2b3a40', 0.1)); M.box((6.0, -0.04, 1.1), (9.4, 0.3, 2.9), 0.01, ST); M.box((6.1, -0.05, 1.2), (9.3, -0.03, 2.8), 0, Mat('#26343a', 0.08)); [M.box((x - 0.03, -0.07, 1.15), (x + 0.03, 0, 2.85), 0, ST) for x in (7.2, 8.25)]
-    S.sign('shop44', 0, -0.17, 4.98, 9.6, 1.2, 0.8); S.sign('bill4', -7.7, 12.7, 3.0, 3.0, 1.5, 0.15)
-    # interior: two-post lift, benches, tool wall, tyres, lamps, compressor
-    for x in (-8.5, -5.3): S.box((x - 0.18, 6.8, 0), (x + 0.18, 7.2, 3.6), RD, 0.02); M.box((x - 0.35, 6.7, 0), (x + 0.35, 7.3, 0.08), 0.01, ST); M.box((min(x, x + (1.1 if x < -7 else -1.1)), 6.92, 0.22), (max(x, x + (1.1 if x < -7 else -1.1)), 7.08, 0.34), 0.01, YL)
-    M.box((-8.5, 6.95, 3.5), (-5.3, 7.05, 3.7), 0.01, RD); S.box((-3.2, 11.6, 0), (2.2, 12.6, 0.92), WD, 0.01); M.box((-3.3, 11.5, 0.9), (2.3, 12.7, 0.98), 0.01, Mat('#6a5038', 0.7, 0, 'grain')); M.box((-3.2, 12.66, 1.2), (2.2, 12.71, 2.7), 0, Mat('#8a7a5c', 0.8, 0, 'grain'))
-    r = np.random.default_rng(3)
-    for i in range(16): x = -3.0 + i * 0.33; l = r.uniform(0.25, 0.6); M.box((x - 0.02, 12.61, 2.5 - l), (x + 0.02, 12.65, 2.5), 0.005, [GV, RD, ST][i % 3]); M.box((x - 0.05, 12.6, 2.5 - l - 0.08), (x + 0.05, 12.65, 2.5 - l), 0.01, GV)
-    S.box((2.9, 11.5, 0), (4.1, 12.4, 1.35), RD, 0.02); [M.box((2.95, 11.47, 0.15 + i * 0.2), (4.05, 11.5, 0.31 + i * 0.2), 0.005, Mat('#8f2a20', 0.4, 0, 'paintworn')) for i in range(6)]; [M.box((3.2, 11.44, 0.21 + i * 0.2), (3.8, 11.47, 0.235 + i * 0.2), 0, GV) for i in range(6)]
-    [tyre(M, 9.4, 11.6, i * 0.23) for i in range(6)]; [tyre(M, 8.55, 11.9, i * 0.23) for i in range(4)]; S.box((8.2, 11.2, 0), (10.0, 12.4, 1.3), RB, 0) if False else o.cbox(S.w(9.0, 11.8, 0.7), (0.9, 0.7, 0.6), yaw)
-    M.lathe([(0, -0.7), (0.3, -0.62), (0.36, -0.5), (0.36, 0.5), (0.3, 0.62), (0, 0.7)], 14, 'x', (6.4, 12.0, 0.75), BL); M.box((6.1, 11.8, 1.1), (6.7, 12.2, 1.5), 0.03, ST); [M.box((6.4 + q * 0.45 - 0.04, 11.75, 0), (6.4 + q * 0.45 + 0.04, 12.25, 0.45), 0, ST) for q in (-1, 1)]
-    S.box((3.0, 4.2, 0), (10.2, 4.34, 2.7), Mat('#b7ad97', 0.85, 0, 'smooth')); S.box((3.0, 0.3, 0), (3.14, 2.4, 2.7), Mat('#b7ad97', 0.85, 0, 'smooth')); S.box((3.0, 3.4, 0), (3.14, 4.3, 2.7), Mat('#b7ad97', 0.85, 0, 'smooth')); S.box((6.2, 1.6, 0), (8.6, 2.4, 0.78), Mat('#5b4433', 0.6, 0, 'grain'), 0.01); M.box((7.0, 1.8, 0.78), (7.5, 1.9, 1.15), 0.01, ST); S.box((9.0, 3.4, 0), (10.0, 4.1, 1.9), GV, 0.01)
-    for x, yy in ((-6.9, 4.5), (-1.1, 4.5), (-1.1, 9.5), (-6.9, 10.2), (6.8, 2.4)): M.tube([(x, yy, Hh), (x, yy, 4.6)], 0.015, 4, ST); M.lathe([(0.05, 0.3), (0.12, 0.22), (0.34, 0)], 14, 'z', (x, yy, 4.35), Mat('#2d5a4a', 0.4, 0, 'paintworn'), caps=False); M.sphere(0.09, 8, (x, yy, 4.42), mat=GLW)
-    [M.box((-9.0 + k * 4.4, 1.0 + i * 2.6, 0.021), (-8.9 + k * 4.4, 2.8 + i * 2.6, 0.026), 0, YL) for k in range(3) for i in range(4)]; S.done(); o.lights.append((*S.w(-4, -3)[[0, 2]], 12, (1.0, 0.8, 0.5), 0.7))
+    S.sign('shop44', 0, -0.17, 4.98, 9.6, 1.2, 0.8)
+    import garage_in, indoors; L, stain = garage_in.fit_out(S); garage_in.signs(S); indoors.furnish(S, ((-10.24, 0.26, 0.0), (10.24, 12.74, 5.6)), L, 0.8, floor_stain=stain); o.lights.append((*S.w(-4, -3)[[0, 2]], 12, (1.0, 0.8, 0.5), 0.7))
     return dict(S=S, door=S.w(4.15, -1.6), bay=S.w(-1.1, 5.5), inside=S.w(-1.1, 9.0), bench=S.w(-0.5, 10.6), yard=S.w(-6, -7), yaw=yaw, office=S.w(6.5, 3.3))
 def paintshop(o, pos, y, yaw, sg_='shop42'):
     S = Site(o, pos, y, yaw); W, Dp, Hh = 9.5, 11.0, 4.9; shelter_shell(S, W, Dp, Hh, Mat('#c9c6bc', 0.7, 0, 'brick'), [(-2.4, 2.4, 3.6)]); M = S.M; c = Mat('#0b5fae', 0.4, 0, 'paintworn'); yl = Mat('#e8bd2a', 0.4, 0, 'paintworn'); M.box((-4.76, -0.03, 0), (-2.5, 0.0, 1.1), 0, c); M.box((2.5, -0.03, 0), (4.76, 0, 1.1), 0, c); M.box((-4.76, -0.035, 1.1), (4.76, -0.01, 1.22), 0, yl)
@@ -52,7 +42,7 @@ def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
     S = Site(o, pos, y, yaw); M = S.M; t = 0.25; dw = 4.5; wl = Mat('#6f8088', 0.5, 0, 'corrugated'); S.box((-W / 2, 0, -0.6), (W / 2, Dp, 0.03), Mat('#837e75', 0.8, 0, 'concrete'))
     for yy in (0, Dp - t): S.box((-W / 2, yy, 0), (-dw, yy + t, Hh), wl); S.box((dw, yy, 0), (W / 2, yy + t, Hh), wl); S.box((-dw, yy, 5.4), (dw, yy + t, Hh), wl); [M.box((x - 0.2, yy - 0.08, 0), (x + 0.2, yy + t + 0.08, 5.5), 0.01, YL) for x in (-dw, dw)]; M.box((-dw - 0.2, yy - 0.1, 5.4), (dw + 0.2, yy + t + 0.1, 5.8), 0.01, YL)
     for x in (-W / 2, W / 2 - t): S.box((x, 0, 0), (x + t, Dp, Hh), wl)
-    rise = 3.4
+    rise = 3.4; LP = []
     for s in (-1, 1):
         A = [(s * (W / 2 + 0.5), -0.5, Hh - 0.1), (s * (W / 2 + 0.5), Dp + 0.5, Hh - 0.1), (0, Dp + 0.5, Hh + rise), (0, -0.5, Hh + rise)]; M.add(A, [(0, 1, 2, 3), (3, 2, 1, 0)], False, Mat('#6b7273', 0.55, 0, 'corrugated')); o.collide([S.w(*p) for p in A], [(0, 1, 2), (0, 2, 3)])
     for yy in (0.1, Dp - 0.1): M.add([(-W / 2, yy, Hh), (W / 2, yy, Hh), (0, yy, Hh + rise)], [(0, 1, 2), (2, 1, 0)], False, wl)
@@ -61,7 +51,7 @@ def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
         yy = 2 + i * (Dp - 4) / (n - 1)
         for x in (-W / 2 + 0.5, W / 2 - 0.5): S.box((x - 0.18, yy - 0.18, 0), (x + 0.18, yy + 0.18, Hh), ST, 0)
         [M.tube([(s * (W / 2 - 0.4), yy, Hh - 0.4), (0, yy, Hh + rise - 0.45)], 0.12, 4, ST) for s in (-1, 1)]; M.tube([(-W / 2 + 0.4, yy, Hh - 0.4), (W / 2 - 0.4, yy, Hh - 0.4)], 0.08, 4, ST); [M.tube([(k * 4.0, yy, Hh - 0.4), (k * 4.0 + 2.0, yy, Hh - 0.4 + (rise - 0.1) * (1 - abs(k * 4.0 + 2.0) / (W / 2)))], 0.05, 4, ST) for k in range(-4, 4)]
-        if i % 2 == 0: [(M.lathe([(0.06, 0.4), (0.2, 0.32), (0.42, 0)], 12, 'z', (x, yy + 1, 6.6), GV, caps=False), M.sphere(0.16, 8, (x, yy + 1, 6.66), mat=GLW), M.tube([(x, yy + 1, 7), (x, yy + 1, Hh)], 0.015, 3, ST)) for x in (-8, 8)]
+        if i % 2 == 0: [(M.lathe([(0.06, 0.4), (0.2, 0.32), (0.42, 0)], 12, 'z', (x, yy + 1, 6.6), GV, caps=False), M.sphere(0.16, 8, (x, yy + 1, 6.66), mat=GLW), M.tube([(x, yy + 1, 7), (x, yy + 1, Hh)], 0.015, 3, ST), LP.append(dict(p=(x, yy + 1, 6.55), k=46.0, col=(1.0, 0.84, 0.60), r=0.25))) for x in (-8, 8)]
     # mezzanine office with stairs on the right
     S.box((8, Dp - 12, 3.4), (W / 2 - t, Dp - t, 3.65), Mat('#8a8378', 0.7, 0, 'planks')); [S.box((x - 0.12, yy - 0.12, 0), (x + 0.12, yy + 0.12, 3.4), ST) for x in (8.2,) for yy in (Dp - 11.8, Dp - 6, Dp - 0.6)]; n = 16; [S.box((8.4 + 0, Dp - 12 - (n - i) * 0.3, i * 3.65 / n), (10.2, Dp - 12 - (n - i - 1) * 0.3, (i + 1) * 3.65 / n), ST) for i in range(n)]
     [M.box((8.0, yy - 0.02, 3.65), (8.05, yy + 0.02, 4.7), 0, YL) for yy in np.arange(Dp - 11.9, Dp - 0.5, 1.2)]; M.box((7.98, Dp - 12, 4.65), (8.07, Dp - t, 4.72), 0, YL); o.cbox(S.w(8.02, Dp - 6, 4.2), (0.04, 0.55, 6), yaw); S.box((12, Dp - 4.2, 3.65), (15, Dp - 3.2, 4.45), Mat('#5b4433', 0.6, 0, 'grain'), 0.01); M.box((13.2, Dp - 3.9, 4.45), (13.7, Dp - 3.5, 4.51), 0.01, Mat('#7b1f1a', 0.6, 0, 'leather')); S.box((10.6, Dp - 1.2, 3.65), (12.0, Dp - 0.4, 5.6), GV, 0.01)
@@ -71,7 +61,8 @@ def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
         for z in (0.1, 2.2, 4.3): S.box((-W / 2 + 1.0, yy, z), (-W / 2 + 2.4, yy + 5, z + 0.1), Mat('#b5592a', 0.5, 0, 'paintworn'), 0, z < 3)
         for z in (0.1, 2.2): [M.box((-W / 2 + 1.1, yy + 0.2 + q * 1.6, z + 0.1), (-W / 2 + 2.3, yy + 1.5 + q * 1.6, z + 0.1 + 0.9 + 0.3 * ((q + k) % 3)), 0.01, Mat(['#a58457', '#8d6f49', '#b89868'][(q + k) % 3], 0.85, 0, 'planks')) for q in range(3)]
         [M.box((-W / 2 + x, yy + q, 0), (-W / 2 + x + 0.1, yy + q + 0.1, 5.4), 0, BL) for x in (1.0, 2.3) for q in (0, 4.9)]
-    S.sign('shop47', 0, -0.12, 7.0, 11, 1.4, 0.8); S.done(); o.lights += [(*S.w(0, yy)[[0, 2]], 16, (1.0, 0.9, 0.7), 0.5) for yy in (-4, 10, 24, 38, 50)]; return dict(S=S, front=S.w(0, -8), centre=S.w(0, 23), office=S.w(13.4, Dp - 6, 3.65), stairs=S.w(9.3, Dp - 18), back=S.w(0, Dp + 6), yaw=yaw)
+    import indoors; LP += [dict(p=(12.6, Dp - 6, 6.6), k=16.0, col=(1.0, 0.78, 0.48), r=0.2)]; M.lathe([(0.04, 0.24), (0.12, 0.18), (0.30, 0)], 14, 'z', (12.6, Dp - 6, 6.6), BL, caps=False); M.sphere(0.09, 8, (12.6, Dp - 6, 6.68), mat=GLW); M.tube([(12.6, Dp - 6, 6.8), (12.6, Dp - 6, Hh)], 0.012, 3, ST); indoors.furnish(S, lambda c: abs(c[0]) < W / 2 - t + 0.02 and t - 0.02 < c[1] < Dp - t + 0.02 and 0.0 < c[2] < Hh - 0.04 + (rise) * (1 - abs(c[0]) / (W / 2 + 0.5)) - 0.02, LP, 1.5, plan=(-W / 2, 0, W / 2, Dp, Hh - 0.5), sky_in=0.45)
+    S.sign('shop47', 0, -0.12, 7.0, 11, 1.4, 0.8); o.lights += [(*S.w(0, yy)[[0, 2]], 16, (1.0, 0.9, 0.7), 0.5) for yy in (-4, 10, 24, 38, 50)]; return dict(S=S, front=S.w(0, -8), centre=S.w(0, 23), office=S.w(13.4, Dp - 6, 3.65), stairs=S.w(9.3, Dp - 18), back=S.w(0, Dp + 6), yaw=yaw)
 def clocktower(o, x, z, y):
     S = Site(o, (x, z), y, 0.0); M = S.M; c = Mat('#b9ab8e', 0.82, 0, 'stone'); g = Mat('#4f7f70', 0.45, 0, 'galv'); S.box((-3.2, -3.2, -1), (3.2, 3.2, 5), c, 0.12); M.box((-3.5, -3.5, 5), (3.5, 3.5, 5.4), 0.1, c); S.box((-2.6, -2.6, 5.4), (2.6, 2.6, 19), BR, 0)
     for sx in (-1, 1):

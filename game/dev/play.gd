@@ -1,6 +1,6 @@
 extends Node
 ## Scripted play-testing: loads the real game, then runs steps like "at x z yaw", "wait 2", "hold move 0 1", "press car", "shot name", "say".
-var main: Node; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true
+var main: Node; var rec := {}; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true
 func _ready() -> void:
 	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); Store.boot = "test"; main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); get_tree().create_timer(float(OS.get_environment("LIMIT")) if OS.has_environment("LIMIT") else 400.0, true, false, true).timeout.connect(func(): print("LIMIT"); get_tree().quit()); _run()
 func _physics_process(_dt: float) -> void:
@@ -71,6 +71,20 @@ func _run() -> void:
 				print("  job ", a[1], " ended" if Y.run == null else " STUCK", " cash ", Game.econ.cash, " done ", D.done, " state ", pl.state)
 				if Game.hud.screens.open_: print("   screen ", Game.hud.screens.name_, " ", Game.hud.screens.data); Game.hud.screens.close()
 			"event": Game.story.side._end_event(); Game.story.side.begin_event(a[1], _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0, float(a[3]))))
+			"start": var Y: Story = Game.story; Y.auto = 0; Y.stage = maxi(Y.stage, Y.LIST.find(Y.info(a[1]))); Y.begin(a[1], int(a[2]) if a.size() > 2 else 0)
+			"next": Game.story.skip = true          # next line of a scene
+			"skip": Game.story.skip_all = true      # leave the scene
+			"title": Store.boot = ""; Game.story.title()
+			"rec":                                  # rec on ... rec off name : records the buses (real time only)
+				for b in ["Master", "World", "Amb", "Voice", "Radio", "Score"]:
+					var i := AudioServer.get_bus_index(b)
+					if a[1] == "on": var e := AudioEffectRecord.new(); AudioServer.add_bus_effect(i, e); await get_tree().process_frame; e.set_recording_active(true); rec[b] = e
+					elif rec.has(b): var w: AudioStreamWAV = rec[b].get_recording(); if w: w.save_to_wav(out + "%s_%s.wav" % [a[2], b])
+			"screen": Game.hud.screens.show_(a[1])
+			"until":                                # until a goal text appears: until <text> [limit]
+				var lim: float = Game.time + 60.0; var tx := " ".join(a.slice(1))
+				while Game.time < lim and not Game.hud.objective.contains(tx): await get_tree().process_frame
+				print("  goal: ", Game.hud.objective)
 			"use":                                  # press whatever the use button offers
 				await get_tree().create_timer(0.3).timeout; print("  use: ", Game.act.best.get("label", "nothing")); if Game.act.best.size(): var f: Callable = Game.act.best.call; f.call()
 			"keep": Store.save(int(a[1])); print("  saved ", Store.peek(int(a[1])))
@@ -93,6 +107,7 @@ func _run() -> void:
 					var st := L.map(func(n): return [n, n.process_mode]); for n in L: n.process_mode = Node.PROCESS_MODE_DISABLED
 					var m := await _ms(); print("  without %s: %.2f ms (saves %.2f)" % [k, m, base - m])
 					for x in st: x[0].process_mode = x[1]
+			"cost": await _cost()
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
 func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)
@@ -101,3 +116,21 @@ func _ms() -> float:
 	var t := Time.get_ticks_usec()
 	for i in 90: await get_tree().process_frame
 	return (Time.get_ticks_usec() - t) / 90000.0
+## What each group of things adds to the picture: draws and triangles, seen + in the shadow map
+func _ri() -> PackedInt64Array:
+	for i in 3: await get_tree().process_frame
+	var v := get_viewport().get_viewport_rid(); var o := PackedInt64Array(); for t in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]: for k in [RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME]: o.append(RenderingServer.viewport_get_render_info(v, t, k))
+	return o
+func _cost() -> void:
+	var W: CityWorld = main.world; var G := {"city": [], "rooms": [], "far city": [], "far trees": W.tree_nodes.duplicate(), "grass": [W.grass], "water": [W.water], "cars": Vehicle.live.duplicate(), "people": Game.crowd.peds.duplicate() + [main.pl], "fx": [Game.fx], "props trees": [], "props plants": [], "props other": []}
+	for c in W.cells:
+		for m in W.cells[c].node.get_children(): if m is MeshInstance3D: G["rooms" if m.mesh == W.cells[c].data.room else "city"].append(m)
+	for m in W.get_children(): if m is MeshInstance3D and m != W.water: G["far city"].append(m)
+	for n in W.props.kinds:
+		var K = W.props.kinds[n]; for m in K.mm: if m: G["props trees" if K.tree else ("props plants" if K.soft else "props other")].append(m)
+	get_tree().paused = true; var b := await _ri(); print("COST all            seen %4d draws %7d tris   shadow %4d draws %7d tris" % [b[0], b[1], b[2], b[3]])
+	for g in G:
+		var L: Array = G[g].filter(func(n): return n.visible); for n in L: n.visible = false
+		var q := await _ri(); for n in L: n.visible = true
+		print("COST %-14s seen %4d draws %7d tris   shadow %4d draws %7d tris" % [g, b[0] - q[0], b[1] - q[1], b[2] - q[2], b[3] - q[3]])
+	get_tree().paused = false

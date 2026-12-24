@@ -7,9 +7,10 @@ global uniform float g_clock;
 global uniform vec4 g_wind;
 global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; global uniform vec4 g_l1c;      // two passing lights: position + reach, colour
 global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
+global uniform vec4 g_in; global uniform vec4 g_inb;                                                                  // lamplit room around the camera: colour + ceiling height, plan x0 z0 x1 z1
 const float WORLD = 3072.0;
 vec3 spark_light(vec4 l, vec3 c, vec3 p, vec3 n) { vec3 d = l.xyz - p; float q = dot(d, d); float a = max(1.0 - q / (l.w * l.w), 0.0); return c * a * a * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(q + 0.01), 0.0)); }
-vec3 dyn_light(vec3 p, vec3 n) {
+vec3 dyn_sparks(vec3 p, vec3 n) {
 	vec3 c = vec3(0.0); if (g_l0.w > 0.0) c += spark_light(g_l0, g_l0c.rgb, p, n); if (g_l1.w > 0.0) c += spark_light(g_l1, g_l1c.rgb, p, n);
 	if (g_spotd.w > 0.0) {
 		vec3 d = p - g_spot.xyz; float z = dot(d, g_spotd.xyz);
@@ -17,8 +18,9 @@ vec3 dyn_light(vec3 p, vec3 n) {
 	}
 	return c;
 }
+vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); if (p.y < g_in.w && p.x > g_inb.x && p.z > g_inb.y && p.x < g_inb.z && p.z < g_inb.w) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
 #define DYN(a) EMISSION += (a) * dyn_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(l.r, max(l.g, l.b)); l.rgb *= smoothstep(0.0, 1.15, m) * 0.95; return l; }
+vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(l.r, max(l.g, l.b)); l.rgb *= smoothstep(0.04, 1.30, m) * vec3(1.14, 0.96, 0.72); return l; }
 mat3 frame(vec3 N, vec3 p, vec2 uv) {
 	vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 d1 = dFdx(uv), d2 = dFdy(uv);
 	vec3 a = cross(dp2, N), b = cross(N, dp1); vec3 T = a * d1.x + b * d2.x; vec3 B = a * d1.y + b * d2.y;

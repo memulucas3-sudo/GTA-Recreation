@@ -10,7 +10,7 @@ func _init() -> void:
 		var key := f.get_basename()
 		if only.size() and only[0] != "far" and not only.has(key): continue
 		var ij := Vector2i(int(key.split("_")[1]), int(key.split("_")[2])); var d := read(src + f)
-		var m := build(d, ["ground", "terrain", "decal", "trim", "atlas"], true); var c := CellData.new(); c.mesh = m
+		var m := build(d, ["ground", "terrain", "decal", "trim", "atlas"], true); var c := CellData.new(); c.mesh = m; c.room = build(d, ["room"], false)
 		if d.h.x.has("col"):
 			var fa := blob(d, d.h.x.col).to_vector3_array(); maxf = maxi(maxf, fa.size() / 3); var pt := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 			for i in range(0, fa.size(), 3): var m3 := (fa[i] + fa[i + 1] + fa[i + 2]) / 3.0; pt[int(m3.x > 0) + 2 * int(m3.z > 0)].append_array(fa.slice(i, i + 3))
@@ -49,7 +49,7 @@ func build(d: Dictionary, names: Array, squash: bool) -> ArrayMesh:
 	return m if m.get_surface_count() else null
 func make_materials() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/mat")); var T := "res://art/tex/"
-	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
+	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png", rooms = "rooms.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], room = ["room", {ta = "kit_a.png", tb = "kit_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
 	for k in defs:
 		var p := "res://art/mat/%s.tres" % k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % defs[k][0])
 		for u in defs[k][1]: m.set_shader_parameter(u, load(T + defs[k][1][u]))

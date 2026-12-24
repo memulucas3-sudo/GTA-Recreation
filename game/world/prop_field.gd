@@ -43,6 +43,10 @@ func _process(dt: float) -> void:
 		var L := loose[i]
 		if not is_instance_valid(L): loose.remove_at(i)
 		elif L.life > 45.0 or L.global_position.distance_squared_to(world.focus) > 14400.0 or L.global_position.y < -8.0: L.queue_free(); loose.remove_at(i)
+func _exit_tree() -> void:
+	if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
+	for id in bodies: PhysicsServer3D.free_rid(bodies[id])
+	bodies.clear(); rid_id.clear()
 func flush() -> void:
 	if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
 	_shoot(); _work(); _apply()

@@ -146,8 +146,9 @@ for a, c in zip(prom, prom[1:]):
 r = np.random.default_rng(66)
 def sandy(x, z): y = float(H(x, z)); return 0.7 < y < 3.0 and land.contains(sg.Point(x, z)) and not zone.buffer(3).contains(sg.Point(x, z)) and abs(x - PX) > 14
 UC = [(0.75, 0.2, 0.14), (0.12, 0.36, 0.42), (0.85, 0.62, 0.2), (0.85, 0.82, 0.76), (0.2, 0.42, 0.22), (0.7, 0.3, 0.45)]
-for _ in range(1500):
+for _ in range(4200):
     p = np.array([r.uniform(-560, 1250), r.uniform(690, 1000)])
+    if _ > 1500 and not float(H(*p)) < 1.9: continue               # the crowd settles near the water
     if sandy(*p) and can(*p, 2.0) if p[1] < 1070 and p[0] < 1210 else sandy(*p):
         k = r.random(); y = float(H(*p)); t_ = UC[r.integers(6)]
         if k < 0.42 and NZ.fbm(p[0] / 90, p[1] / 90, 2) > -0.1: prop('umbrella', *p, r.uniform(0, 6.28), 1.0, y, t_); a_ = r.uniform(0, 6.28); [prop('lounger' if r.random() < 0.5 else 'towel', p[0] + math.cos(a_) * q, p[1] + math.sin(a_) * q, a_ + r.normal(0, 0.1), 1.0, float(H(p[0] + math.cos(a_) * q, p[1] + math.sin(a_) * q)), UC[r.integers(6)]) for q in (-1.1, 1.1)]; mark(*p, 2.0) if p[0] < 1200 else None

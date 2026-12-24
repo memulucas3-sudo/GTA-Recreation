@@ -6,7 +6,13 @@ uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
 varying vec3 wp; varying flat float layer; varying flat vec3 lt;
 void vertex() { lt = vec3(1.0); if (abs(UV2.x - 1.0) < 0.5) lt = vec3(0.50, 0.55, 0.62); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; layer = floor(UV2.x + 0.5); }
 void fragment() {
-	vec4 A = texture(ta, vec3(UV, layer)); vec4 B = texture(tb, vec3(UV, layer));
+	// no two stretches of road alike: slide the tile to a new place wherever a slow noise passes the next whole number, and blend across the seam
+	vec2 gx = dFdx(UV), gy = dFdy(UV); float qn = layer < 1.5 || (layer > 5.5 && layer < 10.5) ? 64.0 : (layer < 2.5 ? 4.0 : (layer < 3.5 ? 2.0 : 0.0)); vec4 A; vec4 B;
+	if (qn > 0.0) {
+		float s = texture(g_noise, wp.xz * 0.0047).b * 9.0; float i = floor(s), m = smoothstep(0.28, 0.72, s - i); vec2 oa = floor(fract(sin(vec2(i * 3.17 + 1.0, i * 7.31 + 2.0)) * 43.7) * qn) / qn, ob = floor(fract(sin(vec2(i * 3.17 + 4.17, i * 7.31 + 9.31)) * 43.7) * qn) / qn;
+		if (m < 0.995) { A = textureGrad(ta, vec3(UV + oa, layer), gx, gy); B = textureGrad(tb, vec3(UV + oa, layer), gx, gy); if (m > 0.005) { A = mix(A, textureGrad(ta, vec3(UV + ob, layer), gx, gy), m); B = mix(B, textureGrad(tb, vec3(UV + ob, layer), gx, gy), m); } }
+		else { A = textureGrad(ta, vec3(UV + ob, layer), gx, gy); B = textureGrad(tb, vec3(UV + ob, layer), gx, gy); }
+	} else { A = textureGrad(ta, vec3(UV, layer), gx, gy); B = textureGrad(tb, vec3(UV, layer), gx, gy); }
 	vec3 V = normalize(VERTEX); vec3 N = normalize(NORMAL);
 	float up = smoothstep(0.5, 0.9, (INV_VIEW_MATRIX * vec4(N, 0.0)).y);
 	vec2 nz = texture(g_noise, wp.xz * 0.013).rg; float macro = nz.r * 0.6 + texture(g_noise, wp.xz * 0.0031).g * 0.4;

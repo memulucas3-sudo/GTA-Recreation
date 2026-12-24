@@ -3,7 +3,20 @@ import sys, struct
 from mocap import *
 from multiprocessing import Pool
 R_ = {}; ORDER = []
-def anim(f): R_[f.__name__] = f; ORDER.append(f.__name__); return f
+# Every performer wore the head markers a little differently, so each take carries its own constant tilt of the head.
+# The average gaze goes back to this many degrees below the horizon, the neck shares the way from the chest, and the living movement stays.
+LEVEL = dict(idle=3, idle_b=3, idle_f=2, idle_c=3, idle_old=11, walk=3, walk_f=3, walk_b=3, walk_c=4, walk_quick=2, walk_old=10, walk_drunk=11, walk_hurt=12, jog=2, run=2, sprint=2, back=2, left=2, right=2, crouch=3, sneak=4,
+             talk=2, talk_b=3, talk_c=2, listen=3, wave=1, shrug=2, dance=2, dance_b=4, dance_c=1, wipe=16, sweep=24)
+def level(c, down=3.0, keep=0.85):
+    from scipy.spatial.transform import Rotation as RR
+    h, n, j, ch = BI['head'], BI['neck'], BI['jaw'], BI['spine3']; mean = lambda G: (lambda u: u[0] @ u[2])(np.linalg.svd(G.mean(0))); mC, mN, mH = mean(c.G[:, ch]), mean(c.G[:, n]), mean(c.G[:, h]); jaw = np.swapaxes(c.G[:, h], 1, 2) @ c.G[:, j]
+    aim = rx(down); mid = mC @ RR.from_rotvec(0.4 * RR.from_matrix(mC.T @ aim).as_rotvec()).as_matrix()
+    for b, m, t in ((n, mN, mid), (h, mH, aim)): c.G[:, b] = t @ RR.from_rotvec(keep * RR.from_matrix(m.T @ c.G[:, b]).as_rotvec()).as_matrix()
+    c.G[:, j] = c.G[:, h] @ jaw; return c
+def anim(f):
+    g = f
+    if f.__name__ in LEVEL: g = lambda *a, _f=f: level(_f(*a), LEVEL[_f.__name__], 0.62 if _f.__name__.startswith('idle') else 0.85); g.__name__ = f.__name__
+    R_[f.__name__] = g; ORDER.append(f.__name__); return g
 def add_rot(c, d):
     """Extra local rotation per bone: {bone: (x, y, z) degrees}, applied in the parent's space (parents rest unrotated)."""
     L = c.local()
@@ -126,7 +139,7 @@ def phone_arm(c, side='l'):
         p = Pose.at(c, i); Q = p.Q(); h = BI['head']; sx = 1 if side == 'l' else -1; H = p.G[h]; ear = Q[h] + H @ np.array([sx * 0.128, 0.028, 0.045]); p.arm(side, ear + H @ np.array([sx * 0.018, -0.105, 0.035]), (0.7, -1, 0.35), H @ np.array([-sx * 0.10, 0.97, -0.10]), H @ np.array([sx * 0.30, 0.1, 1.0]), dict(index1=22, index2=30, grip1=30, grip2=38, thumb=10)); d.G[i] = p.G
     return d
 @anim
-def phone(): return phone_arm(add_rot(still(retarget('18_08', 0.5, 8.5), 3.0, 7.0, 0, 8.0), {'head': (6, 0, -5)}))
+def phone(): return phone_arm(add_rot(level(still(retarget('18_08', 0.5, 8.5), 3.0, 7.0, 0, 8.0), 1), {'head': (6, 0, -5)}))
 @anim
 def walk_phone(): return phone_arm(walk_c())
 @anim

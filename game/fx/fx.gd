@@ -32,6 +32,14 @@ func light(p: Vector3, col: Color, energy: float, rad: float, life: float) -> vo
 	var b := 0 if lights[0][2] / lights[0][3] * lights[0][4] <= lights[1][2] / lights[1][3] * lights[1][4] else 1
 	for i in 2: if lights[i][2] > 0.0 and lights[i][0].distance_to(p) < rad * 0.4: b = i
 	lights[b] = [p, col, life, life, energy, rad]
+var room_i := -2
+## The nearest lamplit interior lends its light to everything standing in it.
+func _rooms() -> void:
+	var p := Game.cam_pos(); var b := -1; var bd := 110.0; var R: Array = Game.nav.g.places.get("rooms", [])
+	for i in R.size(): var r: Array = R[i]; var d := Vector2(maxf(maxf(r[0] - p.x, p.x - r[2]), 0.0), maxf(maxf(r[1] - p.z, p.z - r[3]), 0.0)).length(); if d < bd: bd = d; b = i
+	if b == room_i: return
+	room_i = b; var q: Array = R[b] if b >= 0 else [0, 0, 0, 0, -99, 0, 0, 0, 0]
+	RenderingServer.global_shader_parameter_set("g_in", Vector4(q[6], q[7], q[8], 0) * 2.3 + Vector4(0, 0, 0, q[4] + q[5] - 0.05)); RenderingServer.global_shader_parameter_set("g_inb", Vector4(q[0], q[1], q[2], q[3]))
 func _lights(dt: float) -> void:
 	for i in 2:
 		var L: Array = lights[i]; if L[2] <= -1.0: continue
@@ -43,7 +51,7 @@ func _lights(dt: float) -> void:
 		spot_on = on
 		if on: var f := v.get_global_transform_interpolated(); var p: Vector3 = f * Vector3(0, 0.68 if v.half().x < 1.1 else 0.95, float(v.M.L[0]) + 0.05); var d := f.basis.z; RenderingServer.global_shader_parameter_set("g_spot", Vector4(p.x, p.y, p.z, v.half().x * 0.72 if v.kind != "bike" else 0.0)); RenderingServer.global_shader_parameter_set("g_spotd", Vector4(d.x, d.y, d.z, 2.3 * Vehicle.night))
 		else: RenderingServer.global_shader_parameter_set("g_spotd", Vector4.ZERO)
-	_beams(dt); _blobs()
+	_beams(dt); _blobs(); _rooms()
 ## Light pools on the road ahead of everybody else's headlamps
 func _beams(_dt: float) -> void:
 	var n := 0

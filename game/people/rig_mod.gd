@@ -2,7 +2,7 @@ class_name RigMod extends SkeletonModifier3D
 ## Upper-body layer: blends spine, arms and head from a second player over the base pose. When `lock` is on the torso keeps
 ## its own facing no matter what the hips do, so aim stays steady while walking.
 var rig: Rig; var s2: Skeleton3D; var ap: AnimationPlayer; var root: Node3D; var clip := ""; var pace := 1.0; var w := 0.0; var want := 0.0; var fade := 0.18; var lock := true; var pitch := 0.0; var sweep := false; var kick := 0.0; var kick_up := 0.0
-var gaze := Vector3.INF; var gz := Vector2.ZERO; var talk := 0.0; var jaw := 0.0; var lean := 0.0; var steer := 0.0; var slump := 0.0; var grip := Transform3D(); var ik := 0.0; var ik_on := false
+var gaze := Vector3.INF; var gz := Vector2.ZERO; var talk := 0.0; var jaw := 0.0; var lean := 0.0; var steer := 0.0; var slump := 0.0; var twist := 0.0; var grip := Transform3D(); var ik := 0.0; var ik_on := false
 const HOLDS := ["raimp", "raim", "rshoot", "tubep", "carry"]
 func build() -> void:
 	root = Node3D.new(); root.name = "Upper"; rig.add_child(root); s2 = Rig.skeleton(rig.female); s2.name = "Skel"; s2.visible = false; root.add_child(s2); ap = AnimationPlayer.new(); ap.add_animation_library("", Rig.lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; root.add_child(ap); ap.root_node = NodePath(".."); influence = 1.0
@@ -33,6 +33,8 @@ func _process_modification_with_delta(_d: float) -> void:
 			if b == 1 and lock: q = s.get_bone_pose_rotation(0).inverse() * s2.get_bone_pose_rotation(0) * q
 			s.set_bone_pose_rotation(b, s.get_bone_pose_rotation(b).slerp(q, e) if e < 0.999 else q)
 		if kick > 0.002 or kick_up > 0.002: s.set_bone_pose_rotation(3, Quaternion(Vector3.RIGHT, -kick * 0.10) * s.get_bone_pose_rotation(3)); s.set_bone_pose_rotation(18, Quaternion(Vector3.RIGHT, -kick_up * 0.28) * s.get_bone_pose_rotation(18))
+	if absf(twist) > 0.01:
+		for b in 3: s.set_bone_pose_rotation(b + 1, Quaternion(Vector3.UP, twist * w / 3.0) * s.get_bone_pose_rotation(b + 1))
 	if ik > 0.01: _left_hand(s, ik * w)
 	if slump > 0.01: s.set_bone_pose_rotation(1, Quaternion(Vector3.RIGHT, slump * 0.75) * s.get_bone_pose_rotation(1)); s.set_bone_pose_rotation(4, Quaternion(Vector3.RIGHT, slump * 0.8) * s.get_bone_pose_rotation(4))
 	if absf(lean) > 0.01: s.set_bone_pose_rotation(1, Quaternion(Vector3.FORWARD, lean) * s.get_bone_pose_rotation(1))

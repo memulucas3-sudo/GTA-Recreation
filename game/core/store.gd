@@ -1,10 +1,10 @@
 class_name Store
 ## Settings and saved games, kept in user://
-static var set_ := {quality = 2, scale = 0.85, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1}; static var boot := ""; static var pending := {}
+static var set_ := {quality = 2, scale = 0.85, auto = 0, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1}; static var boot := ""; static var pending := {}; static var kept: Array[Resource] = []
 static func read() -> void:
 	if FileAccess.file_exists("user://settings.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
-	elif OS.has_feature("mobile"): set_.quality = 1; set_.scale = 0.75
+	elif OS.has_feature("mobile"): set_.quality = 1; set_.scale = 0.85; set_.auto = 1
 static func apply(write := true) -> void:
 	var s := set_; if write: var f := FileAccess.open("user://settings.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(s))
 	var P: Player = Game.player; if P == null: return
@@ -14,6 +14,7 @@ static func apply(write := true) -> void:
 	if Game.law: Game.law.hard = [0.25, 0.42, 0.7][int(s.hard)]
 	if Game.audio and Game.audio.has_method("volumes"): Game.audio.volumes(float(s.sfx), float(s.music), float(s.voice))
 	Quality.apply(int(s.quality), float(s.scale), float(s.crowd))
+	if Game.pace: Game.pace.reset()
 static func path(i: int) -> String: return "user://save_%d.json" % i
 static func peek(i: int) -> Dictionary:
 	if not FileAccess.file_exists(path(i)): return {}
@@ -30,7 +31,11 @@ static func save(i: int) -> bool:
 	f.store_string(JSON.stringify(d)); return true
 static func load_(i: int) -> void:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path(i))) if FileAccess.file_exists(path(i)) else null; if not d is Dictionary: return
-	pending = d; boot = "load"; var t: SceneTree = Game.get_tree(); t.paused = false; Engine.time_scale = 1.0; t.reload_current_scene()
+	pending = d; boot = "load"; again()
+## Build the world anew behind the loading screen
+static func again() -> void:
+	var t: SceneTree = Game.get_tree(); t.paused = false; Engine.time_scale = 1.0; if DisplayServer.get_name() != "headless" and boot != "test": Boot.up(t); await t.process_frame; await t.process_frame
+	t.reload_current_scene()
 ## Put a loaded game back together (called by main once the world stands)
 static func restore() -> void:
 	var d := pending; pending = {}; if d.is_empty(): return

@@ -1,0 +1,25 @@
+SALTLINE
+An original game set in the invented city of Port Maren.
+Story, city, vehicles, characters, sound effects and music were made for this game.
+
+BUILT WITH
+Godot Engine, copyright 2014-present Godot Engine contributors, copyright 2007-2014 Juan Linietsky, Ariel Manzur. MIT licence, text below.
+Blender, NumPy, SciPy and Shapely were used to make the art and the city.
+
+PEOPLE
+Body and face shapes start from the MakeHuman and MPFB base data, released under CC0.
+Movement: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+VOICES
+Every spoken line was generated with Kokoro-82M by hexgrad, an open speech model under the Apache License 2.0. No real person's voice was recorded or imitated.
+
+LETTERING
+Menus and captions: Barlow by Jeremy Tribby and Saira Stencil One by Hector Gatti and the Omnibus-Type Team.
+Painted signs, under the SIL Open Font License 1.1: Abril Fatface by TypeTogether, Alfa Slab One by JM Solé, Bebas Neue by Ryoichi Tsunekawa, Lobster by the Impallari Type team, Monoton, Oswald and Pacifico by Vernon Adams, Playfair Display SC by Claus Eggers Sørensen, Righteous by Astigmatic, Staatliches by Brian LaRossa and Erica Carras.
+Painted signs, under the Apache License 2.0: Permanent Marker by Font Diner and Special Elite by Astigmatic.
+Barlow and Saira Stencil One are also used under the SIL Open Font License 1.1.
+
+GODOT ENGINE LICENCE (MIT)
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The engine also contains third-party parts under their own licences, listed at godotengine.org/license.

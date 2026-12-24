@@ -84,6 +84,7 @@ func _poll() -> void:
 func _add(c: Vector2i, d: CellData) -> void:
 	var ce := Cell.new(); ce.key = c; ce.data = d; ce.node = Node3D.new(); ce.node.position = origin(c); add_child(ce.node); cells[c] = ce
 	if d.mesh: var mi := MeshInstance3D.new(); mi.mesh = d.mesh; ce.node.add_child(mi)
+	if d.room: var ri := MeshInstance3D.new(); ri.mesh = d.room; ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ri.visibility_range_end = 95.0; ce.node.add_child(ri)
 	if far_ground.has(c): far_ground[c].visible = false
 	props.cell_added(ce); cell_loaded.emit(c)
 func _drop(c: Vector2i) -> void:

@@ -44,8 +44,8 @@ b = blk(-980, 220); pw = b['inner']; base_y = float(H(-980, 220)) + CURB
 MADE['wh'] = SP.warehouse(cell(-1000, 300), (-985.0, 322.0), base_y, 0.0); WHP = sg.box(-1002, 276, -968, 322); b['res'].append(WHP.buffer(9)); poi('warehouse', 'Pell Shed 9', MADE['wh']['centre'], 0.0, **{k: [round(float(v), 2) for v in MADE['wh'][k]] for k in ('front', 'office', 'stairs', 'back')})
 for i, z_ in enumerate((-20.0, 96.0, 176.0)): SP.quaycrane(cell(-1041, z_), -1040.5, z_, float(H(-1041, z_)) + CURB)
 shp = SP.ship(cell, -1072.6, 40.0, 190.0); MADE['ship'] = shp; poi('ship', 'MV Calder Rose', shp['deck'] if False else shp['bow'], 0.0, gang=[round(float(v), 2) for v in shp['gang']], aft=[round(float(v), 2) for v in shp['aft']], holds=[[round(float(v), 2) for v in h_] for h_ in shp['holds']], bridge=[round(float(v), 2) for v in shp['bridge']])
-for i, h_ in enumerate(shp['holds']): [prop('container40', h_[0] + dx, h_[2] + e_, math.pi / 2, 1.0, h_[1] + 2.6 * lv, CT, rl.integers(4)) for dx in (-4.9, -2.45, 0, 2.45, 4.9) for lv in range(int(rl.integers(0, 3))) for e_ in (0,) for CT in ([(0.62, 0.16, 0.1), (0.08, 0.24, 0.36), (0.5, 0.36, 0.1), (0.12, 0.3, 0.2), (0.55, 0.55, 0.52)][rl.integers(5)],)]
-CCOL = [(0.55, 0.13, 0.09), (0.07, 0.21, 0.33), (0.48, 0.31, 0.07), (0.1, 0.27, 0.19), (0.5, 0.5, 0.47), (0.36, 0.1, 0.16), (0.09, 0.14, 0.22), (0.6, 0.28, 0.06)]
+for i, h_ in enumerate(shp['holds']): [prop('container40', h_[0] + dx, h_[2] + e_, math.pi / 2, 1.0, h_[1] + 2.6 * lv, CT, rl.integers(4)) for dx in (-4.9, -2.45, 0, 2.45, 4.9) for lv in range(int(rl.integers(0, 3))) for e_ in (0,) for CT in ([tuple(float(v) for v in srgb(c_)) for c_ in ('#83301f', '#23465f', '#96691f', '#2f5e47', '#8f8d84')][rl.integers(5)],)]
+CCOL = [tuple(float(v) for v in srgb(c_)) for c_ in ('#7d2f22', '#24435e', '#94661f', '#2d5b45', '#8b8980', '#5e2431', '#2a384f', '#a3501d')]
 def port_block(b, r):
     free = b['inner'].difference(shapely.union_all(b['res'])) if b['res'] else b['inner']; x0, z0, x1, z1 = free.bounds; keep = free.buffer(-3.0); shapely.prepare(keep); mw, md = 44.0, 30.0; crane_lane = sg.box(-1064, -700, -1033, 760)
     for i in range(int((x1 - x0) // mw)):
@@ -63,6 +63,15 @@ def port_block(b, r):
                 [prop(k_, cx + w_ / 2 + 1.6, cz + v, 1.57 + t_, 1.0, None if False else y) for k_, v, t_ in (('pallets', -4, 0), ('crate', -1.4, 0.2), ('barrel', 1.2, 0), ('barrel_red', 2.1, 0), ('dumpster', 5, 1.57)) if r.random() < 0.7]
             elif u < 0.9: [park((cx - 14 + k * 5.2, cz), (0, 1 if k % 2 else -1), 'truck' if r.random() < 0.5 else 'van') for k in range(6) if r.random() < 0.5]; prop('lamp_flood', cx + 16, cz - 9, 0.0, 1.0, y); lights.append((cx + 16, cz - 9, 26, (1.0, 0.88, 0.66), 0.8))
             else: [prop(k_, cx + r.uniform(-14, 14), cz + r.uniform(-8, 8), r.uniform(0, 6.28), 1.0, y) for k_ in ('pallets', 'pallets', 'spool', 'spool', 'pipes', 'crate', 'crate', 'barrel', 'barrel_red', 'forklift', 'tarp')]
+            for _ in range(int(r.integers(5, 11))):          # what a working yard leaves lying about, along the edges so the lanes stay open
+                sd = r.integers(4); ex, ez = (r.uniform(-16, 16), (-10.6, 10.6)[sd % 2] + r.uniform(-0.7, 0.7)) if sd < 2 else ((-17.2, 17.2)[sd % 2] + r.uniform(-0.6, 0.6), r.uniform(-9, 9))
+                k_ = ('pallets', 'pallet', 'pallet', 'crate', 'crate', 'barrel', 'barrel', 'spool', 'cone', 'cone', 'tyres', 'barrier', 'planks', 'bin', 'boxes', 'milkcrate', 'rubble', 'toolbox')[int(r.integers(18))]; prop(k_, cx + ex, cz + ez, r.uniform(0, 6.28), 1.0, y)
+                if k_ in ('crate', 'barrel', 'pallet') and r.random() < 0.6: prop(k_, cx + ex + r.uniform(0.7, 1.4), cz + ez + r.uniform(-0.5, 0.5), r.uniform(0, 6.28), 1.0, y)
+            YL_ = (0.50, 0.33, 0.04)                         # painted yard: the block's outline, a bay number's worth of ticks, a walkway in white
+            for s_ in (-1, 1):
+                decal('paint', (cx, cz + s_ * 11.9), (1, 0), 34, 0.14, YL_, 0.8, None, rep=True); decal('paint', (cx + s_ * 18.6, cz), (0, 1), 23.8, 0.14, YL_, 0.8, None, rep=True); decal('paint', (cx + s_ * 21.0, cz), (0, 1), 28, 0.10, (0.6, 0.6, 0.56), 0.55, None, rep=True)
+                for k_ in range(-2, 3): decal('paint', (cx + k_ * 6.8, cz + s_ * 11.2), (0, 1), 1.3, 0.12, YL_, 0.7, None)
+            if u < 0.56 and r.random() < 0.6: decal('stain0', (cx + r.uniform(-14, 14), cz + r.uniform(-11, 11)), (1, 0), r.uniform(2, 5), r.uniform(2, 5), (0.02, 0.02, 0.02), 0.55)
             if (i + j) % 2 == 0: prop('lamp_flood', cx + mw / 2 - 2, cz + md / 2 - 3, 0.0, 1.0, hy(cx, cz)); lights.append((cx + mw / 2 - 2, cz + md / 2 - 3, 26, (1.0, 0.86, 0.62), 0.85))
 # towers of the state: police, hospital
 def civic(bx, sign, kind, name, main, floors, tint, car, cars=4):

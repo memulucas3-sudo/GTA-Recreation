@@ -31,6 +31,7 @@ func _populate() -> void:
 	if world.sky and world.sky.rain > 0.3: tod *= 0.6
 	var n := int(target * density * tod * float(BUSY[dist])); var have := 0
 	for p in peds: if not p.keep and p.state != Ped.DEAD: have += 1
+	if have < n + 9 and _hangers(h): return
 	if have >= n: return
 	var fast := center_v.length() > 8.0; var ids := nav.walks_in(center + center_v * 1.6, 24.0 if not fast else 45.0, 82.0)
 	if ids.is_empty(): return
@@ -40,6 +41,27 @@ func _populate() -> void:
 		if not world.has_ground(q): continue
 		_scene_at(i, q, dist, h)
 		if peds.size() >= n: return
+## Places with a life of their own away from the pavements: centre, radius, how many people, who
+const HANG := [[Vector3(-456.9, 6.3, 223.5), 21.0, 7, "oldquay"], [Vector3(209, 10.4, -65), 34.0, 6, "midtown"], [Vector3(188, 10.4, -30), 22.0, 4, "beach"], [Vector3(232, 10.4, -98), 22.0, 4, "suburb"], [Vector3(-136, 3.9, 775), 9.0, 5, "beach"], [Vector3(-136, 3.9, 815), 9.0, 4, "beach"], [Vector3(-136, 3.9, 860), 9.0, 4, "beach"], [Vector3(-136, 3.9, 902), 11.0, 5, "beach"],
+	[Vector3(487, 10.8, -10), 15.0, 4, "port"], [Vector3(470, 10.8, -50), 12.0, 3, "port"], [Vector3(-1015, 3.4, 90), 16.0, 4, "port"], [Vector3(-1015, 3.4, -60), 16.0, 3, "port"], [Vector3(-930, 3.4, -210), 18.0, 3, "port"], [Vector3(-985, 3.4, 345), 14.0, 3, "port"], [Vector3(699, 10.2, 137.7), 7.0, 2, "suburb"], [Vector3(-575, 16.5, -455), 7.0, 2, "port"], [Vector3(459, 4.4, 408), 7.0, 2, "beach"], [Vector3(-176, 18.5, -421), 7.0, 2, "midtown"],
+	[Vector3(-250, 2.6, 712), 26.0, 5, "beach"], [Vector3(20, 2.6, 712), 26.0, 5, "beach"], [Vector3(180, 2.6, 712), 24.0, 4, "beach"], [Vector3(378, 157.4, -1329), 9.0, 2, "suburb"], [Vector3(-516, 91.9, -940), 14.0, 2, "port"], [Vector3(1257, 62.1, -1030), 16.0, 3, "port"]]
+var hang: Array = []
+func _hangers(h: float) -> bool:
+	if hang.is_empty():
+		hang = HANG.duplicate()
+		for x in range(-380, 1100, 80):              # and all along the waterline
+			if absi(x + 136) < 30: continue
+			for z in range(700, 1000, 6):
+				if world.height(x, z) < 1.7: hang.append([Vector3(x, world.height(x, z - 14), z - 14), 20.0, 4, "beach"]); break
+	for i in hang.size():
+		var g: Array = hang[i]; var c: Vector3 = g[0]; var d := c.distance_to(center); if d > 80.0 + g[1]: continue
+		var n := 0; for p in peds: if p.hang == c: n += 1
+		if n >= int(ceil(float(g[2]) * density * (1.0 if h > 7.5 and h < 21.0 else 0.35))): continue
+		for t in 5:
+			var a := randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * sqrt(randf()) * float(g[1]); var s := PhysicsRayQueryParameters3D.create(q + Vector3(0, 2.4, 0), q - Vector3(0, 3.5, 0), 1 | 2 | 8); var hit := get_viewport().world_3d.direct_space_state.intersect_ray(s)
+			if hit.is_empty() or hit.normal.y < 0.8 or not world.has_ground(q) or (q.distance_to(center) < 60.0 and Game.time > 3.0 and _seen(q)) or q.distance_to(center) > 90.0: continue
+			var p := spawn(Looks.random(randi(), g[3]), hit.position); p.hang_r = g[1]; p.hang = c; p.yaw = randf() * TAU; p.want = p.yaw; p.linger(); return true
+	return false
 func _seen(p: Vector3) -> bool: var c := get_viewport().get_camera_3d(); return c != null and c.is_position_in_frustum(p + Vector3.UP) and c.global_position.distance_to(p) < 75.0
 ## One walker, a pair chatting, somebody on the phone, a jogger, a person on a bench...
 func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:

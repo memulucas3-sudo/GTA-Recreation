@@ -71,11 +71,11 @@ func current_look() -> Dictionary:
 	return Looks.cast(P.who)
 func s_paint() -> void:
 	var car := P.car; var v: VBoxContainer = S.panel(470, "Quick Coat", say("paint"), 1, "spray", true); if car == null: S.para(v, "Drive something in and we'll talk."); return
-	stage(car.global_position + Vector3(0, 0.6, 0), 6.2, 1.7, car.global_rotation.y + 0.7, 0.8); var c0 := car.paint; var hot: bool = Game.law.level > 0; if hot: S.para(v, "Police are looking for this car. New paint, and they're looking for a different one." if Game.law.searching else "Not with the police right outside. Lose them first.", 19, UI.BRASS)
-	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); v.add_child(g); var pr := E.price(140, "paint", at()); var sel := [c0]
+	stage(car.global_position + Vector3(0, 0.6, 0), 6.2, 1.7, car.global_rotation.y + 0.7, 0.8); var was := [car.paint]; var hot: bool = Game.law.level > 0; if hot: S.para(v, "Police are looking for this car. New paint, and they're looking for a different one." if Game.law.searching else "Not with the police right outside. Lose them first.", 19, UI.BRASS)
+	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); v.add_child(g); var pr := E.price(140, "paint", at()); var sel := [car.paint]
 	for k in COLOURS: var b := UI.btn("", func(): car.paint = Color(k[1]); sel[0] = car.paint; car._dirty = true; car.set_col(), "", 54); b.custom_minimum_size.x = 98; var sb := UI.box(Color(k[1]), 9, 2); b.add_theme_stylebox_override("normal", sb); b.add_theme_stylebox_override("hover", sb); b.add_theme_stylebox_override("pressed", sb); b.tint = UI.SALT; g.add_child(b)
-	S.item(v, "Paint it", "Includes a repair", UI.money(pr), func(): if E.pay(pr, "Respray", "car"): car.fix(); car.dirt = 0.0; c0 = sel[0]; car.set_meta("painted", 1); (Game.law.clear() if hot else null); S.close(), UI.tex("check"), hot and not Game.law.searching)
-	pick = {undo = func(): car.paint = c0; car.set_col()}; S.closed.connect(func(): car.paint = c0; car.set_col(), CONNECT_ONE_SHOT)
+	S.item(v, "Paint it", "Includes a repair", UI.money(pr), func(): if E.pay(pr, "Respray", "car"): car.fix(); car.dirt = 0.0; was[0] = sel[0]; car.set_meta("painted", 1); (Game.audio.spray(car.global_position) if Game.audio else null); (Game.law.clear() if hot else null); S.close(), UI.tex("check"), hot and not Game.law.searching)
+	pick = {undo = func(): car.paint = was[0]; car.set_col()}; S.closed.connect(func(): if is_instance_valid(car): car.paint = was[0]; car._dirty = true; car.set_col(), CONNECT_ONE_SHOT)
 func s_garage() -> void:
 	if tab == "wardrobe": tab = ""; wardrobe(false); return
 	var car := E.hold_car(); var v: VBoxContainer = S.panel(560, q.name, say("garage"), 1, "wrench", true); var c: VBoxContainer = S.scroll(v)

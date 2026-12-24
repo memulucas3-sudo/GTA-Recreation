@@ -223,7 +223,7 @@ func give_gun(n: String, ammo := -1, quiet := false) -> void:
 func _show_gun() -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	if rig and rig.mod: rig.mod.ik_on = false
-	if gun != "fist" and Game.arms and rig and not seated(): gun_node = Game.arms.equip(rig, gun)
+	if gun != "fist" and Game.arms and rig and (not seated() or db_t > 0.0): gun_node = Game.arms.equip(rig, gun)
 # ------------------------------------------------------------------ vehicles
 func nearest_car(r := 4.6) -> Vehicle:
 	var b: Vehicle = null; var bd := r
@@ -305,7 +305,7 @@ func _board(v: Vehicle) -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	remove_child(rig); v.vis.add_child(rig); rig.transform = Transform3D(); rig.upper().stop(0.05); rig.play("bike" if v.kind == "bike" else ("get_in" if seat_i == 0 else "get_in_r"), 0.14, 1.0, true); _seat_pose(v, 0.0); rig.reset_physics_interpolation()
 func _sit(v: Vehicle) -> void:
-	state = CAR; act = ""; v.engine = true; v.hb = false; v.lights = Vehicle.night > 0.35; rig.position = v.seat(0); v.set_door(seat_i, 0.0); global_position = v.global_position
+	state = CAR; act = ""; v.engine = true; v.hb = false; lamp_auto = true; v.lights = Vehicle.night > 0.35; rig.position = v.seat(0); v.set_door(seat_i, 0.0); global_position = v.global_position
 	if Game.audio: Game.audio.at("door_close", v.global_position); Game.audio.at("ignition", v.global_position)
 	if cam: cam.idle = 2.0
 	entered.emit(v)
@@ -319,7 +319,10 @@ func _drive(dt: float) -> void:
 	else: rig.play("wheel", 0.2); rig.seek(clampf(-v.steer / 0.62, -0.9, 0.9) * 0.5 + 0.5)
 	if input.take("horn"): v.horn = 0.45
 	if input.is_down("horn"): v.horn = maxf(v.horn, 0.12)
-	if input.take("lights"): v.lights = not v.lights
+	if input.take("lights"): v.lights = not v.lights; lamp_auto = false
+	if lamp_auto and v.lights != (Vehicle.night > (0.30 if v.lights else 0.36)): v.lights = not v.lights
+	_driveby(dt)
+	if state != CAR: return
 	if input.take("siren") and v.kind in ["police", "ambulance"]: v.siren = not v.siren
 	if input.take("cam") and cam: cam.view += 1
 	if input.take("car"): leave_car()
@@ -329,12 +332,58 @@ func _drive(dt: float) -> void:
 		if act_t > 2.0: act_t = 0; leave_car(true)
 	else: act_t = 0.0
 	if state == CAR and v.global_position.y < -1.6: leave_car(true)
+const ONE_HAND := ["pistol", "revolver", "smg"]
+var lamp_auto := true; var db_t := 0.0; var db_at := Vector3.INF
+func can_driveby() -> bool: return state == CAR and gun in ONE_HAND and int(guns[gun].mag) + int(guns[gun].ammo) > 0
+## Shooting from the driver's seat: the arm goes out of the window on the side you look at
+func _driveby(dt: float) -> void:
+	fire_t -= dt; recoil = lerpf(recoil, 0.0, 1.0 - exp(-6.0 * dt)); db_t -= dt; var A: Arms = Game.arms
+	if A == null: return
+	if input.take("next"):
+		var o: Array = A.ORDER.filter(func(x: String) -> bool: return guns.has(x) and (x in ONE_HAND or x == "fist"))
+		if o.size() > 1: select(o[posmod(o.find(gun) + 1, o.size())])
+	if gun not in ONE_HAND: input.take("fire"); return
+	var I: Dictionary = A.INFO[gun]; var g: Dictionary = guns[gun]; var v := car
+	if reload_t > 0.0:
+		reload_t -= dt
+		if reload_t <= 0.0: var n: int = mini(I.mag - g.mag, g.ammo); g.mag += n; g.ammo -= n
+	elif g.mag == 0 and g.ammo > 0: reload_t = 1.5; if Game.audio: Game.audio.at("reload", global_position)
+	var pull: bool = input.is_down("fire") if I.get("auto", false) else input.take("fire"); var m := rig.upper()
+	if pull: db_t = 1.4; if gun_node == null: _show_gun()
+	if db_t <= 0.0:
+		if gun_node: gun_node.get_parent().queue_free(); gun_node = null; m.stop(0.25)
+		m.twist = lerpf(m.twist, 0.0, 1.0 - exp(-8.0 * dt)); return
+	var r := cam.aim_ray(); var ro: Vector3 = r[0]; var rd: Vector3 = r[1]; var q := _drive_target(rd); db_at = q if q != Vector3.INF else ro + rd * 60.0
+	var l := v.global_transform.affine_inverse() * db_at; var seat := v.seat(0); var s := 1.0 if l.x > 0.0 else -1.0; var yw := atan2(l.x - seat.x, l.z - seat.z); m.twist = lerp_angle(m.twist, clampf(yw, -2.4, 2.4), 1.0 - exp(-12.0 * dt)); m.pose("aimp", clampf(atan2(l.y - seat.y - 0.6, Vector2(l.x, l.z).length()) / 0.96, -1, 1), 0.12)
+	if not pull or fire_t > 0.0 or reload_t > 0.0: return
+	if g.mag <= 0:
+		fire_t = 0.4; if Game.audio: Game.audio.at("click", global_position)
+		return
+	g.mag -= 1; fire_t = I.rate; noise = 2.5; stats.shots += 1; var from := v.global_transform * Vector3(s * (v.half().x + 0.2), seat.y + 0.62, seat.z + 0.15); A.fire(self, gun, from, (db_at - from).normalized(), float(I.spread) * (1.0 + recoil) + clampf(absf(v.speed) * 0.0009, 0.0, 0.022)); recoil = minf(recoil + float(I.recoil) * 0.3, 1.4); m.kick = float(I.recoil)
+	if Game.crowd: Game.crowd.alarm(global_position, 42.0)
+	if Game.traffic: Game.traffic.panic(global_position, 34.0)
+	if Game.law: Game.law.crime("shots", global_position)
+## The nearest hostile car or person roughly where you look
+func _drive_target(d: Vector3) -> Vector3:
+	if not auto_aim: return Vector3.INF
+	var o := car.global_position + Vector3(0, 1.0, 0); var best := Vector3.INF; var bs := 1e9; var k := 0.80 if input.touch else 0.93; var df := Vector3(d.x, 0, d.z).normalized()
+	for v in Vehicle.live:
+		if v == car or v.dead or v.owner_tag not in ["law", "tally"]: continue
+		var a := v.global_transform * Vector3(0, float(v.M.H) * 0.62, v.mid_z()) - o; var n := a.length(); var c := Vector3(a.x, 0, a.z).normalized().dot(df)
+		if n < 65.0 and c > k and n * (1.6 - c) < bs: bs = n * (1.6 - c); best = o + a + v.linear_velocity * (n / 500.0)
+	for p: Ped in Game.crowd.peds:
+		if p.busy() or p.foe != self or p.state not in [Ped.SHOOT, Ped.FIGHT, Ped.CHASE]: continue
+		var a := p.chest() - o; var n := a.length(); var c := Vector3(a.x, 0, a.z).normalized().dot(df)
+		if n < 55.0 and c > k and n * (1.6 - c) < bs: bs = n * (1.6 - c); best = o + a
+	return best
 func leave_car(force := false) -> void:
 	var v := car
 	if v == null or state not in [CAR, RIDE]: return
 	var sp := v.linear_velocity.length(); seat_i = 0 if state == CAR else 1
 	if _blocked(v, 0): seat_i = 1
-	target_car = v; v.thr = 0.0; v.st = 0.0; v.brk = 1.0 if sp < 8.0 else 0.0; v.hb = sp < 8.0
+	db_t = 0.0; rig.upper().twist = 0.0; rig.upper().stop(0.1)
+	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
+	v.set_meta("left", Time.get_ticks_msec()); target_car = v; v.thr = 0.0; v.st = 0.0; v.brk = 1.0 if sp < 8.0 else 0.0; v.hb = sp < 8.0
 	if sp > 6.5 or force:                                             # bail out
 		_detach(v, v.global_transform * (v.seat(0) + Vector3((1.5 if seat_i == 0 else -1.5), 0.0, 0))); state = FOOT; v.driver = null; v.hb = false; car = null; left.emit(v)
 		if sp > 6.5: knock(v.linear_velocity * 0.85 + v.global_basis.x * (2.0 if seat_i == 0 else -2.0)); damage(sp * 0.8, global_position, Vector3.ZERO, null, "fall")

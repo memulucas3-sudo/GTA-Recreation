@@ -11,9 +11,9 @@ const K := [
 	[0.0, Color(0.010, 0.016, 0.035), Color(0.035, 0.045, 0.070), Color(0.42, 0.52, 0.80), 0.16, 0.42, Color(0.07, 0.08, 0.11), Color(0.022, 0.026, 0.04)],
 	[5.0, Color(0.020, 0.032, 0.065), Color(0.10, 0.10, 0.13), Color(0.42, 0.52, 0.80), 0.14, 0.42, Color(0.10, 0.10, 0.14), Color(0.03, 0.035, 0.05)],
 	[6.3, Color(0.13, 0.21, 0.36), Color(0.78, 0.47, 0.30), Color(1.0, 0.55, 0.28), 0.9, 0.55, Color(1.0, 0.62, 0.42), Color(0.22, 0.21, 0.27)],
-	[8.0, Color(0.17, 0.33, 0.56), Color(0.72, 0.68, 0.58), Color(1.0, 0.83, 0.62), 1.9, 0.80, Color(1.0, 0.92, 0.80), Color(0.46, 0.48, 0.52)],
-	[12.0, Color(0.15, 0.32, 0.60), Color(0.64, 0.71, 0.74), Color(1.0, 0.94, 0.82), 2.3, 0.95, Color(1.0, 0.98, 0.94), Color(0.55, 0.58, 0.62)],
-	[16.5, Color(0.17, 0.31, 0.54), Color(0.76, 0.70, 0.56), Color(1.0, 0.85, 0.60), 2.05, 0.85, Color(1.0, 0.93, 0.80), Color(0.50, 0.50, 0.52)],
+	[8.0, Color(0.16, 0.34, 0.60), Color(0.72, 0.71, 0.66), Color(1.0, 0.86, 0.69), 1.9, 0.80, Color(1.0, 0.92, 0.80), Color(0.46, 0.48, 0.52)],
+	[12.0, Color(0.12, 0.33, 0.64), Color(0.66, 0.74, 0.78), Color(1.0, 0.955, 0.87), 2.3, 0.95, Color(1.0, 0.98, 0.94), Color(0.55, 0.58, 0.62)],
+	[16.5, Color(0.15, 0.32, 0.58), Color(0.76, 0.72, 0.62), Color(1.0, 0.87, 0.68), 2.05, 0.85, Color(1.0, 0.93, 0.80), Color(0.50, 0.50, 0.52)],
 	[18.7, Color(0.13, 0.19, 0.36), Color(0.90, 0.47, 0.22), Color(1.0, 0.50, 0.20), 1.25, 0.62, Color(1.0, 0.56, 0.34), Color(0.24, 0.20, 0.27)],
 	[19.8, Color(0.045, 0.065, 0.15), Color(0.34, 0.20, 0.20), Color(0.8, 0.4, 0.3), 0.25, 0.48, Color(0.34, 0.22, 0.24), Color(0.07, 0.07, 0.11)],
 	[21.0, Color(0.012, 0.020, 0.045), Color(0.045, 0.055, 0.085), Color(0.42, 0.52, 0.80), 0.15, 0.42, Color(0.08, 0.09, 0.12), Color(0.025, 0.03, 0.045)],
@@ -22,8 +22,14 @@ func _ready() -> void:
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 110.0; sun.directional_shadow_split_1 = 0.22; sun.shadow_bias = 0.07; sun.shadow_normal_bias = 2.3; sun.shadow_blur = 0.7; sun.directional_shadow_blend_splits = true; sun.light_angular_distance = 0.0; add_child(sun)
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; refl = ProceduralSkyMaterial.new(); refl.sun_angle_max = 8.0; refl.use_debanding = false; var sk := Sky.new(); sk.sky_material = refl; sk.radiance_size = Sky.RADIANCE_SIZE_64; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL; env.sky = sk
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_sky_contribution = 0.55; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 6.0; env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_sky_affect = 0.0; env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_strength = 1.0; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.adjustment_enabled = true
+	env.adjustment_color_correction = _grade()
 	cam_env = WorldEnvironment.new(); cam_env.environment = env; add_child(cam_env)
 	dome = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 900.0; sp.height = 1800.0; sp.radial_segments = 24; sp.rings = 12; dome.mesh = sp; sky_mat = ShaderMaterial.new(); sky_mat.shader = load("res://shaders/skydome.gdshader"); sky_mat.set_shader_parameter("noise", load("res://art/tex/noise.png")); sky_mat.render_priority = -100; dome.material_override = sky_mat; dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; dome.extra_cull_margin = 16384; dome.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(dome); apply(true)
+## The film look: a 32-step colour table made by tools/art/grade.py
+static func _grade() -> Texture3D:
+	var n := 32; var d := FileAccess.get_file_as_bytes("res://art/tex/grade.bin"); if d.size() != n * n * n * 4: return null
+	var L: Array[Image] = []; for z in n: L.append(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, d.slice(z * n * n * 4, (z + 1) * n * n * 4)))
+	var t := ImageTexture3D.new(); t.create(Image.FORMAT_RGBA8, n, n, n, false, L); return t
 func _process(dt: float) -> void:
 	if not fixed:
 		hour += dt / (60.0 * minute_len)
@@ -42,7 +48,8 @@ func apply(slow := false) -> void:
 	night = clampf(maxf(smoothstep(18.9, 20.2, hour), 1.0 - smoothstep(5.2, 6.4, hour)) + gl * 0.12, 0, 1)
 	var fade := clampf(minf(absf(hour - 5.6), absf(hour - 19.6)) * 2.6, 0.02, 1.0); sun.light_color = sc; sun.light_energy = se * (1.0 - gl * 0.82) * fade; sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP)
 	sky_mat.set_shader_parameter("sun_dir", dir if is_day else Vector3(0, -1, 0)); sky_mat.set_shader_parameter("moon_dir", dir if not is_day else Vector3(0, -1, 0)); sky_mat.set_shader_parameter("zenith", ze); sky_mat.set_shader_parameter("horizon", ho); sky_mat.set_shader_parameter("sun_col", sc * (se / 2.0) * (1.0 - gl)); sky_mat.set_shader_parameter("cloud_lit", cl); sky_mat.set_shader_parameter("cloud_dark", cd); sky_mat.set_shader_parameter("cover", cover); sky_mat.set_shader_parameter("stars", clampf(night * 1.4 - 0.4, 0, 1) * (1.0 - gl)); sky_mat.set_shader_parameter("clouds_t", clouds); sky_mat.set_shader_parameter("flash", flash)
-	env.background_color = ho; env.fog_light_color = ho.lerp(ze, 0.25); env.fog_light_energy = 1.0; env.fog_sun_scatter = 0.12 * (1.0 - gl) * (1.0 if is_day else 0.0); env.fog_density = (0.00075 + 0.0005 * night + rain * 0.0016 + gl * 0.0003) * fog_k; env.ambient_light_energy = am * lerpf(2.5, 2.1, night) + flash * 0.8; env.ambient_light_color = ho.lerp(Color(0.62, 0.60, 0.56), 0.35).lerp(Color(0.150, 0.172, 0.235), night); env.ambient_light_sky_contribution = lerpf(0.55, 0.25, night)
-	env.adjustment_saturation = lerpf(0.92, 0.86, night) - gl * 0.06; env.adjustment_contrast = 1.06; env.tonemap_exposure = lerpf(1.25, 1.35, night)
+	env.background_color = ho; env.fog_light_color = ho.lerp(ze, 0.25); env.fog_light_energy = 1.0; env.fog_sun_scatter = 0.12 * (1.0 - gl) * (1.0 if is_day else 0.0); env.fog_density = (0.00075 + 0.0005 * night + rain * 0.0016 + gl * 0.0003) * fog_k; env.ambient_light_energy = am * lerpf(2.45, 1.72, night) + flash * 0.8; env.ambient_light_color = ho.lerp(Color(0.62, 0.60, 0.56), 0.35).lerp(Color(0.150, 0.172, 0.235), night); env.ambient_light_sky_contribution = lerpf(0.55, 0.25, night)
+	env.adjustment_saturation = lerpf(0.97, 0.92, night) - gl * 0.08; env.adjustment_contrast = 1.05; env.tonemap_exposure = lerpf(1.25, 1.35, night)
+	var hl := ho.srgb_to_linear(); var zl := ze.srgb_to_linear(); var wl := lerpf(1.0, 0.13, night) * (1.0 - gl * 0.25); RenderingServer.global_shader_parameter_set("g_sky", Vector4(hl.r * 1.45 + flash * 0.4, hl.g * 1.45 + flash * 0.4, hl.b * 1.45 + flash * 0.5, wl)); RenderingServer.global_shader_parameter_set("g_zen", Vector4(zl.r * 1.8 + hl.r * 0.14, zl.g * 1.8 + hl.g * 0.14, zl.b * 1.6 + hl.b * 0.12, 1.0))
 	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wet", wet); RenderingServer.global_shader_parameter_set("g_clock", clock)
 	if slow: refl.sky_top_color = ze.lerp(cl, cover * 0.35); refl.sky_horizon_color = ho; refl.ground_horizon_color = ho.darkened(0.35); refl.ground_bottom_color = Color(0.20, 0.185, 0.165) * clampf(se * 0.45, 0.04, 1.0); refl.sky_curve = 0.12
