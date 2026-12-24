@@ -11,5 +11,5 @@ void vertex() {
 }
 void fragment() {
 	vec4 A = texture(ta, vec3(UV, layer)); vec4 B = texture(tb, vec3(UV, layer)); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(normalize(NORMAL), VERTEX, UV); NORMAL = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
-	vec3 alb = A.rgb * col.rgb * mix(1.0, 0.62, g_wet); vec4 L = street_light(wp.xz); ALBEDO = alb; ROUGHNESS = mix(B.z, 0.5, g_wet); SPECULAR = 0.25; AO = col.a * (0.5 + 0.5 * A.a) * mix(0.5, 1.0, L.a); AO_LIGHT_AFFECT = 0.3; EMISSION = alb * L.rgb * g_night * smoothstep(9.0, 3.0, hy); DYN(alb)
+	vec3 alb = A.rgb * col.rgb * mix(1.0, 0.62, g_wet); vec4 L = street_light(wp.xz); ALBEDO = alb; ROUGHNESS = mix(B.z, 0.5, g_wet); SPECULAR = 0.25; AO = col.a * (0.5 + 0.5 * A.a) * mix(0.5, 1.0, L.a); AO_LIGHT_AFFECT = 0.3; EMISSION = alb * L.rgb * g_night * exp(-max(hy - 4.0, 0.0) * 0.20); DYN(alb)
 }

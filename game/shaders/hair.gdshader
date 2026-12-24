@@ -1,11 +1,25 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx, alpha_to_coverage;
+// Hair: a closed hull that carries the baked picture of its own strands. A.r = brightness of the strand, A.gb = cos and sin of twice its angle in the texture, A.a = cover;
+// B.xy = relief, B.z = light that reaches it
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/person.gdshaderinc"
+global uniform vec4 g_zen;
+varying vec3 tang; varying float occ;
 void vertex() { PERSON_VERTEX }
 void fragment() {
-	vec4 A = texture(ta, vec3(UV, layer)), B = texture(tb, vec3(UV, layer)); vec3 N = normalize(NORMAL); if (!FRONT_FACING) N = -N;   // cards are lit by the direction the lock faces, whichever side is seen
-	 mat3 F = frame(N, VERTEX, UV); vec2 nxy = B.xy * 2.0 - 1.0; N = normalize(F * vec3(nxy, 0.8)); vec3 T = normalize(F[1]); vec3 V = normalize(-VERTEX); vec3 l = normalize((VIEW_MATRIX * vec4(0.35, 0.8, 0.45, 0.0)).xyz); vec3 h = normalize(l + V); float th = dot(T, h); float aniso = pow(sqrt(max(0.0, 1.0 - th * th)), 60.0);
-	vec4 L = street_light(wp.xz); vec3 alb = i_hair.rgb * (0.45 + 1.1 * A.g) * vc; alb = mix(alb, vec3(0.02), i_fx.z * 0.9); ALBEDO = alb; ALPHA = A.a; ALPHA_SCISSOR_THRESHOLD = 0.16 + 0.52 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))); ROUGHNESS = 0.55; SPECULAR = 0.25; float a = ao * B.z; AO = a; AO_LIGHT_AFFECT = 0.6; NORMAL = N;
-	EMISSION = (i_hair.rgb + 0.012) * aniso * 0.42 * a * a * mix(1.0, 0.15, g_night) * L.a + alb * L.rgb * g_night * (0.5 + 0.5 * a); DYN(alb)
+	vec4 A = texture(ta, vec3(UV, layer)), B = texture(tb, vec3(UV, layer)); vec3 N0 = normalize(NORMAL); if (!FRONT_FACING) N0 = -N0;
+	mat3 F = frame(N0, VERTEX, UV); vec2 nxy = B.xy * 2.0 - 1.0; vec3 N = normalize(F * vec3(nxy, 0.85)); vec2 dd = A.gb * 2.0 - 1.0; float an = 0.5 * atan(dd.y, dd.x + 1e-5); vec3 T = normalize(F[0] * cos(an) + F[1] * sin(an)); vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(T, up) > 0.0) T = -T; float comb = smoothstep(0.15, 0.75, length(dd));     // where hairs cross each other nothing shines
+	float g = A.r * 1.4; float a = ao * B.z; vec3 alb = i_hair.rgb * mix(0.30, 1.30, clamp(g * 0.80, 0.0, 1.0)) * vc; alb = mix(alb, vec3(0.018), i_fx.z * 0.9); alb = mix(alb, alb * vec3(0.55, 0.05, 0.04) + vec3(0.030, 0.0, 0.0), i_fx.y * 0.55);
+	ALBEDO = alb; ALPHA = A.a; ALPHA_SCISSOR_THRESHOLD = 0.42; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(ta, 0).xy);
+	vec3 V = normalize(-VERTEX); ROUGHNESS = 0.5; SPECULAR = 0.0; AO = a; AO_LIGHT_AFFECT = 0.55; NORMAL = N; tang = T; occ = a * mix(0.25, 1.0, clamp(g * g, 0.0, 1.0)) * mix(0.35, 1.0, comb);
+	// sheen under the open sky and under street lamps: light from above, along the strand
+	vec3 h = normalize(up + V); float th = dot(T, h); float s1 = pow(max(1.0 - th * th, 0.0), 24.0) * comb * g * g; vec4 L = street_light(wp.xz); vec3 env = mix(g_zen.rgb, L.rgb * 1.2, g_night) * mix(0.6, 1.0, L.a);
+	EMISSION = alb * L.rgb * g_night * (0.45 + 0.55 * a) * (0.80 + 0.42 * (INV_VIEW_MATRIX * vec4(N, 0.0)).y) + (i_hair.rgb * 0.8 + 0.010) * env * s1 * 0.30 * occ; DYN(alb)
+}
+float strand(vec3 T, vec3 V, vec3 L, float p) { vec3 h = normalize(L + V); float d = dot(T, h); return smoothstep(-1.0, 0.0, d) * pow(max(1.0 - d * d, 0.0), p); }
+void light() {
+	float d = dot(NORMAL, LIGHT); vec3 c = LIGHT_COLOR * ATTENUATION; DIFFUSE_LIGHT += c * clamp((d + 0.35) / 1.35, 0.0, 1.0) * clamp((d + 0.35) / 1.35, 0.0, 1.0) / PI * mix(1.0, occ, 0.35);
+	vec3 T1 = normalize(tang + NORMAL * 0.10), T2 = normalize(tang - NORMAL * 0.16); float f = clamp(d * 2.0 + 0.25, 0.0, 1.0) * occ;
+	SPECULAR_LIGHT += c * f * (strand(T1, VIEW, LIGHT, 80.0) * vec3(0.036) + strand(T2, VIEW, LIGHT, 18.0) * (ALBEDO * 0.9 + 0.005));
 }

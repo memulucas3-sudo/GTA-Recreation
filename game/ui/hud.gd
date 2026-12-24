@@ -132,8 +132,8 @@ func _stats(c: Control) -> void:
 	if hint_.size():
 		var a := clampf(minf(hint_.t * 4.0, (hint_.T - hint_.t) * 2.0), 0, 1); var s := UI.med.get_multiline_string_size(hint_.s, HORIZONTAL_ALIGNMENT_LEFT, 330, 21); var r := Rect2(x - 2, y, 358, s.y + 22); UI.slab(c, r, 12, Color(UI.INK, 0.82 * a)); c.draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(UI.TIDE, a)); c.draw_multiline_string(UI.med, r.position + Vector2(17, 29), hint_.s, HORIZONTAL_ALIGNMENT_LEFT, 330, 21, -1, Color(UI.SALT, a)); y += r.size.y + 10
 	for q in toasts:
-		var a := clampf(minf(q.t * 6.0, 4.6 - q.t), 0, 1); var w := UI.semi.get_string_size(q.s, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + (52 if q.ic else 28); var r := Rect2(x - 2 - (1.0 - minf(q.t * 6.0, 1.0)) * 40.0, y, w, 34); UI.slab(c, r, 9, Color(UI.INK, 0.78 * a)); if q.ic: UI.icon(c, q.ic, r.position + Vector2(21, 17), 23, Color(UI.BRASS, a))
-		UI.text(c, r.position + Vector2(40 if q.ic else 14, 24), q.s, 21, Color(UI.SALT, a), 0, UI.semi, 0.0); y += 40 * minf((4.6 - q.t) * 3.0, 1.0)
+		var a := clampf(minf(q.t * 6.0, (4.25 - q.t) * 2.5), 0, 1); var w := UI.semi.get_string_size(q.s, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + (52 if q.ic else 28); var r := Rect2(x - 2 - (1.0 - minf(q.t * 6.0, 1.0)) * 40.0, y, w, 34); UI.slab(c, r, 9, Color(UI.INK, 0.78 * a)); if q.ic: UI.icon(c, q.ic, r.position + Vector2(21, 17), 23, Color(UI.BRASS, a))
+		UI.text(c, r.position + Vector2(40 if q.ic else 14, 24), q.s, 21, Color(UI.SALT, a), 0, UI.semi, 0.0); y += 40 * clampf((4.6 - q.t) / 0.35, 0.0, 1.0)          # fade first, then let the next one move up
 func _goal(c: Control) -> void:
 	var x := margin.x + radar.size.x + 14.0; var y := margin.y + 122.0
 	if objective:

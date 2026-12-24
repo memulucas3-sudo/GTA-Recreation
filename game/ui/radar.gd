@@ -1,12 +1,8 @@
 class_name Radar extends Control
 ## Small map: a chart tile with cut corners that turns with the camera, shows the way to the target, and marks what matters nearby.
-const CLIP := "shader_type canvas_item;
-uniform vec4 box; uniform float cut = 18.0; varying vec2 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
-void fragment() { vec2 p = wp - box.xy; vec2 q = abs(p) - box.zw; float d = max(max(q.x, q.y), max(p.x - p.y, p.y - p.x) * 0.7071 - (box.z + box.w - cut) * 0.7071); COLOR.a *= clamp(0.5 - d, 0.0, 1.0); }"
 var hud; var under := Control.new(); var over := Control.new(); var mat := ShaderMaterial.new(); var zoom := 1.05; var M := Transform2D(); var mid := Vector2.ZERO; var here := Vector3.ZERO; var t := 0.0
 func _init(h) -> void:
-	hud = h; custom_minimum_size = Vector2(196, 148); size = custom_minimum_size; mouse_filter = MOUSE_FILTER_IGNORE; var s := Shader.new(); s.code = CLIP; mat.shader = s; under.material = mat
+	hud = h; custom_minimum_size = Vector2(196, 148); size = custom_minimum_size; mouse_filter = MOUSE_FILTER_IGNORE; mat.shader = load("res://shaders/radarclip.gdshader"); under.material = mat
 	for c: Control in [under, over]: add_child(c); c.set_anchors_and_offsets_preset(PRESET_FULL_RECT); c.mouse_filter = MOUSE_FILTER_IGNORE
 	under.draw.connect(_map); over.draw.connect(_frame)
 func at(p: Vector3) -> Vector2: return mid + M.basis_xform(Vector2(p.x - here.x, p.z - here.z))

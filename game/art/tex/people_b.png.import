@@ -2,7 +2,7 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://bem1qeuhwllbi"
+uid="uid://dilk0kamsgf1p"
 path.s3tc="res://.godot/imported/people_b.png-7805aba41510339c9e33e0db5f3d5f1d.s3tc.ctexarray"
 path.etc2="res://.godot/imported/people_b.png-7805aba41510339c9e33e0db5f3d5f1d.etc2.ctexarray"
 metadata={
@@ -27,4 +27,4 @@ compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
 slices/horizontal=8
-slices/vertical=8
+slices/vertical=9

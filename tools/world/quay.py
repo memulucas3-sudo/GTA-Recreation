@@ -2,8 +2,8 @@
 crane rails, berth numbers, lifebuoys and the clutter of a dock."""
 from specials2 import *
 from ship import letters
-KERB_Y = Mat('#b98a1f', 0.55, 0, 'paintworn'); KERB_K = Mat('#26282a', 0.6, 0, 'paintworn'); IRON = Mat('#2d2b2a', 0.55, 0.6, 'rust'); CAP = Mat('#c08f22', 0.5, 0, 'paintworn'); RBK = Mat('#17181a', 0.85, 0, 'rubber'); CHN = Mat('#5b5049', 0.6, 0.5, 'rust'); RAIL = Mat('#8d8a86', 0.35, 1, 'smooth'); CONC = Mat('#8b8780', 0.9, 0, 'concrete'); TXT = Mat('#cfccc2', 0.8, 0, 'paintworn')
-RING = Mat('#d1521c', 0.4, 0, 'plastic'); WT = Mat('#d8d5cb', 0.5, 0, 'paintworn'); RP = Mat('#a08a5e', 0.85, 0, 'fabric'); GR = Mat('#566065', 0.5, 0, 'paintworn'); HATCH = Mat('#8c3d22', 0.55, 0, 'paintworn')
+KERB_Y = Mat('#94752f', 0.55, 0, 'paintworn'); KERB_K = Mat('#26282a', 0.6, 0, 'paintworn'); IRON = Mat('#2d2b2a', 0.55, 0.6, 'rust'); CAP = Mat('#9a7a33', 0.5, 0, 'paintworn'); RBK = Mat('#17181a', 0.85, 0, 'rubber'); CHN = Mat('#5b5049', 0.6, 0.5, 'rust'); RAIL = Mat('#8d8a86', 0.35, 1, 'smooth'); CONC = Mat('#8b8780', 0.9, 0, 'concrete'); TXT = Mat('#cfccc2', 0.8, 0, 'paintworn')
+RING = Mat('#9a4d2a', 0.4, 0, 'plastic'); WT = Mat('#b9b5a9', 0.5, 0, 'paintworn'); RP = Mat('#a08a5e', 0.85, 0, 'fabric'); GR = Mat('#566065', 0.5, 0, 'paintworn'); HATCH = Mat('#8c3d22', 0.55, 0, 'paintworn')
 X0 = -1060.0; LADDERS = []
 def quay(cell, top, decal, prop, z0=-596.0, z1=648.0, cranes=(-20.0, 96.0, 176.0), clear=((174.0, 189.0),), shed=lambda x, z: False):
     """top(x, z): height of the pavement. The wall stands at x = -1060, water to the west."""

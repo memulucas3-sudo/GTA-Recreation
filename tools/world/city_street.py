@@ -28,13 +28,13 @@ for e in edges:
     if cl == 'blvd':
         a_, c_ = ta + 5.5, L_ - tb - 5.5
         if c_ - a_ > 8:
-            LN = [along(e, s)[0] for s in np.linspace(a_, c_, max(3, int((c_ - a_) / 8)))]; isl = sg.LineString(LN).buffer(1.25); ground(isl, 'grass' if dist != 'beach' else 'sand', CURB, 0); LAWN.append((isl, 0.7)) if dist != 'beach' else None; rm_ = isl.buffer(0.22).difference(isl); ground(rm_, 'granite', CURB); C = np.array(isl.buffer(0.22).simplify(0.05).exterior.coords)[::-1]; C = C if not sg.LinearRing(C).is_ccw else C[::-1]; vwall(list(C), lambda x, z: float(H(x, z)) - 0.1, lambda x, z: float(H(x, z)) + CURB, 'granite', 0.95)
-            for k, s in enumerate(np.arange(a_ + 3, c_ - 2, 9.5)): p, v = along(e, s); prop(('palm' if dist == 'beach' else 'tree_plane') if k % 2 == 0 else ('lamp_double' if k % 4 == 1 else 'shrub'), *p, yawof(np.array([-v[1], v[0]])), rs.uniform(0.85, 1.1) if k % 2 == 0 else 1.0, hy(*p)); k % 4 == 1 and lights.extend([(*(p + np.array([-v[1], v[0]]) * q * 2.6), 15, lc, 0.95) for q in (-1, 1)])
+            LN = [along(e, s)[0] for s in np.linspace(a_, c_, max(3, int((c_ - a_) / 8)))]; LN_ = sg.LineString(LN); isl = LN_.buffer(1.25, quad_segs=5); ground(isl, 'grass' if dist != 'beach' else 'sand', CURB, 0); LAWN.append((isl, 0.7)) if dist != 'beach' else None; io_ = LN_.buffer(1.47, quad_segs=5); rm_ = io_.difference(isl); ground(rm_, 'granite', CURB); C = np.array(io_.exterior.coords)[::-1]; C = C if not sg.LinearRing(C).is_ccw else C[::-1]; vwall(list(C), lambda x, z: float(H(x, z)) - 0.1, lambda x, z: float(H(x, z)) + CURB, 'granite', 0.95)
+            for k, s in enumerate(np.arange(a_ + 3, c_ - 2, 9.5)): p, v = along(e, s); prop(('palm' if dist == 'beach' else 'tree_plane') if k % 2 == 0 else ('lamp_double' if k % 4 == 1 else 'shrub'), *p, yawof(np.array([-v[1], v[0]])), rs.uniform(0.85, 1.1) if k % 2 == 0 else 1.0, hy(*p)); k % 4 == 1 and lights.extend([(*(p + np.array([-v[1], v[0]]) * q * 2.6), 20, lc, 0.95) for q in (-1, 1)])
     n_l = max(1, int(round((s1 - s0) / 31)));
     for q in (-1, 1):
         for k in range(n_l + 1):
             s = s0 + (s1 - s0) * (k + (0.25 if q > 0 else 0.75)) / (n_l + 1) if n_l else L_ / 2; p, v = along(e, s); r_ = np.array([-v[1], v[0]]) * q; c = p + r_ * (hw + 0.62)
-            if put_(lk, c, -r_, 0.45): lights.append((*(p + r_ * (hw - 1.6)), 15.5 if cl != 'lane' else 13, lc, 0.95))
+            if put_(lk, c, -r_, 0.45): lights.append((*(p + r_ * (hw - 1.6)), 21.0 if cl != 'lane' else 17.0, lc, 0.95))
         # tree pits
         if TREE[dist] and cl != 'blvd' and sidew >= 2.6 and not (dist == 'oldquay' and rs.random() < 0.6):
             gap = {'downtown': 13, 'midtown': 12, 'suburb': 14}.get(dist, 13)

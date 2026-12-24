@@ -4,23 +4,36 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 #include "res://shaders/world.gdshaderinc"
 uniform sampler2DArray ta : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
-uniform float lift = 0.0;
-varying vec3 wp; varying vec3 col; varying flat float layer; varying flat vec2 prm; varying flat vec4 inst; varying flat float flag; varying float ao;
+uniform float soil = 1.0;         // 0 for things carried about
+uniform float street = 1.0;       // how much of the street lamps' light reaches it: roofs lie above them
+// how each of the 16 surfaces takes dirt, and how it rusts: smooth worn-paint rust galvanised planks grain concrete plastic rubber fabric leather brick tar corrugated shingle stone
+const float DIRT[16] = { 0.62, 0.95, 0.55, 0.90, 0.80, 0.65, 1.0, 0.70, 0.5, 0.55, 0.4, 0.95, 0.55, 1.0, 0.7, 1.0 };
+const float RUST[16] = { 0.22, 1.0, 0.0, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0 };
+varying vec3 wp; varying vec3 col; varying flat float layer; varying flat vec2 prm; varying flat vec4 inst; varying flat float flag; varying float ao; varying vec4 lp; varying flat float rnd;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float c = floor(UV2.x + 0.5); flag = floor(c / 16.0); layer = c - flag * 16.0; prm = UV2; inst = INSTANCE_CUSTOM; col = COLOR.rgb * COLOR.rgb; ao = COLOR.a;
+	lp = vec4(VERTEX, NORMAL.y); rnd = 0.5 + 0.5 * sin(MODEL_MATRIX[3].x * 1.7 + MODEL_MATRIX[3].z * 2.3);
 }
 void fragment() {
-	vec4 A = texture(ta, vec3(UV, layer)); vec4 B = texture(tb, vec3(UV, layer)); vec3 N = normalize(NORMAL); vec3 V = normalize(VERTEX);
+	vec4 A = texture(ta, vec3(UV, layer)); vec4 B = texture(tb, vec3(UV, layer)); vec3 N = normalize(NORMAL); vec3 V = normalize(VERTEX); int li = int(layer);
 	float e = step(1.98, prm.y); float r = prm.y - e * 2.0; float m = step(1.0, r); r -= m;
 	vec3 base = col; if (flag > 0.5 && flag < 1.5) base *= inst.rgb;
-	vec3 alb = base * min(A.rgb * 2.0, vec3(1.9)); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(N, VERTEX, UV); NORMAL = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
-	vec4 L = street_light(wp.xz + (INV_VIEW_MATRIX * vec4(N, 0.0)).xz * 0.8); float up = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0, 1.0); alb *= mix(1.0, 0.72, g_wet * up * (1.0 - m)); r = clamp(r * B.z * 2.0, 0.04, 1.0); r = mix(r, r * 0.45, g_wet * up);
-	vec3 em = alb * L.rgb * g_night * 0.95 * (0.6 + 0.4 * ao);
+	float bl = dot(base, vec3(0.2126, 0.7152, 0.0722)); vec3 calm = mix(vec3(bl), base, mix(0.80, 1.0, m)) * (1.0 - 0.30 * smoothstep(0.30, 0.85, bl) * (1.0 - m)); calm = mix(base, calm, soil);      // sun and salt take the edge off every colour
+	vec3 alb = mix(calm, base, e) * min(A.rgb * 2.0, vec3(1.9)); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(N, VERTEX, UV); NORMAL = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
+	r = clamp(r * B.z * 2.0, 0.04, 1.0);
+	if (soil > 0.01 && e < 0.5) {
+		float flatf = smoothstep(0.55, 0.80, abs(lp.w)); vec4 G = texture(g_grime, mix(vec2(lp.x + lp.z * 0.73, -lp.y), lp.xz, step(0.68, abs(lp.w))) * 0.25); float nook = 1.0 - ao; float k = soil * (0.55 + 0.75 * rnd);
+		float ru = RUST[li] * smoothstep(0.025, -0.025, G.b - RUST[li] * k * (0.075 + 0.16 * nook + 0.05 * G.r)); alb = mix(alb, vec3(0.105, 0.042, 0.017) * (0.55 + 0.9 * G.a), ru * 0.9); m *= 1.0 - ru; r = mix(r, 0.93, ru);
+		float d = clamp(max(G.g - 0.36, 0.0) * 1.15 + G.r * 0.55 * (1.0 - flatf) + nook * 0.70, 0.0, 0.85) * DIRT[li] * k; alb = mix(alb, alb * vec3(0.40, 0.36, 0.31) + vec3(0.010, 0.008, 0.006), d); r = mix(r, 0.88, d * 0.55); m *= 1.0 - 0.55 * d;
+		alb = mix(alb, vec3(0.175, 0.155, 0.125), flatf * step(0.0, lp.w) * (0.10 + 0.22 * G.g) * DIRT[li] * k * (1.0 - g_wet)); alb *= 0.90 + 0.20 * G.a;
+	}
+	vec4 L = street_light(wp.xz + (INV_VIEW_MATRIX * vec4(N, 0.0)).xz * 0.8); float up = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0, 1.0); alb *= mix(1.0, 0.72, g_wet * up * (1.0 - m)); r = mix(r, r * 0.45, g_wet * up);
+	vec3 em = alb * L.rgb * g_night * street * (0.86 + 0.24 * (INV_VIEW_MATRIX * vec4(N, 0.0)).y) * (0.6 + 0.4 * ao);
 	if (e > 0.5) {
 		if (flag > 1.5 && flag < 4.5) {                    // traffic light lenses: inst.a = offset + 100 * axis
 			float axis = step(100.0, inst.a); float t = mod(g_clock + mod(inst.a, 100.0) + axis * 20.0, 40.0); float st = t < 16.0 ? 4.0 : (t < 19.0 ? 3.0 : 2.0); em = base * (abs(flag - st) < 0.5 ? 4.5 : 0.05);
 		} else if (flag > 4.5 && flag < 5.5) em = base * mix(0.12, 5.0, g_night);
 		else em = base * mix(0.9, 3.2, g_night);
 	}
-	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.5; AO = ao * B.w * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.3; EMISSION = em; DYN(alb)
+	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.42; AO = ao * B.w * mix(0.52, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
 }

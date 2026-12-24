@@ -7,7 +7,7 @@ const SHIP := Vector2i(99, 99)                         # the Calder Rose is a pi
 const SHIP_AT := Vector3(-1072.6, 0, 115)
 var sunk := 0.0
 var far: FarData; var graph: CityGraph; var sky: SkyRig; var props: PropField; var water: MeshInstance3D; var grass: MultiMeshInstance3D; var grass_mat: ShaderMaterial; var tree_nodes: Array[MultiMeshInstance3D] = []; var tree_mat: ShaderMaterial
-var cells := {}; var index := {}; var far_ground := {}; var pending := {}; var build_q: Array = []
+var cells := {}; var index := {}; var far_ground := {}; var pending := {}; var wish: Array[Vector2i] = []; var build_q: Array = []
 var focus := Vector3.ZERO; var focus_vel := Vector3.ZERO; var radius := 200.0; var col_radius := 120.0; var _t := 0.0; var active := true
 class Cell:
 	var key: Vector2i; var data: CellData; var node: Node3D; var body: StaticBody3D; var parts := 0
@@ -24,10 +24,29 @@ func setup() -> void:
 			if m == null: continue
 			var mi := MeshInstance3D.new(); mi.mesh = m; mi.position = origin(c); add_child(mi)
 			if m == far.ground[i]: far_ground[c] = mi; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_far_trees(); _water(); _grass()
+	_far_trees(); _lamps(); _water(); _grass()
 func height(x: float, z: float) -> float:
 	var h := graph.height; var u := clampf((x + 1536.0) / 3.0, 0.0, 1023.99); var v := clampf((z + 1536.0) / 3.0, 0.0, 1023.99); var i := int(u); var j := int(v); var fx := u - i; var fz := v - j; var k := j * 1025 + i
 	return lerpf(lerpf(h[k], h[k + 1], fx), lerpf(h[k + 1025], h[k + 1026], fx), fz)
+var lamps: MultiMeshInstance3D; var lamp_at := {}
+## Halo and light cone of every street lamp in the city, one draw call, only at night
+func _lamps() -> void:
+	if far.lamps.is_empty(): return
+	var P := PackedVector3Array(); var U := PackedVector2Array(); var V := PackedVector2Array(); var I := PackedInt32Array()
+	for q in 2:
+		var o := P.size(); I.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]: P.append(Vector3(c.x - 0.5, -c.y, 0)); U.append(c); V.append(Vector2(q, 0))
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = P; a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_TEX_UV2] = V; a[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var w := ShaderMaterial.new(); w.shader = load("res://shaders/lampglow.gdshader"); m.surface_set_material(0, w)
+	var n := far.lamps.size() / 4; var b := PackedFloat32Array(); b.resize(n * 12); var L := far.lamps
+	for i in n: var q := i * 12; var h := L[i * 4 + 3]; b[q] = h; b[q + 3] = L[i * 4]; b[q + 5] = h; b[q + 7] = L[i * 4 + 1]; b[q + 10] = h; b[q + 11] = L[i * 4 + 2]; lamp_at.get_or_add(Vector2i(int(L[i * 4] / 4.0), int(L[i * 4 + 2] / 4.0)), []).append(i)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = n; mm.buffer = b; mm.custom_aabb = AABB(Vector3(-1600, -50, -1600), Vector3(3200, 600, 3200)); lamps = MultiMeshInstance3D.new(); lamps.multimesh = mm; lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lamps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(lamps)
+## A lamp that has been knocked over goes dark
+func lamp_out(p: Vector3) -> void:
+	var c := Vector2i(int(p.x / 4.0), int(p.z / 4.0))
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for i: int in lamp_at.get(c + Vector2i(x, z), []):
+				var t := lamps.multimesh.get_instance_transform(i); if Vector2(t.origin.x - p.x, t.origin.z - p.z).length() < 2.9: lamps.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(p.x, -400.0, p.z)))
 func _far_trees() -> void:
 	var qm := ArrayMesh.new(); var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)]); a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK]); a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 2, 1, 0, 3, 2]); qm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	tree_mat = ShaderMaterial.new(); tree_mat.shader = load("res://shaders/treefar.gdshader"); tree_mat.set_shader_parameter("ta", load("res://art/tex/tree_a.png")); tree_mat.set_shader_parameter("tb", load("res://art/tex/tree_b.png")); tree_mat.set_shader_parameter("height", PackedFloat32Array([14.337548966217, 13.4756814949036, 12.86322, 17.4123684677124, 17.493, 14.484, 8.93826, 7.84184639167786, 12.0462, 8.2059])); qm.surface_set_material(0, tree_mat); var bl := {}
@@ -67,15 +86,16 @@ func _process(dt: float) -> void:
 	if c: water.global_position = Vector3(c.global_position.x, 0, c.global_position.z)
 	_t -= dt
 	if _t <= 0.0: _t = 0.2; _want()
-	_poll(); _build(1)
+	_poll(); _feed(); _build(1)
 func _want() -> void:
-	var p := focus + focus_vel * 1.2; var k := key_of(p); var n := int(ceil(radius / CELL)) + 1
+	var p := focus + focus_vel * 1.2; var k := key_of(p); var n := int(ceil(radius / CELL)) + 1; wish.clear()
 	for i in range(-n, n + 1):
 		for j in range(-n, n + 1):
 			var c := k + Vector2i(i, j)
 			if not index.has(c) or cells.has(c) or pending.has(c) or minf(cdist(c, p), cdist(c, focus)) > radius: continue
-			pending[c] = 1; ResourceLoader.load_threaded_request(DIR % [c.x, c.y], "", false, ResourceLoader.CACHE_MODE_IGNORE)
-	if not cells.has(SHIP) and not pending.has(SHIP) and cdist(SHIP, focus) < radius + 170.0: pending[SHIP] = 1; ResourceLoader.load_threaded_request(DIR % [99, 99], "", false, ResourceLoader.CACHE_MODE_IGNORE)
+			wish.append(c)
+	if not cells.has(SHIP) and not pending.has(SHIP) and cdist(SHIP, focus) < radius + 170.0: wish.append(SHIP)
+	wish.sort_custom(func(a, b): return cdist(a, focus) < cdist(b, focus))
 	for c in cells.keys():
 		var keep := radius + (220.0 if c == SHIP else 50.0)
 		if cdist(c, focus) > keep and cdist(c, p) > keep: _drop(c)
@@ -83,6 +103,9 @@ func _want() -> void:
 			var ce: Cell = cells[c]; var near := minf(cdist(c, focus), cdist(c, p)) < col_radius
 			if near and ce.body == null and not build_q.has(ce): build_q.append(ce)
 			elif not near and ce.body != null and cdist(c, focus) > col_radius + 60.0: ce.body.queue_free(); ce.body = null; ce.parts = 0
+## One piece of the city at a time: several loader threads at once can lock each other out for good
+func _feed() -> void:
+	if pending.is_empty() and wish.size(): var c: Vector2i = wish.pop_front(); pending[c] = 1; ResourceLoader.load_threaded_request(DIR % [c.x, c.y], "", false, ResourceLoader.CACHE_MODE_IGNORE)
 func _poll() -> void:
 	for c in pending.keys():
 		var st := ResourceLoader.load_threaded_get_status(DIR % [c.x, c.y])
@@ -124,7 +147,11 @@ func _build(n: int) -> void:
 func prime(p: Vector3, col := true) -> void:
 	## Loads everything around p at once (start of game, teleports, screenshots).
 	focus = p; focus_vel = Vector3.ZERO; _want()
-	for c in pending.keys(): var d: CellData = ResourceLoader.load_threaded_get(DIR % [c.x, c.y]); pending.erase(c); _add(c, d)
+	for c in pending.keys(): var d: CellData = ResourceLoader.load_threaded_get(DIR % [c.x, c.y]); pending.erase(c); if d: _add(c, d)
+	for c in wish.duplicate():
+		if cells.has(c): continue
+		var d: CellData = ResourceLoader.load(DIR % [c.x, c.y], "", ResourceLoader.CACHE_MODE_IGNORE); if d: _add(c, d)
+	wish.clear()
 	if col: _want(); _build(1000)
 	props.flush()
 func has_ground(p: Vector3) -> bool: return _solid(key_of(p)) and (p.y < 5.0 or cdist(SHIP, p) > 1.0 or _solid(SHIP))

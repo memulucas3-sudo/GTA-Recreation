@@ -30,6 +30,7 @@ func _init(lk := {}, faces := false) -> void:
 	if lk.size(): dress(lk)
 func dress(lk: Dictionary) -> void:
 	look = lk; parts = lk.parts; var fem := false
+	if wounds.size() and mi: heal()
 	for p in parts: if float(PeopleLib.part(p).meta.get("sex", 1.0)) < 0.5: fem = true
 	if sk == null or fem != female:
 		if sk: sk.queue_free(); remove_child(sk)
@@ -57,11 +58,43 @@ func upper() -> RigMod:
 ## every = animate on every n-th call only (distant people)
 func advance(dt: float, every := 1) -> void:
 	acc += dt; tick += 1
+	if wounds.size(): _bleed(dt)
 	if tick % every: return
 	var d := acc; acc = 0.0; ap.advance(d * pace)
 	if mod: mod.step(d)
 func bone(n: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n))
 func fx(wet := 0.0, blood := 0.0, burnt := 0.0, flash := 0.0) -> void: mi.set_instance_shader_parameter("i_fx", Vector4(wet, blood, burnt, flash))
+## Wounds stay where they were struck: the hit is carried back to the body at rest and drawn there. kind: 0 blood, 1 bullet, 2 bruise, 3 cut
+const GIRTH := {"pelvis": 0.13, "spine1": 0.12, "spine2": 0.12, "spine3": 0.13, "neck": 0.055, "head": 0.085, "jaw": 0.06, "clav_l": 0.07, "clav_r": 0.07, "uarm_l": 0.05, "uarm_r": 0.05, "farm_l": 0.04, "farm_r": 0.04, "hand_l": 0.03, "hand_r": 0.03, "thigh_l": 0.08, "thigh_r": 0.08, "calf_l": 0.055, "calf_r": 0.055, "foot_l": 0.05, "foot_r": 0.05}
+var wounds: Array[Dictionary] = []
+func wound_at(p: Vector3, r: float, kind := 0, secs := 2.5) -> String:
+	var lp := sk.global_transform.affine_inverse() * p; var best := ""; var bd := 9.0; var bi := 0; var on := Vector3.ZERO
+	for n: String in GIRTH:
+		var i := sk.find_bone(n)
+		if i < 0: continue
+		var a := sk.get_bone_global_pose(i).origin; var b := a; var c := sk.get_bone_children(i)
+		if c.size(): b = sk.get_bone_global_pose(c[0]).origin
+		elif n == "head": b = a + sk.get_bone_global_pose(i).basis.y * 0.16
+		var q := Geometry3D.get_closest_point_to_segment(lp, a, b); var d := q.distance_to(lp) - float(GIRTH[n]) * 0.6
+		if d < bd: bd = d; best = n; bi = i; on = q
+	var g := float(GIRTH[best]); var away := lp - on; if away.length() < 0.01: away = Vector3(0, 0, 1)
+	wound(best, sk.get_bone_global_pose(bi).affine_inverse() * (on + away.normalized() * g), r, kind, secs); return best
+## The same with the place given in the bone's own space
+func wound(bone_: String, at: Vector3, r: float, kind := 0, secs := 2.5) -> void:
+	var p := sk.get_bone_global_rest(sk.find_bone(bone_)) * at
+	for w in wounds:
+		if w.k == kind and (w.p as Vector3).distance_to(p) < 0.07: w.to = minf(maxf(w.to, r) * 1.18, 0.30); w.v = maxf((w.to - w.r) / secs, 0.01); return
+	if wounds.size() >= 4: wounds.remove_at(0)
+	wounds.append({p = p, r = 0.012, to = r, v = r / maxf(secs, 0.05), k = kind}); _bleed(0.0)
+func _bleed(dt: float) -> void:
+	for i in 4:
+		if i >= wounds.size(): continue
+		var w := wounds[i]
+		if dt > 0.0 and w.r >= w.to: continue
+		w.r = minf(w.r + w.v * dt, w.to); mi.set_instance_shader_parameter("i_w%d" % i, Vector4(w.p.x, w.p.y, w.p.z, float(w.k) + w.r))
+func heal() -> void:
+	wounds.clear()
+	for i in 4: mi.set_instance_shader_parameter("i_w%d" % i, Vector4.ZERO)
 func face(e: String, v: float) -> void:
 	if fine and lod == 0: var k := PeopleLib.EXPR.find(e); if k >= 0 and mi.mesh.get_blend_shape_count() > k: mi.set_blend_shape_value(k, v)
 ## Holds something in a hand: node's own origin becomes the grip, +Z along the fingers' pointing direction when aiming

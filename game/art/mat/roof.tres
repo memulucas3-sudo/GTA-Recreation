@@ -9,4 +9,5 @@ render_priority = 0
 shader = ExtResource("1_lcio6")
 shader_parameter/ta = ExtResource("2_7lj55")
 shader_parameter/tb = ExtResource("3_yidaa")
-shader_parameter/lift = null
+shader_parameter/soil = null
+shader_parameter/street = 0.1

@@ -30,9 +30,21 @@ solid = []                                                  # (polygon) things p
 lights = []                                                 # x, z, radius, rgb, strength
 def nrm(x, z): e = 2.0; g = np.stack([-(H(x + e, z) - H(x - e, z)) / (2 * e), np.ones_like(np.asarray(x, float)), -(H(x, z + e) - H(x, z - e)) / (2 * e)], -1); return g / np.linalg.norm(g, axis=-1, keepdims=True)
 
-GR = 8.0
+GR = 8.0; LEVEL = []; _LV = None                              # LEVEL: sites that were levelled; the ground follows the 3 m height grid exactly round them
+LATE = []                                                    # whatever lies on the earth is built last, when all sites have been levelled
+def late(f):
+    def w(*a, **k): LATE.append((f, a, k, GR))
+    return w
+def flush_ground():
+    global GR, _LV
+    _LV = shapely.union_all([q.buffer(7.0, join_style='mitre') for q in LEVEL]) if LEVEL else sg.Polygon(); shapely.prepare(_LV); keep = GR
+    for f, a, k, g in LATE: GR = g; f(*a, **k)
+    GR = keep; LATE.clear()
 def pieces(poly):
-    """Clip a polygon to an 8 m lattice; yields (vertices, triangles)."""
+    """Clip a polygon to the lattice (8 m, 3 m next to levelled sites); yields (vertices, triangles)."""
+    if GR > 3.5 and _LV is not None and not _LV.is_empty and poly.intersects(_LV): yield from cut_up(poly.intersection(_LV), 3.0); yield from cut_up(poly.difference(_LV), GR)
+    else: yield from cut_up(poly, GR)
+def cut_up(poly, GR):
     for g in getattr(poly, 'geoms', [poly]):
         if g.geom_type != 'Polygon' or g.area < 0.02: continue
         x0, z0, x1, z1 = g.bounds; ix = np.arange(math.floor((x0 + HALF) / GR), math.ceil((x1 + HALF) / GR)); iz = np.arange(math.floor((z0 + HALF) / GR), math.ceil((z1 + HALF) / GR)); A, B = np.meshgrid(ix, iz); A = A.ravel() * GR - HALF; B = B.ravel() * GR - HALF; bx = shapely.box(A, B, A + GR, B + GR); shapely.prepare(g); full = shapely.contains_properly(g, bx); hit = shapely.intersects(g, bx) & ~full
@@ -41,19 +53,37 @@ def pieces(poly):
             for p in getattr(q, 'geoms', [q]):
                 if p.geom_type != 'Polygon' or p.area < 1e-3: continue
                 rs = [np.array(p.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in p.interiors]; V = np.vstack(rs); yield V, ec.triangulate_float64(V, np.cumsum([len(r) for r in rs]).astype(np.uint32)).reshape(-1, 3)
+def lattice_cuts(a, b):
+    """Points where the segment a-b crosses the lattice the neighbouring ground is cut by, so that kerbs and ground share their corners."""
+    def cross(p, q, G):
+        t = [0.0, 1.0]
+        for k in (0, 1):
+            d = q[k] - p[k]
+            if abs(d) > 1e-6: i = np.arange(math.ceil((min(p[k], q[k]) + HALF) / G), math.floor((max(p[k], q[k]) + HALF) / G) + 1); t += [float(v) for v in ((i * G - HALF) - p[k]) / d]
+        t = np.unique(np.round([v for v in t if 0 <= v <= 1], 6)); return [p + (q - p) * v for v in t]
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    if GR < 3.5 or _LV is None or _LV.is_empty or not sg.LineString([a, b]).intersects(_LV): return cross(a, b, GR)
+    L_ = sg.LineString([a, b]); r = []
+    for G, g in ((3.0, L_.intersection(_LV)), (GR, L_.difference(_LV))):
+        for q in getattr(g, 'geoms', [g]):
+            if q.geom_type == 'LineString' and q.length > 1e-4: r += cross(*[np.array(c) for c in (q.coords[0], q.coords[-1])], G)
+    d = (b - a) / max(np.hypot(*(b - a)), 1e-9); r = sorted(r, key=lambda p: (p - a) @ d); return [p for i, p in enumerate(r) if i == 0 or np.hypot(*(p - r[i - 1])) > 0.004]
+@late
 def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None):
     k = 1 / GM[GL[layer]]; c, s = math.cos(ang), math.sin(ang)
     for V, I in pieces(poly):
         m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; y = (H(x, z) if hfn is None else hfn(x, z)) + lift; P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1), I)
         if walk: o.collide(P, I)
+@late
 def vwall(P, y0fn, y1fn, layer, shade=1.0, coll=True):
     """Vertical strip along polyline P facing its right-hand side."""
     for a, b in zip(P, P[1:]):
-        L_ = np.hypot(*(b - a)); n = max(1, int(math.ceil(L_ / GR)))
-        for i in range(n):
-            p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n; d = (b - a) / max(L_, 1e-6); N = (-d[1], 0, d[0]); o = cell(*(p + q) / 2); k = 1 / GM[GL[layer]]; ya, yb, yc, yd = y0fn(*p), y0fn(*q), y1fn(*q), y1fn(*p); l = L_ / n
+        L_ = np.hypot(*(b - a)); C_ = lattice_cuts(a, b)
+        for p, q in zip(C_, C_[1:]):
+            d = (b - a) / max(L_, 1e-6); N = (-d[1], 0, d[0]); o = cell(*(p + q) / 2); k = 1 / GM[GL[layer]]; ya, yb, yc, yd = y0fn(*p), y0fn(*q), y1fn(*q), y1fn(*p); l = np.hypot(*(q - p))
             o.ground.quad((p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1]), N, [(0, (yd - ya) * k), (l * k, (yc - yb) * k), (l * k, 0), (0, 0)], (GL[layer], 0), (shade, shade, shade, 1))
             if coll: o.collide([(p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1])], [(0, 1, 2), (0, 2, 3)])
+@late
 def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0, rep=False):
     """Oriented decal centred at c, long axis d; subdivided so it hugs the terrain."""
     u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); n = max(1, int(math.ceil(l / split))); c = np.asarray(c, float)
@@ -62,6 +92,7 @@ def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0
         if rep: ua, ub = u0, u0 + (u1 - u0) * min(1, l / n / 8.0)
         else: ua, ub = u0 + (u1 - u0) * i / n, u0 + (u1 - u0) * (i + 1) / n
         o.decal.quad(*[(q[0], f(*q) + lift, q[1]) for q in p], (0, 1, 0), [(ua, v1), (ub, v1), (ub, v0), (ua, v0)], (0, 0), (*col, a))
+@late
 def decalV(kind, c, d, l, w, **k):
     """Same but the image's vertical axis runs along d (arrows)."""
     u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); c = np.asarray(c, float); p = [c - d * l / 2 - s * w / 2, c - d * l / 2 + s * w / 2, c + d * l / 2 + s * w / 2, c + d * l / 2 - s * w / 2]; o = cell(*c); o.decal.quad(*[(q[0], float(H(*q)) + 0.016, q[1]) for q in p], (0, 1, 0), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], (0, 0), (*k.get('col', (0.92, 0.92, 0.9)), k.get('a', 0.85)))

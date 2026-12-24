@@ -1,6 +1,6 @@
 class_name Store
 ## Settings and saved games, kept in user://
-static var set_ := {quality = 2, scale = 0.85, auto = 0, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1}; static var boot := ""; static var pending := {}; static var kept: Array[Resource] = []
+static var set_ := {quality = 2, scale = 0.85, bright = 1.0, auto = 0, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1}; static var boot := ""; static var pending := {}; static var kept: Array[Resource] = []
 static func read() -> void:
 	if FileAccess.file_exists("user://settings.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
@@ -14,6 +14,7 @@ static func apply(write := true) -> void:
 	if Game.law: Game.law.hard = [0.25, 0.42, 0.7][int(s.hard)]
 	if Game.audio and Game.audio.has_method("volumes"): Game.audio.volumes(float(s.sfx), float(s.music), float(s.voice))
 	Quality.apply(int(s.quality), float(s.scale), float(s.crowd))
+	if Game.world and Game.world.sky: Game.world.sky.bright = float(s.bright)
 	if Game.pace: Game.pace.reset()
 static func path(i: int) -> String: return "user://save_%d.json" % i
 static func peek(i: int) -> Dictionary:

@@ -20,10 +20,25 @@ func start(p, r: Rig, vel: Vector3, push: Vector3) -> void:
 		else:
 			var c := ConeTwistJoint3D.new(); var sw: float = [0.5, 0.6, 1.25, 0, 0, 1.0][l[2]]; c.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, sw); c.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, [0.3, 0.6, 0.8, 0, 0, 0.5][l[2]]); j = c; world.add_child(j); var e := sk.get_bone_global_rest(PIECE[l[0]][1]).origin - sk.get_bone_global_rest(bn).origin if PIECE[l[0]][1] >= 0 else Vector3.UP; var x := (b.global_basis * e).normalized(); var y := x.cross(Vector3.FORWARD if absf(x.z) < 0.9 else Vector3.RIGHT).normalized(); j.global_transform = Transform3D(Basis(x, y, x.cross(y)), b.global_position)
 		j.exclude_nodes_from_collision = true; j.node_a = j.get_path_to(a); j.node_b = j.get_path_to(b); joints.append(j)
+	_unsink(1.1, true)
+## The streets only stop what comes from above: a limb that starts or slips below the surface would pull the whole body through it.
+## Every piece found under the ground goes back on top.
+func _unsink(reach: float, all := false) -> void:
+	var sp := ped.get_world_3d().direct_space_state; var up := 0.0
+	for i in parts.size():
+		var b := parts[i]; var r: float = PIECE[i][2]; var e := sk.get_bone_global_rest(PIECE[i][1]).origin - sk.get_bone_global_rest(PIECE[i][0]).origin if PIECE[i][1] >= 0 else Vector3(0, 0.08, 0)
+		for p: Vector3 in [b.global_position, b.global_transform * e]:
+			var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, reach, 0), p - Vector3(0, r * 0.6, 0), 1))
+			if h.is_empty(): continue
+			var d: float = h.position.y + r * 0.95 - p.y
+			if d <= 0.0: continue
+			if all: up = maxf(up, d)
+			elif d > r * 0.8: b.global_position.y += d; b.linear_velocity.y = maxf(b.linear_velocity.y, 0.0); b.reset_physics_interpolation()
+	if up > 0.0: for b in parts: b.global_position.y += up + 0.01; b.reset_physics_interpolation()
 func hips() -> Vector3: return parts[0].global_position if parts.size() else rig.global_position
 func _physics_process(dt: float) -> void:
 	if not live: return
-	t += dt; var m := 0.0
+	t += dt; var m := 0.0; _unsink(0.55)
 	for b in parts: m = maxf(m, b.linear_velocity.length_squared())
 	rest_t = rest_t + dt if m < 0.09 else 0.0; var p := parts[0].global_position; ped.global_position = Vector3(p.x, ped.global_position.y, p.z) if absf(ped.global_position.y - p.y) < 0.6 else p - Vector3(0, 0.1, 0)
 	if p.y < -1.2: for b in parts: b.gravity_scale = 0.12; b.linear_damp = 2.5

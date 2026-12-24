@@ -98,7 +98,7 @@ RELAX = dict(index1=18, index2=26, grip1=26, grip2=34, thumb=6); FIST = dict(ind
 def fingers(c, side, K, w=None):
     for b, a in K.items(): i = BI[f'{b}_{side}']; c.G[:, i] = c.G[:, PAR[i]] @ curl(side, a * (0.55 if b == 'thumb' else 1.0))
     return c
-def retarget(name, a=0.0, b=None, hands=0.6, sway=None):
+def retarget(name, a=0.0, b=None, hands=0.6, sway=None, raw=False):
     """Seconds a..b of a capture as a Clip at 30 frames per second, standing on the ground, starting at the origin and facing +z."""
     v = load(name); M = v.m; R0, P0 = v.fk(M[:1]); hz = 60 if name[:3] in ('141', '142', '143') else 120; step = hz // FPS; f0 = max(1, int(a * hz)); f1 = len(M) if b is None else min(len(M), int(b * hz)); R, P = v.fk(M[f0:f1:step]); D = R @ np.swapaxes(R0, 2, 3); G = np.zeros((len(R), NB, 3, 3)); G[:] = np.eye(3)
     for i, n in enumerate(NAMES):
@@ -115,7 +115,9 @@ def retarget(name, a=0.0, b=None, hands=0.6, sway=None):
     c = Clip(G, np.zeros((len(R), 3))); hl = [np.linalg.norm(v.o[v.i[q]]) for q in ('LeftLeg', 'LeftFoot')]; mine = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); k = mine / sum(hl); hip = 0.5 * (P[:, v.i['LeftUpLeg']] + P[:, v.i['RightUpLeg']]) * k; c.P = hip - np.einsum('tij,j->ti', c.G[:, 0], 0.5 * (J[BI['thigh_l']] + J[BI['thigh_r']]) - J[0])
     for s in 'lr':
         i = BI['hand_' + s]; p = PAR[i]; c.G[:, i] = blend(c.G[:, p], c.G[:, i], hands); fingers(c, s, RELAX)
-    c.smooth(0.8); c.turn(-c.yaw()[:3].mean()); c.center(); c.ground(); return c
+    c.smooth(0.8)
+    if raw: return c.ground()                     # stays where the take had it: for scenes with two performers
+    c.turn(-c.yaw()[:3].mean()); c.center(); c.ground(); return c
 def loop(c, lo, hi, t0=None, t1=None, face=None, straight=True, fade=8, tw=1.0, vmin=0.0):
     """Best cycle between lo and hi seconds long inside t0..t1; ends meet exactly, travels along +z (or keeps facing `face`), returned in place with its speed."""
     a0 = int((t0 or 0) * FPS); a1 = int((t1 or c.T / FPS) * FPS); L = c.local(); q = Rot.from_matrix(L[:, [BI[n] for n in ('pelvis', 'spine2', 'uarm_l', 'uarm_r', 'farm_l', 'farm_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r')]].reshape(-1, 3, 3)).as_rotvec().reshape(c.T, -1); yaw = c.yaw(); G0 = np.stack([ry(-y) for y in yaw]) @ c.G[:, 0]; q[:, :3] = Rot.from_matrix(G0).as_rotvec(); f = np.hstack([q, np.gradient(q, axis=0) * 6, (c.P[:, 1:2] - c.P[:, 1].mean()) * 8]); best = (1e9, 0, 0)

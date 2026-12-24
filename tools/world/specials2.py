@@ -1,6 +1,6 @@
 """More places: harbour cranes, a moored ship, farm, quarry, park pavilion, fountain, radio mast, playground."""
 from specials import *
-OR = Mat('#b5482c', 0.5, 0, 'paintworn'); NAVY = Mat('#1c2f45', 0.5, 0, 'paintworn'); HULL = Mat('#22313a', 0.55, 0, 'paintworn'); BOOT = Mat('#7d2b22', 0.6, 0, 'paintworn'); DECK = Mat('#5b4a44', 0.8, 0, 'paintworn'); CREAM = Mat('#d9d5c8', 0.55, 0, 'paintworn'); GLASS = Mat('#22323a', 0.08); RED = Mat('#ff2a1a', 0.3, 0, 'smooth', 1); GRAV = Mat('#8f887c', 0.95, 0, 'stone')
+OR = Mat('#8d4a35', 0.5, 0, 'paintworn'); NAVY = Mat('#1c2f45', 0.5, 0, 'paintworn'); HULL = Mat('#22313a', 0.55, 0, 'paintworn'); BOOT = Mat('#7d2b22', 0.6, 0, 'paintworn'); DECK = Mat('#5b4a44', 0.8, 0, 'paintworn'); CREAM = Mat('#d9d5c8', 0.55, 0, 'paintworn'); GLASS = Mat('#22323a', 0.08); RED = Mat('#ff2a1a', 0.3, 0, 'smooth', 1); GRAV = Mat('#8f887c', 0.95, 0, 'stone')
 def beam(M, a, b, w, m, h=None):
     """Square section strut between two points."""
     a, b = np.array(a, float), np.array(b, float); h = h or w; d = b - a; L_ = np.linalg.norm(d); d = d / L_; up = np.array([0, 0, 1.0]) if abs(d[2]) < 0.95 else np.array([0, 1.0, 0]); s = np.cross(d, up); s /= np.linalg.norm(s); u = np.cross(s, d); V = [a + s * i * w / 2 + u * j * h / 2 for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [b + s * i * w / 2 + u * j * h / 2 for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; M.add(V, [(4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3), (0, 1, 2, 3), (7, 6, 5, 4)], False, m)

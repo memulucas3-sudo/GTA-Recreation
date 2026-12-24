@@ -5,6 +5,7 @@ const DST := "res://world/cells/"
 var mats := {}
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DST)); make_materials()
+	if "mats" in OS.get_cmdline_user_args(): quit(); return
 	var only := OS.get_cmdline_user_args(); var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join("../build/world/cells/"); var bytes := 0; var maxf := 0
 	for f in DirAccess.get_files_at(src):
 		var key := f.get_basename()
@@ -31,12 +32,24 @@ func _init() -> void:
 				if pal.size() and c3.r > 0.97 and c3.g > 0.97 and c3.b > 0.97: c3 = Color(pal[absi(hash(Vector2i(int(x * 3.0), int(z * 3.0)))) % pal.size()]).srgb_to_linear()
 				b[q] = co; b[q + 2] = si; b[q + 3] = x; b[q + 5] = sc; b[q + 7] = a[o + 1]; b[q + 8] = -si; b[q + 10] = co; b[q + 11] = z; b[q + 12] = c3.r; b[q + 13] = c3.g; b[q + 14] = c3.b; b[q + 15] = a[o + 8]
 				if FT.has(kind): ft.append_array([x, a[o + 1], z, sc, float(FT[kind]), a[o + 3]])
+				if lens(kind).size():
+					for hd: Array in lens(kind): far.lamps.append_array([x + co * float(hd[0]) + si * float(hd[2]), a[o + 1] + sc * float(hd[1]), z - si * float(hd[0]) + co * float(hd[2]), sc * float(hd[1])])
 			c.kinds.append(kind); c.bufs.append(b); c.tiles.append(tl)
 		if not (only.size() and only[0] == "far"): ResourceSaver.save(c, DST + key + ".res", ResourceSaver.FLAG_COMPRESS); bytes += FileAccess.get_file_as_bytes(DST + key + ".res").size()
 		if isl: n += 1; continue
 		far.cells.append(ij); far.base.append(build(d, ["facade", "roof"], true)); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
 	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, "res://world/far.res", ResourceSaver.FLAG_COMPRESS)
 	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
+## where the light comes out of a lamp (the double one has two heads)
+var lens_ := {}
+func lens(kind: String) -> Array:
+	if not lens_.has(kind):
+		var r := []; var f := "res://art/props/%s.res" % kind
+		if kind.begins_with("lamp") and ResourceLoader.exists(f): var K: PropKind = load(f); var l: Array = K.meta.get("lamp", []); if l.size(): r.append(l); if kind == "lamp_double": r.append([l[0], l[1], -float(l[2])])
+		lens_[kind] = r
+	return lens_[kind]
+## how readily the paint on a wall flakes off, how strongly run-off shows on it
+const CLAD := {"red": [0.0, 0.45], "mixed": [0.0, 0.45], "buff": [0.0, 0.65], "dark": [0.0, 0.35], "painted": [1.0, 0.75], "blotchy": [0.55, 0.95], "fine": [0.35, 1.0], "stained": [0.5, 0.9], "concrete": [0.0, 1.0], "soiled": [0.0, 0.85], "stone": [0.0, 0.85], "ashlar": [0.0, 0.8], "boards": [0.6, 0.6], "sheet": [0.45, 0.9], "oldsheet": [0.3, 0.8], "blocks": [0.0, 0.7]}
 const FT := {"tree_plane": 0, "tree_maple": 1, "tree_birch": 2, "tree_oak": 3, "tree_pine": 4, "tree_spruce": 5, "tree_cypress": 6, "tree_apple": 7, "palm": 8, "palm_b": 9}
 const PAL := {"newsbox": ["#a3231d", "#1f4f8a", "#c79a1c", "#2c6b45", "#d8d4c8"], "vending": ["#a5201c", "#1c4a86", "#157a78", "#1f2326"], "milkcrate": ["#24569a", "#a62a22", "#6d7276", "#c9a227", "#2f7048"], "scooter": ["#8fb7b0", "#b23a2a", "#d9cfb4", "#2a2d30", "#587a9c", "#c98f2c"], "dumpster": ["#2f5d43", "#2c4a63", "#4a4d4f", "#5d4632"], "wheelie": ["#2e5a3c", "#26292b", "#274b6d", "#5a4636"], "mailbox": ["#1d5a66", "#7a2620", "#3a3f42", "#476b3f", "#d2cdc0"], "patio": ["#8c2a22", "#e2d9c3", "#2c5a45", "#25405e", "#c68a35"], "container40": ["#7d3227", "#24476b", "#2f6248", "#b5662a", "#6c7174", "#c9c4b6", "#5a2430", "#1f6f79", "#a98a2c"]}
 func read(p: String) -> Dictionary:
@@ -78,7 +91,7 @@ func build(d: Dictionary, names: Array, squash: bool) -> ArrayMesh:
 	return m if m.get_surface_count() else null
 func make_materials() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/mat")); var T := "res://art/tex/"
-	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png", rooms = "rooms.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], room = ["room", {ta = "kit_a.png", tb = "kit_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
+	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], held = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png", wa = "wall_a.png", wb = "wall_b.png", rooms = "rooms.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], room = ["room", {ta = "kit_a.png", tb = "kit_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
 	for k in defs:
 		var p := "res://art/mat/%s.tres" % k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % defs[k][0])
 		for u in defs[k][1]: m.set_shader_parameter(u, load(T + defs[k][1][u]))
@@ -86,5 +99,10 @@ func make_materials() -> void:
 			var ti: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/tiles.json")); var cv: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/coverage.json")); var v := PackedVector4Array()
 			for i in 32: v.append(Vector4(ti[i].w, ti[i].h, cv[i][0], cv[i][1]))
 			m.set_shader_parameter("tile", v)
+			var wj: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/walls.json")); var cl := PackedVector4Array()
+			for i in 16: var c_: Array = CLAD.get(wj[i].name, [0.0, 0.7]); cl.append(Vector4(wj[i].m, c_[0], c_[1], 0.0))
+			m.set_shader_parameter("clad", cl)
 		if k == "decal": m.render_priority = 1
+		if k == "held": m.set_shader_parameter("soil", 0.0)
+		if k == "roof": m.set_shader_parameter("street", 0.10)
 		ResourceSaver.save(m, p); mats[k] = load(p)

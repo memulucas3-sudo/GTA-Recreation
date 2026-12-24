@@ -14,7 +14,7 @@ void fragment() {
 	vec3 N0 = normalize(NORMAL); bool tex = UV.x < 1.5; vec4 A = tex ? texture(ta, vec3(UV, i_tex.x)) : vec4(0.0); vec4 B = tex ? texture(tb, vec3(UV, i_tex.y)) : vec4(0.5, 0.5, 1.0, 0.0);
 	vec2 nxy = B.xy * 2.0 - 1.0; vec3 N = N0; if (tex) { mat3 F = frame(N0, VERTEX, UV); N = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy))))); }
 	float line = B.z; float r = prm.x, m = prm.y; vec3 alb = col; float coat = 0.0; vec3 em = vec3(0.0); float li = i_state.x; float ns = texture(g_noise, lp.zy * vec2(0.37, 0.61) + lp.x * 0.21).r;
-	bool stick = mat > 12.5 && mat < 13.5; bool pnt = mat < 1.5 || stick; if (pnt) { if (!stick) alb *= (mat < 0.5 ? paint : paint2) * 0.62; else alb *= 0.74; coat = 1.0; r = 0.17; }
+	bool stick = mat > 12.5 && mat < 13.5; bool pnt = mat < 1.5 || stick; if (pnt) { if (!stick) alb *= (mat < 0.5 ? paint : paint2) * 0.60; else alb *= 0.70; coat = 1.0; r = 0.20; }
 	if (mat > 2.5 && mat < 3.5) { coat = 2.4; r = 0.1; alb = vec3(0.012, 0.016, 0.018); }
 	alb = mix(alb, A.rgb, A.a); if (A.a > 0.5 && pnt) coat *= 0.55; vec3 glow = mix(vec3(1.0), A.rgb * 1.6, A.a) * B.a;
 	bool head = mat > 3.5 && mat < 4.5, tail = mat > 4.5 && mat < 5.5, indl = mat > 5.5 && mat < 6.5, indr = mat > 6.5 && mat < 7.5, rev = mat > 7.5 && mat < 8.5; float blink = step(0.5, fract(g_clock * 1.4));
@@ -28,8 +28,9 @@ void fragment() {
 	float scr = smoothstep(0.52, 0.75, dmg * 0.75 + ns * 0.45); if (pnt) { alb = mix(alb, vec3(0.20, 0.19, 0.18), scr * 0.75); coat *= 1.0 - scr * 0.8; }
 	float bu = i_state.w; if (bu > 0.01) { float k = smoothstep(0.0, 0.7, bu + ns - 0.5); alb = mix(alb, vec3(0.018, 0.016, 0.015) + 0.05 * vec3(0.5, 0.26, 0.14) * step(0.62, ns), k); coat *= 1.0 - k; r = mix(r, 0.95, k); m *= 1.0 - k; em *= 1.0 - k; }
 	vec4 L = street_light(wp.xz); vec3 V = normalize(VERTEX); vec3 Rv = reflect(V, normalize(mix(N0, N, 0.6))); vec3 Rw = normalize((INV_VIEW_MATRIX * vec4(Rv, 0.0)).xyz); vec3 Nw = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float nv = clamp(dot(-V, N), 0.0, 1.0); float fr = pow(1.0 - nv, 5.0);
-	if (coat > 0.01) { vec3 e = street_env(Rw, wp, L.a, 0.5); vec3 lmp = street_light(wp.xz + Rw.xz * 7.0).rgb * g_night; e += lmp * smoothstep(0.1, 0.6, Rw.y) * 1.4; em += e * coat * (0.095 + 0.80 * pow(1.0 - nv, 4.0)) * line * mix(0.6, 1.0, ao); }
+	if (pnt) alb *= 0.62 + 0.46 * nv;      // paint is deepest where you look straight into it
+	if (coat > 0.01) { vec3 e = street_env(Rw, wp, L.a, pnt ? 1.7 : 0.8); vec3 lmp = street_light(wp.xz + Rw.xz * 7.0).rgb * g_night; e += lmp * smoothstep(0.1, 0.6, Rw.y) * 1.4; em += e * coat * (0.042 + 0.74 * pow(1.0 - nv, 4.4)) * line * mix(0.45, 1.0, ao); }
 	if (m > 0.5) { vec3 e = street_env(Rw, wp, L.a, r * 6.0) + street_light(wp.xz + Rw.xz * 5.0).rgb * g_night * 0.8 * max(Rw.y, 0.0); em += alb * e * 0.85 * ao; }
-	float wet = g_wet * smoothstep(0.0, 0.6, Nw.y); r = mix(r, r * 0.6, wet); em += alb * L.rgb * g_night * 0.8 * (0.5 + 0.5 * ao) * (1.0 - m);
+	float wet = g_wet * smoothstep(0.0, 0.6, Nw.y); r = mix(r, r * 0.6, wet); em += alb * L.rgb * g_night * (0.70 + 0.34 * Nw.y) * (0.5 + 0.5 * ao) * (1.0 - m);
 	NORMAL = N; ALBEDO = alb * (1.0 - 0.6 * m); ROUGHNESS = r; METALLIC = m * 0.5; SPECULAR = pnt ? 0.5 * coat : 0.4; if (coat > 0.01 || m > 0.5) RADIANCE = vec4(0.0, 0.0, 0.0, 1.0); AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
 }

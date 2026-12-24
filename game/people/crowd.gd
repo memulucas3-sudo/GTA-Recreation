@@ -2,7 +2,9 @@ class_name Crowd extends Node3D
 ## People on the pavements: who is out depends on district and hour. Also ragdolls, run-overs, tempers and gossip.
 var world: CityWorld; var nav: Nav; var peds: Array[Ped] = []; var pool: Array[Ped] = []; var dolls: Array[Ragdoll] = []; var target := 20; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var _t := 0.0; var _h := 0.0; var max_dolls := 4; var enabled := true; var benches := {}; var corpses: Array[Ped] = []
 const BUSY := {"downtown": 1.25, "midtown": 1.0, "oldquay": 1.15, "beach": 1.3, "northside": 0.75, "industrial": 0.4, "port": 0.35, "suburb": 0.55, "": 0.12}
-func setup(w: CityWorld, n: Nav) -> void: world = w; nav = n
+var feel: CharacterBody3D; var mp := PhysicsTestMotionParameters3D.new(); var mr := PhysicsTestMotionResult3D.new()       # one body to feel ahead for everybody
+func setup(w: CityWorld, n: Nav) -> void:
+	world = w; nav = n; feel = CharacterBody3D.new(); feel.collision_layer = 0; feel.collision_mask = 1 | 2 | 8; var c := CollisionShape3D.new(); var k := CapsuleShape3D.new(); k.radius = 0.26; k.height = 1.3; c.shape = k; c.position.y = 1.04; feel.add_child(c); add_child(feel); feel.position = Vector3(0, -900, 0); mp.margin = 0.02; mp.recovery_as_collision = false
 func get_ped() -> Ped:
 	if pool.size(): return pool.pop_back()
 	var p := Ped.new(); add_child(p); return p

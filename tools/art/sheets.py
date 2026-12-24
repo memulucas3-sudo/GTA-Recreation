@@ -27,10 +27,10 @@ slices/vertical=%d
 '''
 def sheet(name, files, cols, sz):
     rows = -(-len(files) // cols); W = Image.new('RGBA', (cols * sz, rows * sz))
-    for i, f in enumerate(files): im = Image.open(f).convert('RGBA'); im = im.resize((sz, sz), Image.LANCZOS) if im.size[0] != sz else im; W.paste(im, ((i % cols) * sz, (i // cols) * sz))
+    for i, f in enumerate(files): im = Image.open(f).convert('RGBA'); im = Image.merge('RGBA', [q.resize((sz, sz), Image.LANCZOS) for q in im.split()]) if im.size[0] != sz else im; W.paste(im, ((i % cols) * sz, (i // cols) * sz))
     W.save(f'{O}/{name}.png', compress_level=6); p = f'{O}/{name}.png.import'; os.path.exists(p) or open(p, 'w').write(IMP % (name + '.png', cols, rows)); print(name, W.size)
 def f(d, c, n): return [f'{B}/{d}/{c}{i:02d}.png' for i in range(n)]
-which = sys.argv[1:] or ['facades', 'ground', 'kit']
+which = sys.argv[1:] or ['facades', 'walls', 'ground', 'kit']
 if 'facades' in which:
     for c in 'AB': sheet('facade_' + c.lower(), f('facades', c, 32), 4, 512)
     cov = []
@@ -38,3 +38,5 @@ if 'facades' in which:
     json.dump(cov, open(B + '/coverage.json', 'w'))
 if 'ground' in which: [sheet('ground_' + c.lower(), f('ground', c, 16), 4, 1024) for c in 'AB']
 if 'kit' in which: [sheet('kit_' + c.lower(), f('kit', c, 16), 4, 512) for c in 'AB']
+
+if 'walls' in which: [sheet('wall_' + c.lower(), f('walls', c, 16), 4, 1024) for c in 'AB']

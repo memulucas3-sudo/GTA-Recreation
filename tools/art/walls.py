@@ -7,10 +7,10 @@ from PIL import Image
 R = 1024; B = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'build'))
 # name, photo, size in the game (m), slow drift kept, hue variation kept, contrast, relief, roughness shift
 WALLS = [
- ('red', 'red_bricks_04', 2.5, 0.45, 0.75, 0.90, 1.2, 0.0), ('mixed', 'brick_wall_001', 3.0, 0.40, 0.85, 0.85, 1.1, 0.0), ('buff', 'yellow_brick', 2.0, 0.45, 0.9, 0.95, 1.2, 0.0), ('dark', 'brick_wall_10', 1.9, 0.4, 0.9, 0.85, 1.0, 0.0),
- ('painted', 'painted_worn_brick', 1.8, 0.40, 0.45, 1.15, 1.3, 0.0), ('blotchy', 'plastered_wall_03', 4.0, 0.60, 0.5, 1.20, 1.3, 0.0), ('fine', 'painted_plaster_wall', 2.0, 0.40, 0.4, 1.35, 1.2, 0.0), ('stained', 'concrete_wall_003', 3.0, 0.50, 0.5, 0.80, 1.1, 0.0),
- ('concrete', 'concrete_wall_008', 2.7, 0.5, 0.5, 1.5, 1.4, 0.0), ('soiled', 'dirty_concrete', 3.0, 0.45, 0.4, 1.0, 1.2, 0.0), ('stone', 'sandstone_blocks_04', 3.0, 0.45, 0.6, 1.1, 1.3, 0.0), ('ashlar', 'sandstone_blocks_08', 3.0, 0.55, 0.8, 1.3, 1.4, 0.0),
- ('boards', 'brown_planks_07', 1.0, 0.45, 0.5, 0.95, 1.0, 0.0), ('sheet', 'box_profile_metal_sheet', 2.0, 0.5, 0.35, 1.0, 1.0, -0.05), ('oldsheet', 'factory_wall', 3.0, 0.5, 0.55, 0.85, 1.0, 0.0), ('blocks', 'sandstone_blocks_05', 3.0, 0.5, 0.7, 0.95, 1.1, 0.0)]
+ ('red', 'red_bricks_04', 2.8, 0.45, 0.75, 0.90, 1.2, 0.0), ('mixed', 'brick_wall_001', 1.1, 0.40, 0.85, 0.85, 1.1, 0.0), ('buff', 'yellow_brick', 1.9, 0.45, 0.9, 0.95, 1.2, 0.0), ('dark', 'brick_wall_10', 1.6, 0.4, 0.9, 0.85, 1.0, 0.0),
+ ('painted', 'painted_worn_brick', 1.5, 0.40, 0.45, 1.15, 1.3, 0.0), ('blotchy', 'plastered_wall_03', 4.0, 0.60, 0.5, 1.20, 1.3, 0.0), ('fine', 'painted_plaster_wall', 2.0, 0.40, 0.4, 1.35, 1.2, 0.0), ('stained', 'concrete_wall_003', 3.0, 0.50, 0.5, 0.80, 1.1, 0.0),
+ ('concrete', 'concrete_wall_008', 2.7, 0.5, 0.5, 1.5, 1.4, 0.0), ('soiled', 'dirty_concrete', 3.0, 0.45, 0.4, 1.0, 1.2, 0.0), ('stone', 'sandstone_blocks_04', 3.0, 0.45, 0.6, 1.1, 1.3, 0.0), ('ashlar', 'sandstone_blocks_08', 2.6, 0.55, 0.8, 1.3, 1.4, 0.0),
+ ('boards', 'brown_planks_07', 1.0, 0.45, 0.5, 0.95, 1.0, 0.0), ('sheet', 'box_profile_metal_sheet', 2.0, 0.5, 0.35, 1.0, 1.0, -0.05), ('oldsheet', 'factory_wall', 3.0, 0.5, 0.55, 0.85, 1.0, 0.0), ('blocks', 'sandstone_blocks_05', 1.7, 0.5, 0.7, 0.95, 1.1, 0.0)]
 def wall(i):
     n, ph, m, keep, chroma, amp, rel, dr = WALLS[i]; o = P.load(ph, R); a = P.even(o['alb'], keep); q = P.ratio(a, chroma, amp); cav = np.clip(o['ao'], 0, 1); d = f'{B}/walls'; os.makedirs(d, exist_ok=True)
     P.save(d, i, q, o['h'], P.tilt(o['nor'], rel), o['ro'] + dr, cav); return dict(name=n, m=m, col=[round(float(x), 4) for x in o['alb'].mean((0, 1))])

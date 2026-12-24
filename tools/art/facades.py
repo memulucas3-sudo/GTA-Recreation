@@ -4,11 +4,12 @@ import sys, os, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file_
 import bpy, numpy as np, math
 from meshlib import *; import baker
 from PIL import Image
-RES = 512
-def W(c, r=0.85, layer='concrete', var=0.0): return Mat(c, r, 0, layer, 0.0, var)
+from scipy import ndimage as ndi
+RES = 1024
+def W(c, r=0.85, layer='concrete', var=0.0): return Mat(c, r, 0, 'smooth', 0.0, 0.0 if layer in ('brick', 'planks', 'galv') else var)      # plain: brick, plaster, stone or sheet metal is laid over it by the shader (walls.py)
 def T(c, r=0.55, layer='smooth', var=0.0): return Mat(c, r, 0, layer, 0.5, var)
 GLASS = Mat('#0e1417', 0.06, 0, 'smooth', 1.0); SPAN = Mat('#1c2529', 0.12, 0, 'smooth', 0.5)
-STONE = T('#b3a68e', 0.8, 'stone', 0.06); LIME = T('#c2b8a2', 0.78, 'stone', 0.05); STEEL = T('#22272a', 0.45); WHITE = T('#d2cec2', 0.55, 'grain'); ALU = T('#9a9d9f', 0.35, 'galv'); BRONZE = T('#3a2b20', 0.38); MORT = W('#8d8679', 0.97)
+STONE = T('#b3a68e', 0.8, 'stone', 0.06); LIME = T('#c2b8a2', 0.78, 'stone', 0.05); STEEL = T('#22272a', 0.45); WHITE = T('#d2cec2', 0.55, 'grain'); ALU = T('#9a9d9f', 0.35, 'galv'); BRONZE = T('#3a2b20', 0.38); MORT = W('#8d8679', 0.97)       # backing, never seen
 
 def fill(M, w, h, holes, y0, y1, mat, x0=0, z0=0):
     """Solid wall slab with rectangular holes."""
@@ -18,23 +19,7 @@ def fill(M, w, h, holes, y0, y1, mat, x0=0, z0=0):
         for c, d in zip(zs, zs[1:]):
             hole = any(q[0] <= a + 1e-6 and b <= q[2] + 1e-6 and q[1] <= c + 1e-6 and d <= q[3] + 1e-6 for q in holes)
             if not hole: M.box((a, y0, c), (b, y1, d), 0, mat)
-def bricks(M, w, h, holes, mat, nx, nz, bond=0.5, depth=0.09, arch=None, gap=0.011, bev=0.004, skip=()):
-    px, pz = w / nx, h / nz
-    for j in range(nz):
-        off = (j % 2) * bond * px; z0, z1 = j * pz, (j + 1) * pz - gap
-        for i in range(nx):
-            a, b = i * px + off, (i + 1) * px + off - gap; segs = [(a, b)]
-            for q in holes:
-                if z1 > q[1] + 1e-4 and z0 < q[3] - 1e-4:
-                    for sh in (0, w):                     # bricks may wrap past the tile edge
-                        ns = []
-                        for s, t in segs:
-                            if t <= q[0] + sh or s >= q[2] + sh: ns.append((s, t)); continue
-                            if s < q[0] + sh: ns.append((s, q[0] + sh))
-                            if t > q[2] + sh: ns.append((q[2] + sh, t))
-                        segs = ns
-            for s, t in segs:
-                if t - s > 0.02: M.box((s, M._rng.uniform(-0.004, 0.004), z0), (t, depth, z1), bev, mat)
+def bricks(M, w, h, holes, mat, nx, nz, bond=0.5, depth=0.09, arch=None, gap=0.011, bev=0.004, skip=()): fill(M, w, h, holes, 0.0, depth, mat)
 def sash(M, x0, z0, x1, z1, y, fr=WHITE, bars=(1, 1), meet=0.5, fw=0.055, sill=None, lint=None):
     """Double-hung window set back at depth y."""
     M.box((x0, y - 0.02, z0), (x0 + fw, y + 0.08, z1), 0.006, fr); M.box((x1 - fw, y - 0.02, z0), (x1, y + 0.08, z1), 0.006, fr); M.box((x0, y - 0.02, z1 - fw), (x1, y + 0.08, z1), 0.006, fr); M.box((x0, y - 0.03, z0), (x1, y + 0.08, z0 + fw * 1.1), 0.006, fr)
@@ -92,23 +77,13 @@ def t1(M, w, h):
 @tile('brick_arch', 3.0, 3.6, [(0.75, 2.25, 0.7)])
 def t2(M, w, h):
     b = W('#a8845c', 0.88, 'brick', 0.16); cx, r, zs = 1.5, 0.62, 2.35; q = (cx - r, 0.8, cx + r, zs)
-    px, pz = w / 13, h / 48
-    for j in range(48):
-        for i in range(13):
-            a = i * px + (j % 2) * px / 2; c = (a + px / 2, (j + 0.5) * pz)
-            if q[0] - 0.05 < c[0] % w < q[2] + 0.05 and q[1] < c[1] < zs: 
-                for s, t in ((a, q[0]), (q[2], a + px - 0.011)):
-                    if t - s > 0.03: M.box((s, 0, j * pz), (min(t, s + px), 0.09, (j + 1) * pz - 0.011), 0.004, b)
-                continue
-            if c[1] >= zs and math.hypot(c[0] - cx, c[1] - zs) < r + 0.15: continue
-            M.box((a, M._rng.uniform(-0.003, 0.003), j * pz), (a + px - 0.011, 0.09, (j + 1) * pz - 0.011), 0.004, b)
     n = 27
     for i in range(n):                                   # rubbed-brick arch
         t0_, t1_ = math.pi * i / n + 0.008, math.pi * (i + 1) / n - 0.008; f = lambda t, R: (cx + math.cos(t) * R, zs + math.sin(t) * R)
         M.prism([f(t0_, r), f(t0_, r + 0.26), f(t1_, r + 0.26), f(t1_, r)], 0.12, 'y', (0, -0.025, 0), W('#94603f', 0.85, 'brick', 0.18), 0.004)
     M.prism([(cx - 0.09, zs + r - 0.03), (cx + 0.09, zs + r - 0.03), (cx + 0.14, zs + r + 0.34), (cx - 0.14, zs + r + 0.34)], 0.14, 'y', (0, -0.075, 0), LIME, 0.01)
-    M.box((0, 0.012, 0), (q[0], 0.2, h), 0, MORT); M.box((q[2], 0.012, 0), (w, 0.2, h), 0, MORT); M.box((q[0], 0.012, 0), (q[2], 0.2, q[1]), 0, MORT)
-    arc = [(cx + math.cos(t) * r, zs + math.sin(t) * r) for t in np.linspace(0, math.pi, 20)]; M.prism([(q[2], zs)] + arc[1:] + [(q[0], h), (q[2], h)] , 0.18, 'y', (0, 0.012, 0), MORT)
+    M.box((0, 0, 0), (q[0], 0.2, h), 0, b); M.box((q[2], 0, 0), (w, 0.2, h), 0, b); M.box((q[0], 0, 0), (q[2], 0.2, q[1]), 0, b)
+    arc = [(cx + math.cos(t) * r, zs + math.sin(t) * r) for t in np.linspace(0, math.pi, 20)]; M.prism([(q[2], zs)] + arc[1:] + [(q[0], h), (q[2], h)] , 0.2, 'y', (0, 0, 0), b)
     M.box((q[0] - 0.1, -0.075, 0.7), (q[2] + 0.1, 0.14, 0.804), 0.012, LIME); sash(M, q[0], q[1], q[2], zs + 0.02, 0.1, T('#3b4a44', 0.5, 'grain'), (2, 1), fw=0.06)
     M.prism([(q[2], zs)] + arc[1:], 0.01, 'y', (0, 0.125, 0), GLASS); g = T('#3b4a44', 0.5, 'grain')
     M.tube([(cx + math.cos(t) * (r - 0.03), 0.1, zs + math.sin(t) * (r - 0.03)) for t in np.linspace(0, math.pi, 24)], 0.034, 6, g)
@@ -178,23 +153,19 @@ def t11(M, w, h):
 @tile('metal_siding', 3.0, 3.0)
 def t12(M, w, h):
     m = W('#a7aaa6', 0.5, 'galv'); n = 12; p = w / n
-    for i in range(n): x = i * p; pr = [(x, 0.035), (x + p * 0.28, 0.035), (x + p * 0.4, 0), (x + p * 0.8, 0), (x + p * 0.92, 0.035), (x + p, 0.035)]; [M.quad((a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], h), (a[0], a[1], h), m) for a, b in zip(pr, pr[1:])]
+    M.box((0, 0, 0), (w, 0.1, h), 0, m)
+    for i in range(0): x = i * p; pr = [(x, 0.035), (x + p * 0.28, 0.035), (x + p * 0.4, 0), (x + p * 0.8, 0), (x + p * 0.92, 0.035), (x + p, 0.035)]; [M.quad((a[0], a[1], 0), (b[0], b[1], 0), (b[0], b[1], h), (a[0], a[1], h), m) for a, b in zip(pr, pr[1:])]
     for z in (0.35, 1.85): [M.sphere(0.013, 6, ((i + 0.6) * p, 0.0, z), mat=T('#77736a', 0.5, 'galv')) for i in range(n)]
     M.box((0, -0.004, 1.49), (w, 0.03, 1.5), 0, W('#6f716d', 0.6))
 @tile('metal_highwin', 4.0, 4.2, [(0.4, 3.6, 2.6)])
 def t13(M, w, h):
     m = W('#8f9a98', 0.5, 'galv'); n = 16; p = w / n; q = (0.5, 2.7, 3.5, 3.75)
-    for i in range(n):
+    fill(M, w, h, [(0.5, 2.7, 3.5, 3.75)], 0, 0.1, m)
+    for i in range(0):
         x = i * p; pr = [(x, 0.035), (x + p * 0.28, 0.035), (x + p * 0.4, 0), (x + p * 0.8, 0), (x + p * 0.92, 0.035), (x + p, 0.035)]
         for z0, z1 in ((0, 2.7), (3.75, h)) if 0.49 < x < 3.4 else ((0, h),): [M.quad((a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1), m) for a, b in zip(pr, pr[1:])]
     M.box((0.42, -0.05, 2.62), (3.58, 0.08, 2.7), 0.008, STEEL); M.box((0.42, -0.05, 3.75), (3.58, 0.08, 3.83), 0.008, STEEL); M.box((0.42, -0.05, 2.62), (0.5, 0.08, 3.83), 0.008, STEEL); M.box((3.5, -0.05, 2.62), (3.58, 0.08, 3.83), 0.008, STEEL); frame(M, *q, 0.06, STEEL, 6, 2, 0.04, 0.03)
-def lap(M, w, h, holes, mat, n=18):
-    d = h / n
-    for j in range(n):
-        z0, z1 = j * d, (j + 1) * d; xs = [(0, w)]
-        for q in holes:
-            if z1 > q[1] + 1e-3 and z0 < q[3] - 1e-3: xs = [(a, b) for s, t in xs for a, b in ((s, min(t, q[0])), (max(s, q[2]), t)) if b - a > 1e-3]
-        for a, b in xs: M.quad((a, -0.018, z0), (b, -0.018, z0), (b, 0.0, z1), (a, 0.0, z1), mat); M.quad((a, -0.0185, z0), (b, -0.0185, z0), (b, -0.0185, z0 + 0.007), (a, -0.0185, z0 + 0.007), W('#77746b', 0.9, 'smooth'))
+def lap(M, w, h, holes, mat, n=18): fill(M, w, h, holes, -0.012, 0.1, mat)
 @tile('clapboard', 3.0, 2.9)
 def t14(M, w, h): lap(M, w, h, [], W('#d5d2c8', 0.72, 'planks', 0.05))
 @tile('clapboard_window', 3.2, 2.9, [(0.95, 2.25, 0.72)])
@@ -348,20 +319,35 @@ def bake(i, t, res=RES, aa=20):
     for l in used: o.data.materials.append(layer_mat(LAYERS[l], w, h)); slot[l] = len(slot)
     o.data.polygons.foreach_set('material_index', np.array([slot[m.layer] for m in full.mat], 'i'))
     baker.ortho(w, h, res); baker.ao_dist(0.5); out = []
-    for c in range(3): baker.channel(c); out.append(baker.shoot(aa if c < 2 else 24))
+    for c in range(4): baker.channel(c); out.append(baker.shoot((10, 10, 9, 1)[c]))
     return out
+# what the trim is made of, seen close: photographed grain, stains and wear (photo, metres, contrast, hue variation)
+TRIM = {'stone': ('sandstone_blocks_04', 3.0, 1.5, 0.6), 'concrete': ('dirty_concrete', 3.0, 0.8, 0.5), 'grain': ('weathered_planks', 2.0, 0.42, 0.4), 'galv': ('metal_plate_02', 2.0, 0.6, 0.4), 'paintworn': ('green_metal_rust', 1.0, 0.9, 0.8), 'smooth': ('blue_metal_plate', 2.5, 0.45, 0.3), 'rubber': ('clean_asphalt', 2.1, 1.5, 0.3), 'planks': ('weathered_planks', 2.0, 0.6, 0.5)}
+_tr = {}
+def trim_photo(lay, w, h, res):
+    import photo as P
+    if lay not in TRIM: return np.ones((res, res, 3))
+    n, m, amp, chroma = TRIM[lay]
+    if lay not in _tr: a = P.load(n, 1024); _tr[lay] = P.ratio(P.even(a['alb'], 0.5), chroma, amp, 1.0)
+    nx, nz = max(1, round(w / m)), max(1, round(h / m)); q = _tr[lay]; ix = ((np.arange(res) + 0.5) / res * nx % 1 * 1024).astype(int); iz = ((np.arange(res) + 0.5) / res * nz % 1 * 1024).astype(int); return ndi.gaussian_filter(q, (nz * 0.35, nx * 0.35, 0), mode='wrap')[iz][:, ix]
 def post(i, t, out, res=RES):
-    w, h = t['w'], t['h']; alb, nr, orm = out; n = nr * 2 - 1; n = np.stack([n[..., 0], n[..., 2], -n[..., 1]], -1); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6); n[..., 2] = np.maximum(n[..., 2], 0.25); n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    ao, ro, mk = orm[..., 0], orm[..., 1], np.clip(orm[..., 2], 0, 1); ao = np.clip(ao, 0, 1)
-    # weathering: run-off streaks below ledges, soot in recesses
-    g = np.zeros((res, res)); xx = (np.arange(res) + 0.5) / res * w; zz = h - (np.arange(res) + 0.5) / res * h; st = np.clip(0.5 + 0.5 * tilenoise(res, 1.1, 7 + i, 0.06).T, 0, 1.6)
+    """A.rgb: walls as a ratio to the plain wall colour (0.5 = clean), trim and glass as their own colour; A.a mask."""
+    w, h = t['w'], t['h']; alb, nr, orm, ext = out; n = nr * 2 - 1; n = np.stack([n[..., 0], n[..., 2], -n[..., 1]], -1); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6); n[..., 2] = np.maximum(n[..., 2], 0.25); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    ao, ro, mk = ndi.gaussian_filter(orm[..., 0], 0.9, mode='wrap'), orm[..., 1], np.clip(orm[..., 2], 0, 1); ao = np.clip(ao, 0, 1); lid = np.rint(ext[..., 2] * 32).astype(int); wl = mk < 0.25; tr = (mk >= 0.25) & (mk < 0.75)
+    if wl.any(): open_ = wl & (ao > 0.8); base = np.median(alb[open_ if open_.sum() > 500 else wl], 0); k = np.clip(1 - (mk - 0.12) / 0.26, 0, 1)[..., None]; alb = alb * (1 - k) + np.clip(alb / np.maximum(base, 1e-3) * 0.5, 0, 0.95) * k
+    for l in np.unique(lid[tr]) if tr.any() else ():
+        if 0 <= l < 16: r = trim_photo(LAYERS[l], w, h, res); m = (tr & (lid == l))[..., None]; alb = np.where(m, alb * r, alb); ro = np.where(m[..., 0], ro - 0.18 * (r.mean(-1) - 1), ro)
+    # weathering: run-off below ledges, strongest at the ends of a sill; soot in recesses
+    g = np.zeros((res, res)); xx = (np.arange(res) + 0.5) / res * w; zz = h - (np.arange(res) + 0.5) / res * h; st = np.clip(0.45 + 0.55 * tilenoise(res, 1.1, 7 + i, 0.05).T, 0, 1.7); wob = 0.02 * tilenoise(res, 2.0, 70 + i)
     for a, b, z in t['drips']:
-        inx = np.clip(np.minimum(xx - a, b - xx) / 0.05, 0, 1); below = (z - zz) % h if i < 22 else np.where(z > zz, z - zz, 99); g += inx[None] * np.exp(-below / 0.7)[:, None] * st
-    wall = mk < 0.75; dirt = np.clip(0.32 * g + 0.10 * np.clip(tilenoise(res, 1.6, 40 + i), 0, 3), 0, 0.6) * wall; alb = alb * (1 - dirt[..., None] * np.array([0.75, 0.8, 0.88])) * (0.45 + 0.55 * ao[..., None] ** 0.8); ro = np.clip(ro + dirt * 0.2, 0.03, 1)
+        inx = np.clip(np.minimum(xx - a, b - xx) / 0.05, 0, 1); below = (z - zz) % h if i < 22 else np.where(z > zz, z - zz, 99); g += inx[None] * np.exp(-below / 0.75)[:, None] * st
+        if b - a < w - 0.2:
+            for e, sg_ in ((a, 1), (b, -1)): d = (xx[None] - e - sg_ * 0.035 + wob); g += np.exp(-(d / 0.045) ** 2) * np.exp(-below / 0.95)[:, None] * 0.95 * (0.5 + 0.5 * st)
+    wall = mk < 0.75; dirt = np.clip(0.42 * g + 0.10 * np.clip(tilenoise(res, 1.6, 40 + i), 0, 3), 0, 0.72) * wall; alb = alb * (1 - dirt[..., None] * np.array([0.78, 0.82, 0.88])) * (0.36 + 0.64 * ao[..., None] ** 0.85); ro = np.clip(ro + dirt * 0.2, 0.03, 1)
     A = np.dstack([to_srgb(alb), mk]); B = np.dstack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, ro, ao]); return A, B
 if __name__ == '__main__':
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'facades'); os.makedirs(out, exist_ok=True); sel = [int(a) for a in sys.argv[1:]] or range(len(TILES)); t0 = time.time()
     for i in sel:
-        raw = f'{out}/raw{i:02d}.npz'
+        raw = f'{out}/rawp{i:02d}.npz'
         if not os.path.exists(raw) or '--fresh' in os.environ.get('FAC', ''): np.savez_compressed(raw, *[x.astype('f2') for x in bake(i, TILES[i])])
         z = np.load(raw); A, B = post(i, TILES[i], [z[k].astype('f8') for k in z.files]); q = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype('uint8'); Image.fromarray(q(A), 'RGBA').save(f'{out}/A{i:02d}.png'); Image.fromarray(q(B), 'RGBA').save(f'{out}/B{i:02d}.png'); print('TILE', i, TILES[i]['name'], round(time.time() - t0, 1), flush=True)

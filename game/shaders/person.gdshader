@@ -12,7 +12,9 @@ void fragment() {
 	else if (kind < 3.5) { alb = A.rgb * 0.9; r = 0.06; sp = 0.6; vec3 h = normalize(V + normalize((VIEW_MATRIX * vec4(0.35, 0.75, 0.55, 0.0)).xyz)); em += vec3(0.5) * pow(max(dot(N0, h), 0.0), 220.0); }
 	else if (kind < 4.5) { alb = A.rgb * vc * mix(vec3(1.0), tint * 2.0, A.a); }
 	else { alb = A.rgb * vc; em += alb * 1.5 * max(g_night, 0.15); }
-	alb = mix(alb, alb * vec3(0.30, 0.03, 0.02) + vec3(0.05, 0.0, 0.0), i_fx.y * smoothstep(0.42, 0.62, texture(g_noise, rest.xy * 1.7 + rest.z).r)); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.5, i_fx.x);
-	vec4 L = street_light(wp.xz); em += alb * L.rgb * g_night * (0.55 + 0.45 * a) * (0.62 + 0.5 * clamp((INV_VIEW_MATRIX * vec4(N, 0.0)).y, 0.0, 1.0)); em += alb * i_fx.w;
+	if (kind < 2.5 || kind > 3.5) alb = gore(alb, rest, r, sp); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.5, i_fx.x);
+	vec4 L = street_light(wp.xz); vec3 nw = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz;
+	// lamps light a person from above, the ground and the shop fronts throw some of it back, and the edge of the figure catches the glow of the street behind
+	em += alb * L.rgb * g_night * (0.50 + 0.50 * a) * (0.80 + 0.42 * nw.y + 0.10 * nw.x); em += (alb * 0.7 + 0.018) * (L.rgb * 0.55 + vec3(0.050, 0.062, 0.095)) * g_night * pow(1.0 - nv, 3.0) * (0.55 + 0.45 * nw.y) * a; em += alb * i_fx.w;
 	NORMAL = N; ALBEDO = alb; ROUGHNESS = r; SPECULAR = sp; AO = a * mix(0.6, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = em; DYN(alb)
 }

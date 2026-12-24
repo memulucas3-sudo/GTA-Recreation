@@ -11,6 +11,7 @@ func _physics_process(_dt: float) -> void:
 func _run() -> void:
 	RenderingServer.render_loop_enabled = false
 	for q in 4: await get_tree().physics_frame
+	preload("res://dev/plain.gd").run(get_viewport())
 	var pl: Player = main.pl
 	for s in steps:
 		var a := s.strip_edges().split(" ", false); if a.is_empty(): continue
@@ -29,6 +30,17 @@ func _run() -> void:
 			"cam": main.cam.yaw = deg_to_rad(float(a[1])); main.cam.pitch = deg_to_rad(float(a[2]) if a.size() > 2 else -8.0)
 			"car": var v: Vehicle = Game.traffic.take(a[1], Transform3D(Basis(Vector3.UP, pl.yaw + deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)), _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.0, float(a[3])))), Vehicle.PHYS, a[5] if a.size() > 5 else null); v.owner_tag = "test"
 			"gun": pl.give_gun(a[1], 200)
+			"jack":                                 # jack [kind] [ahead]: a car with a driver stops on the nearest lane, the player goes for its door
+				var e: Array = Game.nav.nearest_lane(pl.global_position, Vector3.ZERO, 80.0); var rc: RoadCar = Game.traffic.spawn(a[1] if a.size() > 1 else "corvane", e[0], e[1], null); rc.hold = true; rc.keep = true
+				var cv: Vehicle = rc.v
+				for q in 400:
+					await get_tree().physics_frame
+					if q > 5 and cv.speed < 0.5: break
+				pl.warp(cv.door_spot(0) + cv.global_basis.x * 0.5, cv.global_rotation.y - PI * 0.5); print("  jack ", cv.id, " rider ", rc.rider, " tried ", pl.try_enter(cv))
+			"victim":                               # what became of the driver
+				var q: Ped = pl.victim
+				if is_instance_valid(q): print("  t %.2f act %s victim state %d act %s visible %s in crowd %s pos %s ground %.2f car %s ragd %s lod %d dist %.1f" % [Game.time, pl.act, q.state, q.act, q.is_visible_in_tree(), Game.crowd.peds.has(q), q.global_position.snappedf(0.01), q.ground, (pl.target_car.global_position.snappedf(0.01) if pl.target_car else "-"), q.ragd != null, q.rig.lod, q.dist])
+				else: print("  t %.2f act %s no victim" % [Game.time, pl.act])
 			"boom":                                 # blow up the nearest test car
 				for v in Vehicle.live.duplicate(): if v.owner_tag == "test": v.explode(pl); break
 			"propsat":                              # props overlapping parked cars around the player

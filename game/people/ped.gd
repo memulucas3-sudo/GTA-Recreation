@@ -4,14 +4,14 @@ enum {WALK, STAND, WAIT, TALK, FLEE, COWER, FIGHT, SHOOT, CHASE, DOWN, DEAD, RID
 signal died(p: Ped, by: Object)
 var rig: Rig; var look := {}; var state := WALK; var hp := 60.0; var hp0 := 60.0; var body: AnimatableBody3D; var cs: CollisionShape3D; var vel := Vector3.ZERO; var yaw := 0.0; var want := 0.0; var gait := 1.2; var walk_clip := "walk"; var idle_clip := "idle"; var age := 0.0
 var hang := Vector3.INF; var hang_r := 0.0; var hang_t := 0.0
-var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var lp := Vector3.ZERO; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false; var floor_hp := 0.0; var post := Vector3.INF
+var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var tight := 0.0; var dodge := 0.0; var dodge_t := 0.0; var trail := PackedVector3Array(); var ti := 0; var trail_t := 0.0; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false; var floor_hp := 0.0; var post := Vector3.INF
 func _init() -> void:
 	body = AnimatableBody3D.new(); body.sync_to_physics = false; body.collision_layer = 4; body.collision_mask = 0; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.74; cs.shape = c; cs.position.y = 0.88; body.add_child(cs); add_child(body); body.set_meta("ped", self)
 func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk)
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; cs.disabled = false; rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -35,6 +35,8 @@ func tell(q: Array, secs := 0.0) -> float:
 	n = maxf(n, secs); speak = n; if Game.hud and dist < 14.0: Game.hud.speak(self, q[0], n + 0.5)
 	return n
 func start_walk(i: int) -> void:
+	var q: Vector3 = Game.nav.g.walk[i]
+	if Vector2(q.x - global_position.x, q.z - global_position.z).length() > 2.0: go(q, false, start_walk.bind(i)); return       # get to the pavement first, by a way that exists
 	a = i; b = -1; state = WALK; _next()
 func _next() -> void:
 	var g: CityGraph = Game.nav.g; var ed: Array = Game.nav.wadj.get(b if b >= 0 else a, []); var from := a; if b >= 0: a = b
@@ -63,8 +65,37 @@ func linger() -> void:
 func clear_to(p: Vector3) -> bool: var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.8, 0), p + Vector3(0, 0.8, 0), 1 | 2); return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _steer(p: Vector3, sp: float, dt: float) -> float:
 	var d := p - global_position; d.y = 0; var l := d.length()
-	if l > 0.05: want = atan2(d.x, d.z)
+	if state in [CHASE, FIGHT, SHOOT, FOLLOW]: d = _way(p, dt) - global_position; d.y = 0
+	if d.length() > 0.05: want = atan2(d.x, d.z)
+	if dodge_t > 0.0: dodge_t -= dt; want += dodge * 1.15
 	vel = vel.lerp(Vector3(sin(want), 0, cos(want)) * minf(sp, l * 5.0), 1.0 - exp(-7.0 * dt)); return l
+## Where to head right now to end up at p: straight there when nothing is in between, else round the houses along the pavements
+func _way(p: Vector3, dt: float) -> Vector3:
+	trail_t -= dt
+	if trail_t <= 0.0:
+		trail_t = randf_range(0.4, 0.6)
+		if global_position.distance_to(p) < 1.7 or clear_to(p): trail.clear()
+		elif trail.is_empty() or ti >= trail.size() or trail[-1].distance_to(p) > 9.0:
+			trail = Game.nav.walk_route(global_position, p); ti = 0
+			for k in 4: if ti + 1 < trail.size() and clear_to(trail[ti + 1]): ti += 1
+	while ti < trail.size() and Vector2(trail[ti].x - global_position.x, trail[ti].z - global_position.z).length() < 0.9: ti += 1
+	return trail[ti] if ti < trail.size() else p
+## Moves by d the way a body does: stops at walls, cars and fixed things and slides along them
+func _shove(d: Vector3) -> void:
+	var c: Crowd = Game.crowd; if c == null or dist > 75.0: global_position += d; return
+	var at := global_position; var l := d.length(); var m := c.mp; var r := c.mr; var rid := c.feel.get_rid()
+	for k in 3:
+		m.from = Transform3D(Basis(), at); m.motion = d
+		if not PhysicsServer3D.body_test_motion(rid, m, r): at += d; break
+		at += r.get_travel(); var n := r.get_collision_normal(); n.y = 0.0
+		if n.length_squared() < 0.02: break
+		n = n.normalized(); var rest := r.get_remainder(); d = rest.slide(n); d.y = 0.0
+		if d.length() < rest.length() * 0.3 and dodge_t <= 0.0:              # head-on: turn to the side that is open
+			var t := Vector3(-n.z, 0, n.x); var ok := clear_to(at + t * 1.8); dodge_t = 0.5
+			if ok != clear_to(at - t * 1.8): dodge = 1.0 if ok else -1.0
+			elif dodge == 0.0: dodge = 1.0 if randf() < 0.5 else -1.0
+		if d.length_squared() < 1e-7: break
+	at.y = global_position.y; var went := Vector2(at.x - global_position.x, at.z - global_position.z).length(); global_position = at; stuck = stuck + get_physics_process_delta_time() if went < l * 0.3 else maxf(stuck - 0.01, 0.0)
 func _physics_process(dt: float) -> void:
 	age += dt; think -= dt; cd -= dt; hurt_t -= dt; speak -= dt; wary -= dt; var P = Game.player
 	if state == DEAD or state == RIDE: return
@@ -90,7 +121,7 @@ func _move(dt: float) -> void:
 	var sp := 0.0
 	match state:
 		WALK:
-			if b >= 0 and _steer(to, gait, dt) < 0.55:
+			if b >= 0 and (_steer(to, gait, dt) < 0.55 or a >= 0 and a != b and (Game.nav.g.walk[b] - Game.nav.g.walk[a]).dot(to - global_position) < 0.0):
 				_next()
 				if phase >= 0 and not _may_cross(): state = WAIT
 		WAIT:
@@ -101,7 +132,10 @@ func _move(dt: float) -> void:
 			if state == STAND and hang != Vector3.INF and foe == null and fear <= 0.0:
 				hang_t -= dt
 				if hang_t <= 0.0: act = ""; roam(hang, hang_r)
-		FLEE: _steer(to, 4.3 * clampf(gait, 0.8, 1.1), dt)
+		FLEE:
+			if pi < path.size():
+				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1), dt) < 0.9: pi += 1
+			else: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * dt))
 		GOTO:
 			if pi < path.size():
 				if _steer(path[pi], gait, dt) < (0.35 if pi == path.size() - 1 else 0.9): pi += 1
@@ -109,24 +143,24 @@ func _move(dt: float) -> void:
 		CHASE, FIGHT, SHOOT, FOLLOW: _combat(dt)
 	if hurt_t > 0.0: vel *= 0.6
 	if vel.length_squared() > 0.004:
-		global_position += Vector3(vel.x, 0, vel.z) * dt; gt -= dt
+		gt -= dt; tight -= dt
+		if state == WALK and tight <= 0.0: global_position += Vector3(vel.x, 0, vel.z) * dt
+		else: _shove(Vector3(vel.x, 0, vel.z) * dt)
 		if gt <= 0.0: gt = 0.07 if dist < 40.0 else 0.2; _ground()
 	global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * dt)); yaw = lerp_angle(yaw, want, 1.0 - exp(-8.0 * dt)); rotation.y = yaw
 func _ground() -> void:
 	var w: CityWorld = Game.world; var p := global_position; var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.75, 0), p - Vector3(0, 1.6, 0), 1); var h := get_world_3d().direct_space_state.intersect_ray(q); ground = h.position.y if h.size() else w.height(p.x, p.z)
-	if state in [FLEE, CHASE, FIGHT, SHOOT, GOTO, FOLLOW]:                 # slide along walls and round cars
-		var f := vel.normalized(); q = PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, 0.6, 0) + f * 0.9, 1 | 2 | 8); h = get_world_3d().direct_space_state.intersect_ray(q)
-		if h.size():
-			var n: Vector3 = h.normal; n.y = 0; n = n.normalized(); var s := f.slide(n).normalized()
-			if s.length() < 0.1 or f.dot(n) < -0.94: s = Vector3(-n.z, 0, n.x) * (1.0 if int(age * 0.5) % 2 else -1.0)
-			vel = s * vel.length(); global_position += n * 0.03
-		stuck = stuck + 0.07 if p.distance_to(lp) < 0.02 else 0.0; lp = p
 func _may_cross() -> bool:
 	if phase < 0: return true
 	var t := Nav.light_t(Game.world.sky.clock, phase % 100, phase / 100); return t > 19.5 and t < 33.0
 func _think() -> void:
 	var P = Game.player; if P == null: return
-	dist = global_position.distance_to(Game.cam_pos()); var near: float = global_position.distance_to(P.global_position)
+	var near: float = global_position.distance_to(P.global_position)
+	if state == WALK and dist < 60.0 and vel.length_squared() > 0.1:                # something in the way: step round it
+		var f := vel.normalized(); var o := global_position + Vector3(0, 0.55, 0); var h := Game.ray(o, o + f * 1.5, 1 | 2 | 8)
+		if h.size():
+			tight = 1.0
+			if dodge_t <= 0.0: var n: Vector3 = h.normal; dodge = 1.0 if Vector3.UP.cross(f).dot(n) >= 0.0 else -1.0; dodge_t = 0.55
 	match state:
 		WALK, STAND, WAIT, TALK, SIT:
 			if near < 5.0 and P.scary() and team == "civ" and fear <= 0.0: scare(P.global_position, 1.0)
@@ -137,7 +171,7 @@ func _think() -> void:
 		FLEE:
 			fear -= 0.25
 			if fear <= 0.0: state = STAND; Game.crowd.recovered(self)
-			elif global_position.distance_to(to) < 1.5 or stuck > 0.5: _flee_from(home if home != Vector3.INF else P.global_position)
+			elif pi >= path.size() or stuck > 0.8: _flee_from(home if home != Vector3.INF else P.global_position)
 		COWER:
 			fear -= 0.25
 			if fear <= 0.0: state = STAND; Game.crowd.recovered(self)
@@ -147,11 +181,21 @@ func scare(at: Vector3, k := 1.0) -> void:
 	if first: say("scream" if randf() < 0.6 else "help")
 	if brave < 0.22 and k >= 1.0: state = COWER; vel = Vector3.ZERO
 	else: state = FLEE; _flee_from(at)
+## Runs along the pavements, at every corner the way that leads further from the trouble
 func _flee_from(at: Vector3) -> void:
-	var best := -1; var bs := -1e9; var p := global_position; stuck = 0.0
-	for i in Game.nav.walks_in(p, 10.0, 34.0): var q: Vector3 = Game.nav.g.walk[i]; var s := q.distance_to(at) - absf(q.distance_to(p) - 20.0) * 0.4 + randf() * 6.0; if s > bs: bs = s; best = i
-	if best >= 0: to = Game.nav.g.walk[best]; a = best; b = best
-	else: var d := (p - at).normalized(); to = p + Vector3(d.x, 0, d.z) * 20.0
+	var nv: Nav = Game.nav; var g: CityGraph = nv.g; var p := global_position; stuck = 0.0; path.clear(); pi = 0; var cur := -1; var bs := -1e9
+	for i in nv.walks_in(p, 0.0, 17.0): var q := g.walk[i]; var sc := q.distance_to(at) * 0.7 - q.distance_to(p) + randf() * 2.0; if sc > bs and clear_to(q): bs = sc; cur = i
+	if cur < 0: cur = nv.near_walk(p, 2)
+	if cur < 0: var d := (p - at); d.y = 0.0; path.append(p + d.normalized() * 18.0); return
+	var was := -1
+	for k in 7:
+		path.append(g.walk[cur] + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))); var best := -1; bs = -1e9
+		for e in nv.wadj.get(cur, []):
+			if e[0] == was: continue
+			var sc := g.walk[e[0]].distance_to(at) + randf() * 5.0 - (4.0 if e[1] else 0.0); if sc > bs: bs = sc; best = e[0]
+		if best < 0: break
+		was = cur; cur = best
+	a = cur; b = cur
 func _combat(_dt: float) -> void: if Game.law: Game.law.fighter(self, _dt)
 # ------------------------------------------------------------------ getting hurt
 ## head = 2.6x. by = who did it; push = velocity given to the body when it goes down
@@ -202,7 +246,7 @@ func drop_gun() -> void:
 # ------------------------------------------------------------------ animation
 func _process(dt: float) -> void:
 	if state == DEAD and ragd == null and age > 1.0 and rig.done(): return
-	var d := dist; var l := (0 if d < 9.0 else (1 if d < 30.0 else 2)); rig.set_lod(l)
+	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.set_lod(0 if d < 11.0 else (1 if d < 30.0 else 2))
 	if state not in [DOWN, DEAD, RIDE, SCENE, SIT]:
 		var v := Vector2(vel.x, vel.z).length()
 		if state == COWER: rig.play("cower", 0.3)

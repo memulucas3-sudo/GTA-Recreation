@@ -12,6 +12,17 @@ static func step(text: String, k: float) -> void:
 	if on == null or not is_instance_valid(on): return
 	on.line = text; on.want = maxf(on.want, k)
 	if on.is_inside_tree(): await on.get_tree().process_frame; await on.get_tree().process_frame
+## Every shader of the game is built first, on the main thread, before anything is drawn or loaded with it. The renderer keeps a lock while its
+## helper threads translate a shader; if those helpers are at that moment all busy preparing materials they wait for the very same lock, and the
+## game would stand still for good. Asking for the RID is what makes the engine really build it (loading the file alone does not).
+static var shaders: Array[Resource] = []
+static func shader_files() -> PackedStringArray:
+	var L := PackedStringArray()
+	for f in ResourceLoader.list_directory("res://shaders"): if f.ends_with(".gdshader") and not f.begins_with("bake_"): L.append("res://shaders/" + f)
+	return L
+static func warm() -> void:
+	if shaders.is_empty(): for f in shader_files(): shaders.append(build(f))
+static func build(f: String) -> Shader: var s: Shader = load(f); s.get_rid(); return s
 static func done() -> void:
 	if on == null or not is_instance_valid(on): return
 	var b := on; on = null; b.want = 1.0; b.line = ""

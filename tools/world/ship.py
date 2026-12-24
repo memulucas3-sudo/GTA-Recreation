@@ -4,7 +4,7 @@ from specials2 import *
 from fontTools.ttLib import TTFont
 from fontTools.pens.basePen import BasePen
 import functools, mapbox_earcut, indoors
-WHT = Mat('#d6d2c6', 0.5, 0, 'paintworn'); WHT2 = Mat('#c4c0b4', 0.55, 0, 'paintworn'); ORG = Mat('#d65a1e', 0.38, 0, 'plastic'); NAME = Mat('#e6e2d6', 0.5, 0, 'smooth'); LINO = Mat('#4c5a50', 0.55, 0, 'smooth'); PANEL = Mat('#b9b39f', 0.6, 0, 'smooth'); CONS = Mat('#2c3133', 0.45, 0, 'plastic'); SCRG = Mat('#2f8f78', 0.2, 0, 'smooth', 1); SCRA = Mat('#c98a2c', 0.2, 0, 'smooth', 1); WOOD = Mat('#6a4427', 0.45, 0, 'grain'); LAMPW = Mat('#ffd9a0', 0.4, 0, 'smooth', 1); ROPE = Mat('#8f8468', 0.9, 0, 'fabric'); GRN = Mat('#22c070', 0.3, 0, 'smooth', 1); RUSTY = Mat('#6b4630', 0.8, 0, 'rust'); SEATB = Mat('#23282c', 0.6, 0, 'leather'); PAPR = Mat('#d9d3bd', 0.85, 0, 'smooth')
+WHT = Mat('#b5b0a3', 0.5, 0, 'paintworn'); WHT2 = Mat('#a5a094', 0.55, 0, 'paintworn'); ORG = Mat('#a3502a', 0.38, 0, 'plastic'); NAME = Mat('#b9b4a5', 0.5, 0, 'smooth'); LINO = Mat('#4c5a50', 0.55, 0, 'smooth'); PANEL = Mat('#b9b39f', 0.6, 0, 'smooth'); CONS = Mat('#2c3133', 0.45, 0, 'plastic'); SCRG = Mat('#3c7466', 0.2, 0, 'smooth', 1); SCRA = Mat('#a37a3c', 0.2, 0, 'smooth', 1); WOOD = Mat('#6a4427', 0.45, 0, 'grain'); LAMPW = Mat('#ffd9a0', 0.4, 0, 'smooth', 1); ROPE = Mat('#8f8468', 0.9, 0, 'fabric'); GRN = Mat('#22c070', 0.3, 0, 'smooth', 1); RUSTY = Mat('#6b4630', 0.8, 0, 'rust'); SEATB = Mat('#23282c', 0.6, 0, 'leather'); PAPR = Mat('#d9d3bd', 0.85, 0, 'smooth')
 class _Pen(BasePen):
     def __init__(s, gs): super().__init__(gs); s.R = []
     def _moveTo(s, p): s.R.append([p])

@@ -3,6 +3,7 @@ import struct, shutil, detail
 BW = os.path.join(ROOT, 'build', 'world'); OUTD = os.path.join(BW, 'cells'); shutil.rmtree(OUTD, ignore_errors=True); os.makedirs(OUTD); MAPD = os.path.join(BW, 'maps'); os.makedirs(MAPD, exist_ok=True)
 GR = 3.0                                                     # country roads follow the 3 m terrain grid exactly
 ground(rural, 'asphalt_old', 0.05); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
+flush_ground(); print('ground laid', round(time.time() - t0, 1), 's', len(LEVEL), 'levelled sites', flush=True)
 RS = rural.difference(zone)
 ax = -HALF + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, ax); wet_ = (GX < -1060) & (GZ > -603) & (GZ < 655); HF[wet_] = np.minimum(HF[wet_], -5.2);          # deep water right up to the quay wall
 inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.4
@@ -14,16 +15,37 @@ class TerrainSurf(Surf): pass
 q_in = inz[:-1, :-1] & inz[1:, :-1] & inz[:-1, 1:] & inz[1:, 1:]
 def grid_mesh(j0, i0, n, st, HH, mask=None):
     J, I_ = np.meshgrid(np.arange(j0, j0 + n + 1, st), np.arange(i0, i0 + n + 1, st), indexing='ij'); m = J.shape[0]; P = np.stack([ax[I_], HH[J, I_], ax[J]], -1).reshape(-1, 3); idx = np.arange(m * m).reshape(m, m); a, b_, c, d = idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]; ok = np.ones(a.shape, bool) if mask is None else mask; T = np.stack([np.stack([a, b_, c], -1), np.stack([a, c, d], -1)], 2)[ok].reshape(-1, 3); return P, TN[J, I_].reshape(-1, 3), W4[J, I_].reshape(-1, 4), T
-TERR = {}; FAR = {}; N_ = 64
+TERR = {}; FAR = {}; N_ = 64; HLOW = ndi.minimum_filter(HF, size=9) - 0.75
 for ci in range(NC):
     for cj in range(NC):
         j0, i0 = cj * N_, ci * N_; hh = HF[j0:j0 + N_ + 1, i0:i0 + N_ + 1]
         if hh.max() < -5.0: continue
         mask = ~q_in[j0:j0 + N_, i0:i0 + N_] & (np.maximum(np.maximum(hh[:-1, :-1], hh[1:, :-1]), np.maximum(hh[:-1, 1:], hh[1:, 1:])) > -7)
+        if (~mask).any() and hh.max() > 0:                                   # solid earth under the streets: wherever a joint gapes there is soil behind it, not sky
+            st4 = lambda A: A.reshape(N_ // 4, 4, N_ // 4, 4).any((1, 3)); P, N3, W, T = grid_mesh(j0, i0, N_, 4, HLOW, st4(q_in[j0:j0 + N_, i0:i0 + N_])); u = np.unique(T)
+            if len(u): re = np.full(len(P), -1); re[u] = np.arange(len(u)); S_ = TERR.setdefault((ci, cj), Surf()); S_.add(P[u], N3[u], P[u][:, [0, 2]] / 2.6, (0, 0), np.tile((0.1, 0.75, 0.15, 0.0), (len(u), 1)), re[T])
         if mask.any():
-            P, N3, W, T = grid_mesh(j0, i0, N_, 1, HT, mask); u = np.unique(T); re = np.full(len(P), -1); re[u] = np.arange(len(u)); S_ = Surf(); S_.add(P[u], N3[u], P[u][:, [0, 2]] / 2.6, (0, 0), W[u], re[T]); TERR[(ci, cj)] = S_; cell(-HALF + (ci + 0.5) * CELL, -HALF + (cj + 0.5) * CELL).collide(P[u], re[T])
+            P, N3, W, T = grid_mesh(j0, i0, N_, 1, HT, mask); u = np.unique(T); re = np.full(len(P), -1); re[u] = np.arange(len(u)); S_ = TERR.setdefault((ci, cj), Surf()); S_.add(P[u], N3[u], P[u][:, [0, 2]] / 2.6, (0, 0), W[u], re[T]); cell(-HALF + (ci + 0.5) * CELL, -HALF + (cj + 0.5) * CELL).collide(P[u], re[T])
         P, N3, W, T = grid_mesh(j0, i0, N_, 4, np.where(inz, HF - 0.12, HT)); m = N_ // 4 + 1; idx = np.arange(m * m).reshape(m, m); rim_i = np.r_[idx[0, :-1], idx[:-1, -1], idx[-1, :0:-1], idx[:0:-1, 0]]; S_ = Surf(); S_.add(P, N3, P[:, [0, 2]] / (2 * HALF) + 0.5, (0, 0), (1, 1, 1, 1), T); Q = P[rim_i]; Q2 = Q - (0, 7, 0); k = len(rim_i); cen = np.array([-HALF + (ci + 0.5) * CELL, 0, -HALF + (cj + 0.5) * CELL]); NN = Q - cen; NN[:, 1] = 0; NN /= np.linalg.norm(NN, axis=1, keepdims=True); S_.add(np.vstack([Q, Q2]), np.vstack([NN, NN]), np.vstack([Q, Q])[:, [0, 2]] / (2 * HALF) + 0.5, (0, 0), (1, 1, 1, 1), [t for a in range(k) for t in ((a, (a + 1) % k, k + (a + 1) % k), (a, k + (a + 1) % k, k + a))]); FAR[(ci, cj)] = S_
 print('terrain', round(time.time() - t0, 1), 's', len(TERR), flush=True)
+# ------------------------------------------------------------ steps between neighbouring pieces of ground get a face
+import seams; from multiprocessing import get_context
+def facing(S_):
+    P, N_a, I = np.vstack(S_.P), np.vstack(S_.N), np.vstack(S_.I); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); fl = np.einsum('ij,ij->i', g, N_a[I].sum(1)) > 0; I = I.copy(); I[fl] = I[fl][:, [0, 2, 1]]; return P.astype('f4'), I
+SEEN = {k: {n: facing(S_) for n, S_ in (('ground', c.ground), ('facade', c.facade), ('roof', c.roof), ('trim', c.trim), ('room', c.room)) if S_ is not None and S_.n} for k, c in cells.items()}
+for k, S_ in TERR.items(): SEEN.setdefault(k, {})['terrain'] = facing(S_)
+def steps_of(k):
+    q = SEEN[k].get('ground')
+    if q is None: return k, []
+    sc = seams.Scene([v for a in (-1, 0, 1) for b in (-1, 0, 1) for n, v in SEEN.get((k[0] + a, k[1] + b), {}).items() if n != 'terrain' or True]); return k, seams.runs(seams.cracks(*q, sc))
+nst = [0, 0.0]; EDGE_ = {i: GL[n] for i, n in enumerate(['concrete', 'concrete', 'granite', 'concrete', 'granite', 'granite', 'dirt', 'dirt', 'dirt', 'sand', 'rock', 'concrete', 'planks', 'dirt', 'granite', 'granite'])}
+with get_context('fork').Pool(3) as pool:
+    for k, r in pool.imap_unordered(steps_of, [k for k in SEEN if 'ground' in SEEN[k]]):
+        c = cells[k]; Lg = np.vstack(c.ground.V)[:, 0]; Ig = SEEN[k]['ground'][1]
+        for a, b, t, g, o in r:
+            lay = EDGE_[int(Lg[Ig[t][0]])]; k1 = 1 / GM[lay]; l = float(np.hypot(*(b - a)[[0, 2]])); d = np.array([0, g, 0]); c.ground.quad(a, b, b - d, a - d, o, [(0, 0), (l * k1, 0), (l * k1, g * k1), (0, g * k1)], (lay, 0), (0.8, 0.8, 0.8, 1)); nst[0] += 1; nst[1] += l
+            if g > 0.45: c.collide([a, b, b - d, a - d], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(b - a, -d), o) < 0 else [(0, 2, 1), (0, 3, 2)])
+del SEEN; print('steps closed', nst[0], round(nst[1]), 'm ', round(time.time() - t0, 1), 's', flush=True)
 # ------------------------------------------------------------ maps
 S = 2048; PX_ = S / (2 * HALF); f2 = lambda x, z, k=1: ((x + HALF) * PX_ * k, (z + HALF) * PX_ * k)
 def rast(polys, k=1, mode='L'):
@@ -33,6 +55,7 @@ def rast(polys, k=1, mode='L'):
     return np.asarray(im)
 al = np.zeros((S, S, 3), 'f4'); L_all = list(lights) + [l for c in [*cells.values(), SHIPO] for l in c.lights]
 yy, xx = np.mgrid[-24:25, -24:25]
+np.save(os.path.join(ROOT, 'build', 'world', 'lights.npy'), np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'))
 for x, z, rad, col, st in L_all:
     px, pz = f2(x, z); i, j = int(px), int(pz); R_ = rad * PX_
     if not (25 <= i < S - 25 and 25 <= j < S - 25): continue
@@ -40,7 +63,7 @@ for x, z, rad, col, st in L_all:
 for x, z in [nodes[n_] for n_ in nodes if len([1 for e_ in edges if n_ in (e_['a'], e_['b'])]) >= 3]:                                               # junction glow: signal heads, shop fronts and the lamps round the corner
     px, pz = f2(x, z); i, j = int(px), int(pz)
     if 25 <= i < S - 25 and 25 <= j < S - 25: d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / (19 * PX_) ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 1.5 * 0.42)[..., None] * np.array((1.0, 0.86, 0.66), 'f4')
-al += 0.30 * np.dstack([ndi.gaussian_filter(al[..., q], 5.0) for q in range(3)])
+al += 0.26 * np.dstack([ndi.gaussian_filter(al[..., q], 6.0) for q in range(3)]) + 0.24 * np.dstack([ndi.gaussian_filter(al[..., q], 18.0) for q in range(3)])          # light thrown back by walls, and the glow over a lit quarter
 S1 = 1024; top = np.zeros((S1, S1), 'f4'); im = Image.new('F', (S1, S1), 0); d = ImageDraw.Draw(im); g1 = lambda x, z: ((x + HALF) / 3.0, (z + HALF) / 3.0)
 for p, B in BUILD: d.polygon([g1(*q) for q in p.exterior.coords], fill=float(B.get('top', B.get('y0', 0) + 7)))
 bt = np.asarray(im); h1 = np.maximum(HF[:1024, :1024], 0.0); topo = np.maximum(bt, h1); svf = np.zeros_like(h1); nd = 12
@@ -111,7 +134,17 @@ for b in blocks:
         C = LY.resample(np.array(g.simplify(0.15).exterior.coords), 7.0)[:-1]
         if len(C) < 4: continue
         ids = [padd(c, hy(*c)) for c in C]; PE += [(ids[i], ids[(i + 1) % len(ids)], 0, 0) for i in range(len(ids))]
-for p_ in paths: C = LY.resample(np.asarray(p_), 6.0); C = [c for c in C if parkP.contains(sg.Point(c))]; ids = [padd(c, hy(*c)) for c in C]; PE += [(a, c, 0, 0) for a, c in zip(ids, ids[1:])]
+FC_ = np.array(lp(0, -0.12), float); RG_ = [padd(c, hy(*c)) for c in [FC_ + 6.8 * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 14, endpoint=False)]]; PE += [(RG_[i], RG_[(i + 1) % 14], 0, 0) for i in range(14)]      # round the fountain, not through it
+for p_ in paths:
+    C = [np.asarray(c, float) for c in LY.resample(np.asarray(p_), 6.0) if parkP.contains(sg.Point(c))]; run_ = []
+    for c in C + [None]:
+        if c is not None and np.hypot(*(c - FC_)) > 9.6: run_.append(padd(c, hy(*c))); continue
+        if run_:
+            PE += [(a, d, 0, 0) for a, d in zip(run_, run_[1:])]
+            for e_ in {run_[0], run_[-1]}:
+                q_ = np.array(PN[e_])[[0, 2]]
+                if np.hypot(*(q_ - FC_)) < 17: PE.append((e_, min(RG_, key=lambda i: np.hypot(*(np.array(PN[i])[[0, 2]] - q_))), 0, 0))
+        run_ = []
 ids = [padd((PX + (5.5 if i % 2 else -5.5), PZ + 4 + i * 9.0), py_) for i in range(22)]; PE += [(a, c, 0, 0) for a, c in zip(ids, ids[1:])]; KT = cKDTree(np.array(PN)[:, [0, 2]]); base_n = len(PN)
 for x in (ids[0],): d_, i_ = KT.query(np.array(PN[x])[[0, 2]], k=8); [PE.append((x, int(q), 0, 0)) for q in i_ if q < ids[0]][:2]
 for n, L_ in deg.items():
@@ -139,7 +172,7 @@ def dump(path, surfs, extra=None, org=(0, 0, 0)):
     hd = dict(s={}, x={}); blob = []; off = 0
     def w(a): global _o; nonlocal off; b_ = a.tobytes(); b_ += b'\0' * (-len(b_) % 4); blob.append(b_); r = (off, len(b_)); off += len(b_); return r
     for nm, S_ in surfs.items():
-        a = S_.arrays(nm in ('trim', 'roof'), nm in ('trim', 'roof', 'ground', 'terrain', 'room')) if S_ is not None else None
+        a = S_.arrays(nm in ('trim', 'roof', 'facade'), nm in ('trim', 'roof', 'ground', 'terrain', 'room')) if S_ is not None else None
         if a is None or not len(a['I']): continue
         up_ = None
         if nm == 'ground':                                     # raised roads throw a shadow, everything lying on the earth does not

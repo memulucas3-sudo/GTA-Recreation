@@ -54,6 +54,6 @@ static func compose(names: Array, faces := false) -> Array:
 			if expr:
 				var z := PackedVector3Array(); z.resize(V.size())
 				for e in EXPR: var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = z; bs.append(b)
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs); m.surface_set_material(m.get_surface_count() - 1, mt[sf])
+			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf])
 		out.append(m)
 	_cache[key] = out; return out

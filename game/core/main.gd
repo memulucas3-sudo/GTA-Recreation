@@ -3,7 +3,7 @@ extends Node3D
 var world: CityWorld; var input: Controls; var cam: FollowCam; var pl: Player; var ready_ := false
 func _ready() -> void:
 	Vehicle.live.clear(); Game.main = self; Game.mobile = OS.has_feature("mobile"); if Boot.on: process_mode = Node.PROCESS_MODE_DISABLED
-	await Boot.step("Raising the city", 0.60)
+	Boot.warm(); await Boot.step("Raising the city", 0.60)
 	world = CityWorld.new(); add_child(world); world.setup(); Game.world = world; Game.sky = world.sky
 	await Boot.step("Opening the streets", 0.72)
 	var nav := Nav.new(world.graph); Game.nav = nav; var tr := Traffic.new(); tr.name = "Traffic"; add_child(tr); tr.setup(world, nav); Game.traffic = tr; var cr := Crowd.new(); cr.name = "Crowd"; add_child(cr); cr.setup(world, nav); Game.crowd = cr

@@ -74,12 +74,18 @@ def paint(V, T, sex, age, k):
     # lashes and lid line
     lash = np.concatenate([H.idx(g) for g in BG if 'eyelashes' in g]); tr = cKDTree(V[lash]); dl, _ = tr.query(p.reshape(-1, 3)); dl = dl.reshape(Z, Z); ln = gs(dl, 0.0019 if sex > 0.5 else 0.0025); C *= 1 - np.clip(ln * (0.70 if sex > 0.5 else 0.88), 0, 0.90)[..., None]
     # brows: short slanted hairs along an arch
-    bw = k.get('brow', 1.0); t = np.clip((ax - 0.011) / 0.041, -0.2, 1.3); arch = ey + k.get('browh', 0) + (0.0148 + 0.0068 * sm(0.0, 0.62, t) - 0.0105 * np.clip(t - 0.66, 0, 1) if sex > 0.5 else 0.0165 + 0.0088 * sm(0.0, 0.66, t) - 0.0130 * np.clip(t - 0.68, 0, 1)); th = (0.0046 if sex > 0.5 else 0.0032) * bw * (1.12 - 0.75 * np.clip(t, 0, 1.2)); hair = noise(np.stack([(ax * 0.9 - (y - arch) * 0.75) * 6.0, (y + ax * 0.25) * 0.7, z * 0.3], -1), 330, 11, 2); brow = np.clip(1.25 - np.abs(y - arch) / th, 0, 1) * sm(-0.06, 0.08, t) * sm(1.16, 0.92, t) * sm(0.0, 0.03, z - ez + 0.03) * sm(0.28, 0.62, hair + 0.18); m_h = brow * 0.95
+    bw = k.get('brow', 1.0); t = np.clip((ax - 0.011) / 0.041, -0.2, 1.3); arch = ey + k.get('browh', 0) + (0.0148 + 0.0068 * sm(0.0, 0.62, t) - 0.0105 * np.clip(t - 0.66, 0, 1) if sex > 0.5 else 0.0165 + 0.0088 * sm(0.0, 0.66, t) - 0.0130 * np.clip(t - 0.68, 0, 1)); th = (0.0046 if sex > 0.5 else 0.0032) * bw * (1.12 - 0.75 * np.clip(t, 0, 1.2))
+    ok = cov & (im[..., 13] < 0.5) & (im[..., 14] < 0.5) & (y > ey - 0.16); sg = np.sign(x); B_h = Hairs(p, n, ok, zlib.crc32(k['name'].encode())); band = np.exp(-(np.abs(y - arch) / (th * 0.72)) ** 2) * sm(-0.05, 0.10, t) * sm(1.18, 0.86, t) * sm(0.0, 0.03, z - ez + 0.03); i_ = B_h.roots(band * (1 - 0.35 * t.clip(0, 1)), int((330 if sex > 0.5 else 250) * min(bw, 1.5))); ti = t[tuple(B_h.ok[i_].T)]; dy = (y - arch)[tuple(B_h.ok[i_].T)]; sx = np.sign(B_h.P[i_][:, 0])
+    B_h.grow(i_, B_h.r.uniform(0.0045, 0.0085, len(i_)) * (1 - 0.25 * ti.clip(0, 1)), lambda P_, N_, q: np.stack([sx * (0.35 + 0.9 * sm(0.05, 0.45, ti)), 1.05 - 1.35 * sm(0.0, 0.75, ti) - dy / 0.006 * 0.35, 0 * ti], 1), 4, 0.55, B_h.r.integers(150, 255, len(i_))); hair = noise(p, 330, 11, 2); m_h = np.clip(B_h.done() * 1.05 + 0.34 * band * min(bw, 1.2), 0, 0.93)
     beard = 0.0
     if sex > 0.5:
         jaw = sm(0.0, 0.020, (ey - 0.052) - y + 0.55 * np.clip(ax - 0.045, 0, 1)) * sm(-0.066, -0.046, y - mouth_y + 0.22 * np.clip(ez - 0.01 - z, 0, 1)) * sm(-0.088, -0.066, z - ez) * (1 - lips[..., 0]); mous = sm(0.034, 0.024, ax) * sm(mouth_y + 0.022, mouth_y + 0.014, y) * sm(mouth_y - 0.002, mouth_y + 0.002, y); chk = 1 - 0.75 * gs(D3((0.043, mouth_y + 0.018, ez)), 0.022); jaw = np.clip(jaw * chk + mous * 0.8, 0, 1) * (1 - lips[..., 0]); dots = sm(0.45, 0.72, noise(p, 620, 12, 1)); s = k.get('stubble', 0.35); C *= 1 - (jaw * s * 0.20)[..., None] * np.array([1.0, 0.9, 0.78]); beard = jaw ** 2 * np.clip(s * 0.55 * dots + max(0, s - 0.75) * 2.4 * sm(0.25, 0.6, noise(np.stack([x * 2, y * 0.6, z], -1), 420, 13, 2)), 0, 1); m_h = np.maximum(m_h, beard)
+        if s > 0.6: C_h = Hairs(p, n, ok & (jaw > 0.05), 5 + zlib.crc32(k['name'].encode())); i_ = C_h.roots(jaw ** 1.6, int(2600 * min(s, 1.3))); C_h.grow(i_, C_h.r.uniform(0.0016, 0.0030 + 0.0022 * max(0, s - 0.8), len(i_)), lambda P_, N_, q: np.stack([P_[:, 0] * 4 + C_h.r.normal(0, 0.25, len(P_)), -np.ones(len(P_)), 0.2 + 0 * P_[:, 0]], 1), 2, 0.50, C_h.r.integers(110, 230, len(i_))); m_h = np.maximum(m_h, C_h.done() * 0.85)
+    k.setdefault('round', sex < 0.5)
     # hairline: scalp tinted by the hair colour so thin spots never show bare skin
-    hl = hairline(V, p, n, k); bk = sm(0.095, 0.15, H.joint(V, 'joint-l-eye')[2] - 0.012 - z); sc = sm(-0.006 - 0.004 * bk, 0.010 + 0.040 * bk, hl + 0.007 * (noise(p, 260, 14, 2) - 0.5)); m_h = np.maximum(m_h, sc * k.get('scalp', 0.92) * (0.8 + 0.2 * noise(np.stack([x, y * 0.4, z], -1), 420, 15, 2)))
+    hl = hairline(V, p, n, k); fz_ = z - ez; bk = sm(-0.10, -0.15, fz_); wb = 0.0035 * (noise(p, 120, 14, 2) - 0.5) * 2; sc = sm(0.001, 0.0135 + 0.010 * bk, hl + wb); m_h = np.maximum(m_h, sc * k.get('scalp', 0.92) * (0.82 + 0.18 * noise(np.stack([x, y * 0.4, z], -1), 420, 15, 2)))
+    if k.get('scalp', 0.92) > 0.3:                                    # single hairs across the border, so that there is no edge
+        D_h = Hairs(p, n, ok, 9 + zlib.crc32(k['name'].encode())); w_ = np.exp(-((hl + wb - 0.0055) / 0.0062) ** 2) * (hl > -0.0065); i_ = D_h.roots(w_, 4200); X_ = D_h.P[i_]; f_ = sm(-0.045, 0.0, X_[:, 2] - ez); lo_ = sm(ey + 0.012, ey - 0.012, X_[:, 1]); jt = D_h.r.normal(0, 0.28, (len(i_), 3)); D_h.grow(i_, D_h.r.uniform(0.004, 0.0105, len(i_)), lambda P_, N_, q: np.stack([P_[:, 0] * 5, 1.0 * f_ * (1 - lo_) - 1.15 * lo_ - 0.35 * (1 - f_), -0.55 - 0.3 * (1 - f_)], 1) + jt, 4, 0.55, D_h.r.integers(90, 235, len(i_))); m_h = np.maximum(m_h, D_h.done() * 0.86)
     if age > 0.62: ca = sm(0.55, 0.9, age); wr = np.abs(np.sin((y * 1.0 + 0.004 * np.sin(x * 70)) * 520)); fore = sm(ey + 0.036, ey + 0.045, y) * sm(ey + 0.085, ey + 0.07, y) * sm(0.05, 0.03, ax) * (1 - sc); C *= 1 - 0.10 * ca * (fore * sm(0.25, 0.0, wr))[..., None]
     for _ in range(int(k.get('moles', 3))): c = P[r.integers(0, len(P))]; C *= 1 - 0.45 * gs(np.linalg.norm(p - c, axis=-1), 0.0014)[..., None]
     if k.get('freckles'): C *= 1 - k['freckles'] * 0.30 * (sm(0.60, 0.72, noise(p, 300, 16, 1)) * gs(D3((0.026, ey - 0.030, ez + 0.02), (1.4, 0.8, 1)), 0.022))[..., None] * np.array([0.6, 0.9, 1.0])
@@ -92,6 +98,25 @@ def paint(V, T, sex, age, k):
     s = 48; Y, X = np.mgrid[0:s, 0:s]; X = (X + 0.5) / s * 2 - 1; Y = (Y + 0.5) / s * 2 - 1; R_ = np.hypot(X, Y); an = np.arctan2(Y, X); ic = np.array(k.get('iris', (0.30, 0.17, 0.08))); fib = 0.72 + 0.5 * np.abs(np.sin(an * 11 + 3 * np.sin(an * 5))) * sm(0.2, 0.7, R_); wh = np.ones((s, s, 3)) * (0.72, 0.68, 0.65) * (1 - 0.35 * sm(0.80, 1.0, R_))[..., None]; w = sm(0.80, 0.70, R_)[..., None]; e = wh * (1 - w) + (ic * fib[..., None] * (1.12 - 0.85 * sm(0.50, 0.74, R_))[..., None]) * w; e *= (1 - sm(0.32, 0.25, R_))[..., None]; x0, y0 = 398, 463; A[y0:y0 + s, x0:x0 + s, :3] = np.clip(e, 0, 1); A[y0:y0 + s, x0:x0 + s, 3] = 0; Bm[y0:y0 + s, x0:x0 + s] = (0.5, 0.5, 1, 0.08)
     A[474:508, 92:126] = (0.66, 0.62, 0.54, 0); Bm[474:508, 92:126] = (0.5, 0.5, 1, 0.35); return A, Bm
 pi_ = np.pi
+class Hairs:
+    """Draws single hairs on the skin: every hair walks over the surface of the head and is carried over into the texture."""
+    def __init__(s, p, n, ok, seed):
+        s.ok = np.argwhere(ok); s.P = p[ok]; s.N = n[ok]; s.tree = cKDTree(s.P); s.r = np.random.default_rng(seed); s.k = 4; s.im = Image.new('L', (Z * s.k, Z * s.k), 0); from PIL import ImageDraw; s.d = ImageDraw.Draw(s.im)
+    def roots(s, w, n):
+        """n texels drawn with weight w (Z, Z)"""
+        q = w[tuple(s.ok.T)]; q = q / max(q.sum(), 1e-9); return s.r.choice(len(q), n, p=q)
+    def grow(s, i, L, steer, segs=5, width=0.62, ink=255, taper=0.6):
+        """i: root texels, L: lengths, steer(p, n, t) -> direction"""
+        P, N = s.P[i].copy(), s.N[i]; X = [s.xy(P)]
+        for j in range(segs):
+            d = steer(P, N, (j + 0.5) / segs); d = d - N * (d * N).sum(1, keepdims=True); d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9); P = P + d * (L / segs)[:, None]; _, q = s.tree.query(P); P = P - s.N[q] * ((P - s.P[q]) * s.N[q]).sum(1, keepdims=True); N = s.N[q]; X.append(s.xy(P))
+        X = np.stack(X, 1); st = np.linalg.norm(np.diff(X, axis=1), axis=2); k = s.k; w = np.broadcast_to(width, (len(i),)); v = np.broadcast_to(ink, (len(i),))
+        for a in range(len(i)):
+            for j in range(segs):
+                if st[a, j] < 9: s.d.line([tuple(X[a, j] * k), tuple(X[a, j + 1] * k)], fill=int(v[a]), width=max(1, int(round(w[a] * k * (1 - taper * j / segs)))))
+    def xy(s, P):
+        D_, q = s.tree.query(P, k=3); w = 1 / (D_ + 1e-5); w /= w.sum(1, keepdims=True); c = s.ok[q].astype(float); far = np.abs(c - c[:, :1]).max((1, 2)) > 6; w[far] = (1, 0, 0); e = (c * w[..., None]).sum(1); return e[:, ::-1] + 0.5
+    def done(s): return np.asarray(s.im).astype('f4').reshape(Z, s.k, Z, s.k).mean((1, 3)) / 255
 def lipline(V):
     """Middle of the closed mouth."""
     ids = np.array(sorted({i for f, _ in BG['body'] for i in f})); f0 = {}
@@ -102,7 +127,7 @@ def age_(a): return max(0.0, (a - 0.5) / 0.5)
 def y_of(V, n): return 0
 def hairline(V, p, n, k):
     """Signed distance-like field, positive inside the hair area."""
-    el = H.joint(V, 'joint-l-eye'); top = V[H.idx('body'), 1].max(); x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]; hh = k.get('hair_h', 0.056); fz = el[2] + 0.0; front = el[1] + hh + 0.010 * np.cos(np.clip(x / 0.055, 0, 1.6) * pi_) * k.get('peak', 0.5) + 0.0 - 0.0
+    el = H.joint(V, 'joint-l-eye'); top = V[H.idx('body'), 1].max(); x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]; hh = k.get('hair_h', 0.056); fz = el[2] + 0.0; pk = k.get('peak', 0.5); front = el[1] + hh + (0.010 * np.cos(np.clip(x / 0.055, 0, 1.6) * pi_) * pk if k.get('round') else (-0.0030 * gs(x, 0.013) + 0.0100 * gs(x - 0.040, 0.0125)) * (0.35 + pk))
     ear = np.array([0.075, el[1] - 0.012, el[2] - 0.085]); t = (el[2] - 0.012 - z)                                       # distance behind the brow line
     line = np.where(t < 0.030, front - 0.3 * np.clip(x - 0.045, 0, 1), np.interp(t, [0.030, 0.050, 0.068, 0.085, 0.110, 0.19], [hh + el[1] - 0.012, el[1] + 0.014, el[1] - 0.018, el[1] + 0.012, el[1] - 0.035, el[1] - 0.076])); return y - line
 # ------------------------------------------------------------------ writing parts
