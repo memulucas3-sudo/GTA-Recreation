@@ -9,7 +9,7 @@ float dens(vec2 p) { return texture(noise, p).r * 0.62 + texture(noise, p * 2.7 
 void fragment() {
 	vec3 d = normalize(dir); float h = max(d.y, 0.0); float sd = max(dot(d, sun_dir), 0.0); vec3 c = mix(horizon, zenith, pow(clamp(h * 1.25, 0.0, 1.0), 0.52));
 	c += sun_col * (pow(sd, 6.0) * 0.12 * (1.0 - h) + pow(sd, 48.0) * 0.28); float disk = smoothstep(0.99955, 0.9998, sd); float md = max(dot(d, moon_dir), 0.0);
-	float st = 0.0; if (stars > 0.01 && d.y > 0.0) { vec2 g = d.xz / (0.35 + d.y) * 90.0; vec2 i = floor(g); float r = fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); st = step(0.982, r) * smoothstep(0.32, 0.0, length(fract(g) - 0.5)) * stars * h * (0.5 + r); }
+	float st = 0.0; if (stars > 0.01 && d.y > 0.0) { vec2 g = d.xz / (0.35 + d.y) * 150.0; vec2 i = floor(g); float r = fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); vec2 of = vec2(fract(r * 91.7), fract(r * 57.3)) * 0.6 + 0.2; st = step(0.975, r) * smoothstep(0.17, 0.0, length(fract(g) - of)) * stars * smoothstep(0.05, 0.6, h) * (0.15 + 0.75 * fract(r * 313.0)); }
 	vec3 mo = vec3(0.85, 0.9, 1.0) * (smoothstep(0.9994, 0.99965, md) + pow(md, 220.0) * 0.10) * stars;
 	float a = 0.0;
 	if (d.y > 0.015) {

@@ -35,6 +35,10 @@ for x, z, rad, col, st in L_all:
     px, pz = f2(x, z); i, j = int(px), int(pz); R_ = rad * PX_
     if not (25 <= i < S - 25 and 25 <= j < S - 25): continue
     d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / R_ ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 2 * st)[..., None] * np.array(col, 'f4')
+for x, z in [nodes[n_] for n_ in nodes if len([1 for e_ in edges if n_ in (e_['a'], e_['b'])]) >= 3]:                                               # junction glow: signal heads, shop fronts and the lamps round the corner
+    px, pz = f2(x, z); i, j = int(px), int(pz)
+    if 25 <= i < S - 25 and 25 <= j < S - 25: d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / (19 * PX_) ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 1.5 * 0.42)[..., None] * np.array((1.0, 0.86, 0.66), 'f4')
+al += 0.30 * np.dstack([ndi.gaussian_filter(al[..., q], 5.0) for q in range(3)])
 S1 = 1024; top = np.zeros((S1, S1), 'f4'); im = Image.new('F', (S1, S1), 0); d = ImageDraw.Draw(im); g1 = lambda x, z: ((x + HALF) / 3.0, (z + HALF) / 3.0)
 for p, B in BUILD: d.polygon([g1(*q) for q in p.exterior.coords], fill=float(B.get('top', B.get('y0', 0) + 7)))
 bt = np.asarray(im); h1 = np.maximum(HF[:1024, :1024], 0.0); topo = np.maximum(bt, h1); svf = np.zeros_like(h1); nd = 12
@@ -121,6 +125,10 @@ def b64(a, t): import base64; return base64.b64encode(np.asarray(a, t).tobytes()
 lane_pts = np.vstack([l['p'] for l in LANES]); lo_ = np.r_[0, np.cumsum([len(l['p']) for l in LANES])]; turn_pts = np.vstack(TURN); to_ = np.r_[0, np.cumsum([len(t) for t in TURN])]; nx_ = [(k, *t) for k, l in enumerate(LANES) for t in l.get('next', [])]; no_ = np.zeros(len(LANES) + 1, int)
 for t in nx_: no_[t[0] + 1] += 1
 CLS = ['blvd', 'ave', 'st', 'lane', 'rural', 'hwy', 'ramp']; names = sorted({e['name'] for e in edges}); json.dump(dict(lane_pts=b64(lane_pts, '<f4'), lane_off=b64(lo_, '<i4'), lane_info=b64([(l['e'], l['ln'], l['nl'], nid_[l['to']], nid_[l['frm']], CLS.index(l['cls']), names.index(E[l['e']]['name']), int(l['v'] * 10)) for l in LANES], '<i4'), next_off=b64(np.cumsum(no_), '<i4'), next=b64([(t[1], t[2], t[3]) for t in nx_], '<i4'), turn_pts=b64(turn_pts, '<f4'), turn_off=b64(to_, '<i4'), node=b64([(*nodes[n], sig.get(n, -1.0)) for n in nodes], '<f4'), names=names, walk=b64(PN, '<f4'), walk_e=b64(PE, '<f4')), open(MAPD + '/graph.json', 'w'))
+_pp = np.array([(p[0], p[2]) for c in cells.values() for k_, l in c.props.items() if not k_.startswith(('litter', 'weed', 'leaf', 'paper', 'cone')) for p in l]); _pt = cKDTree(_pp); _n0 = len(PARK)
+def _free(p):                                                # no lamp post through a parked car
+    q = _pp[_pt.query_ball_point((p[0], p[1]), 2.7)] - np.array((p[0], p[1])); c_, s_ = math.cos(p[2]), math.sin(p[2]); return not len(q) or not np.any((np.abs(q[:, 0] * c_ - q[:, 1] * s_) < 1.12) & (np.abs(q[:, 0] * s_ + q[:, 1] * c_) < 2.55))
+PARK = [p for p in PARK if _free(p)]; print('parking spots', _n0, '->', len(PARK), flush=True)
 json.dump(dict(poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
 # ------------------------------------------------------------ binaries: header json + raw arrays, positions relative to the cell centre
 def dump(path, surfs, extra=None, org=(0, 0, 0)):

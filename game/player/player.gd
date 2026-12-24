@@ -2,7 +2,7 @@ class_name Player extends CharacterBody3D
 ## The person you play. On foot: walk, run, sprint, jump, climb, swim, crouch, fight, aim. In vehicles: drive or ride.
 signal died(how: String); signal hurt(n: float); signal entered(v: Vehicle); signal left(v: Vehicle)
 enum {FOOT, ENTER, CAR, EXIT, CLIMB, DOWNED, DEADS, SCENE, SWIM, RIDE}
-var input: Controls; var rig: Rig; var cam: FollowCam; var state := FOOT; var yaw := 0.0; var want := 0.0; var ground := 0.0; var act := ""; var act_t := 0.0; var hp := 100.0; var armor := 0.0; var stamina := 100.0; var max_hp := 100.0; var down := false; var aiming := false; var crouch := false; var car: Vehicle; var seat_i := 0; var target_car: Vehicle; var who := "jude"; var t := 0.0; var air := 0.0; var fall_v := 0.0; var lift := 0.0; var speed := 0.0; var noise := 0.0; var since_hurt := 99.0; var god := false; var cs: CollisionShape3D; var ragd: Object = null
+var input: Controls; var rig: Rig; var cam: FollowCam; var state := FOOT; var yaw := 0.0; var want := 0.0; var ground := 0.0; var act := ""; var act_t := 0.0; var hurt_from := Vector3.ZERO; var hp := 100.0; var armor := 0.0; var stamina := 100.0; var max_hp := 100.0; var down := false; var aiming := false; var crouch := false; var car: Vehicle; var seat_i := 0; var target_car: Vehicle; var who := "jude"; var t := 0.0; var air := 0.0; var fall_v := 0.0; var lift := 0.0; var speed := 0.0; var noise := 0.0; var since_hurt := 99.0; var god := false; var cs: CollisionShape3D; var ragd: Object = null
 var guns := {"fist": {ammo = 0, mag = 0}}; var gun := "fist"; var gun_node: Node3D; var fire_t := 0.0; var reload_t := 0.0; var combo := 0; var combo_t := -9.0; var swing := []; var lock: Node3D; var auto_aim := true; var recoil := 0.0; var holster := 0.0; var throwing := 0.0; var enter_t := 0.0; var victim: Ped; var spot := Vector3.ZERO; var climb_to := Vector3.ZERO; var climb_h := 0.0; var phone_up := false; var wet := 0.0; var lp := Vector3.ZERO; var stats := {foot = 0.0, drive = 0.0, shots = 0, downs = 0}
 func _init() -> void:
 	collision_layer = 4; collision_mask = 1 | 2 | 8; floor_max_angle = deg_to_rad(52); floor_snap_length = 0.32; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.72; cs.shape = c; cs.position.y = 0.88; add_child(cs); set_meta("player", true); platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
@@ -315,8 +315,8 @@ func _drive(dt: float) -> void:
 	var v := car
 	if v == null or not is_instance_valid(v): state = FOOT; return
 	global_position = v.global_position; yaw = v.global_rotation.y; speed = v.speed; v.thr = input.gas - (input.brake if v.speed < 1.2 else 0.0); v.brk = input.brake if v.speed >= 1.2 else 0.0; v.st = input.steer; v.hb = input.is_down("hand"); stats.drive += absf(v.speed) * dt
-	if v.kind == "bike": rig.play("bars", 0.2); rig.seek(clampf(-v.steer / 0.5, -1, 1) * 0.5 + 0.5)
-	else: rig.play("wheel", 0.2); rig.seek(clampf(-v.steer / 0.62, -1, 1) * 0.5 + 0.5)
+	if v.kind == "bike": rig.play("bars", 0.2); rig.seek(clampf(-v.steer / 0.5, -0.9, 0.9) * 0.5 + 0.5)
+	else: rig.play("wheel", 0.2); rig.seek(clampf(-v.steer / 0.62, -0.9, 0.9) * 0.5 + 0.5)
 	if input.take("horn"): v.horn = 0.45
 	if input.is_down("horn"): v.horn = maxf(v.horn, 0.12)
 	if input.take("lights"): v.lights = not v.lights
@@ -363,8 +363,9 @@ func car_hit(dv: float, _other: Object) -> void:
 # ------------------------------------------------------------------ health
 func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bullet") -> void:
 	if god or state in [DEADS, SCENE] or hp <= 0.0: return
+	if (by is Ped or by is Vehicle) and how in ["bullet", "blunt"] and Game.law: n *= Game.law.hard if how == "bullet" else 0.35 + Game.law.hard
 	if how in ["bullet", "blunt", "blast"] and armor > 0.0: var a := minf(armor, n * 0.75); armor -= a; n -= a
-	hp -= n; since_hurt = 0.0; hurt.emit(n); stats.taken = stats.get("taken", 0.0) + n
+	hurt_from = (by.global_position - global_position) if by is Node3D and by != self else -push; hp -= n; since_hurt = 0.0; hurt.emit(n); stats.taken = stats.get("taken", 0.0) + n
 	if cam: cam.add_shake(clampf(n * 0.02, 0.05, 0.6))
 	if Game.fx and how == "bullet" and not seated(): Game.fx.blood(at, push)
 	if rig: rig.fx(wet, clampf(1.0 - hp / max_hp, 0, 0.8) * (0.8 if how != "fall" else 0.5))
@@ -401,6 +402,6 @@ func _process(dt: float) -> void:
 	if rig == null: return
 	if wet > 0.0 and state != SWIM: wet = maxf(wet - dt * 0.02, 0.0)
 	var d := cam.global_position.distance_to(rig.global_position) if cam else 3.0; rig.set_lod(0 if d < 16.0 else 1)
-	if state == CAR: rig.ap.advance(0.0); rig.mod.step(dt)
+	if state == CAR: rig.ap.advance(dt); rig.mod.step(dt)
 	elif state != DEADS or ragd != null: rig.advance(dt)
 	RenderingServer.global_shader_parameter_set("g_player", Vector4(global_position.x, global_position.y, global_position.z, 0.75 if not seated() else 1.6))

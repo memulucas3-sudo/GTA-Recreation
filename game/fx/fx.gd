@@ -2,12 +2,12 @@ class_name Fx extends Node3D
 ## All short-lived visuals: particles, rubble, decals, torn-off car parts, flashes, rain. Everything is pooled.
 enum {SMOKE, FIRE, GLOW, FLAT}
 const N := 1000; const NC := 240; const ND := 420; const BIG := AABB(Vector3(-2000, -100, -2000), Vector3(4000, 600, 4000))
-var pm: MultiMesh; var pn := 0; var cm: MultiMesh; var cn := 0; var dm: MultiMesh; var dn := 0; var mp: ShaderMaterial; var mc: ShaderMaterial; var mr: ShaderMaterial; var rain: MultiMeshInstance3D; var now := 0.0; var q := 1.0; var lights: Array = []; var beams: MultiMesh; var spot_on := false; var parts: Array[RigidBody3D] = []; var growing := []; var jets := []; var fires := []; var skid := {}; var _lt := 0.0; var bolts := []; var lit := Color.WHITE; var max_parts := 14
+var pm: MultiMesh; var pn := 0; var cm: MultiMesh; var cn := 0; var dm: MultiMesh; var dn := 0; var mp: ShaderMaterial; var mc: ShaderMaterial; var mr: ShaderMaterial; var rain: MultiMeshInstance3D; var now := 0.0; var q := 1.0; var lights: Array = []; var beams: MultiMesh; var blobs: MultiMesh; var spot_on := false; var parts: Array[RigidBody3D] = []; var growing := []; var jets := []; var fires := []; var skid := {}; var _lt := 0.0; var bolts := []; var lit := Color.WHITE; var max_parts := 14
 func _ready() -> void:
 	mp = _mat("fx"); mp.set_shader_parameter("tex", load("res://art/tex/fx.png")); mp.render_priority = 2; var quad := QuadMesh.new(); quad.size = Vector2.ONE; pm = _mm(quad, N, mp); mc = _mat("chunk"); cm = _mm(_rock(), NC, mc); var fl := PlaneMesh.new(); fl.size = Vector2.ONE; var md := _mat("fxdecal"); md.set_shader_parameter("tex", load("res://art/tex/fxd.png")); md.render_priority = 1; dm = _mm(fl, ND, md)
 	mr = _mat("rain"); mr.render_priority = 3; var rm := _mm(quad, 700, mr); rain = get_child(get_child_count() - 1); rain.visible = false
 	for i in 700: rm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf(), randf(), randf())))
-	lights = [[Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0], [Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0]]; beams = _mm(fl, 24, _mat("beam")); beams.visible_instance_count = 0
+	lights = [[Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0], [Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0]]; beams = _mm(fl, 24, _mat("beam")); beams.visible_instance_count = 0; blobs = _mm(fl, 96, _mat("blob")); blobs.visible_instance_count = 0
 	if Game.world and Game.world.props: Game.world.props.broke.connect(_broke)
 func _mat(n: String) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); return m
 func _mm(mesh: Mesh, n: int, m: ShaderMaterial) -> MultiMesh:
@@ -43,7 +43,7 @@ func _lights(dt: float) -> void:
 		spot_on = on
 		if on: var f := v.get_global_transform_interpolated(); var p: Vector3 = f * Vector3(0, 0.68 if v.half().x < 1.1 else 0.95, float(v.M.L[0]) + 0.05); var d := f.basis.z; RenderingServer.global_shader_parameter_set("g_spot", Vector4(p.x, p.y, p.z, v.half().x * 0.72 if v.kind != "bike" else 0.0)); RenderingServer.global_shader_parameter_set("g_spotd", Vector4(d.x, d.y, d.z, 2.3 * Vehicle.night))
 		else: RenderingServer.global_shader_parameter_set("g_spotd", Vector4.ZERO)
-	_beams(dt)
+	_beams(dt); _blobs()
 ## Light pools on the road ahead of everybody else's headlamps
 func _beams(_dt: float) -> void:
 	var n := 0
@@ -53,6 +53,24 @@ func _beams(_dt: float) -> void:
 			if v.mode == Vehicle.OFF or v.dead or not (v.lights or (Vehicle.night > 0.35 and (v.engine or v.brain))) or v.cam_d > 130.0 or v.driver == Game.player and Game.player.car == v: continue
 			var x := v.get_global_transform_interpolated() if v.mode == Vehicle.PHYS else v.global_transform; var L := 11.0; beams.set_instance_transform(n, x * Transform3D(Basis.from_scale(Vector3(4.6, 1, L)), Vector3(0, 0.09, float(v.M.L[0]) + L * 0.5 - 0.3))); beams.set_instance_color(n, Color(1.0, 0.92, 0.78, Vehicle.night)); n += 1
 	beams.visible_instance_count = n
+## Dark contact patches that keep cars and people on the ground in shade and at night
+func _blobs() -> void:
+	var n := 0
+	for v in Vehicle.live:
+		if n >= 46: break
+		if v.mode == Vehicle.OFF or v.cam_d > 95.0: continue
+		var x := v.get_global_transform_interpolated() if v.mode == Vehicle.PHYS else v.global_transform; var h := v.half(); var a := 0.80 if v.mode != Vehicle.PHYS or v.on_ground > 1 else 0.25
+		if x.basis.y.y < 0.5: continue
+		var w := h.x * 2.0 + 0.9; var l := h.y * 2.0 + 0.9; blobs.set_instance_transform(n, x * Transform3D(Basis.from_scale(Vector3(w, 1, l)), Vector3(0, 0.035, v.mid_z()))); blobs.set_instance_color(n, Color(0, 0, 0, a * clampf((95.0 - v.cam_d) / 20.0, 0, 1))); blobs.set_instance_custom_data(n, Color(maxf(h.x - 0.28, 0.05), h.y - 0.3, w, l)); n += 1
+	var P: Array = Game.crowd.peds if Game.crowd else []; var pl: Player = Game.player
+	if pl and not pl.seated() and pl.is_on_floor(): blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
+	for p: Ped in P:
+		if n >= 96: break
+		if p.state == Ped.RIDE or p.dead() or p.state == Ped.DOWN: continue
+		var d := p.global_position.distance_to(Vehicle.cam_pos)
+		if d > 45.0: continue
+		blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), p.global_position + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62 * clampf((45.0 - d) / 12.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
+	blobs.visible_instance_count = n
 func floor_y(p: Vector3) -> float: var h := Game.ray(p + Vector3(0, 0.6, 0), p - Vector3(0, 12, 0), 1); return h.position.y if h.size() else p.y - 1.0
 func far(p: Vector3, d := 90.0) -> bool: return p.distance_squared_to(Vehicle.cam_pos) > d * d
 func n_(k: float) -> int: var x := k * q; return int(x) + int(randf() < x - int(x))
@@ -169,6 +187,7 @@ func bullet(p: Vector3, n: Vector3, d: Vector3, what: String) -> void:
 	if far(p, 100): return
 	var rf := d.bounce(n).normalized()
 	match what:
+		"car": sparks(p, rf * 5.0, 5); emit(p, n * 0.4, 0.08, 0.10, 0.26, 9, GLOW, Color(1, 0.8, 0.5), 2.0); puff(p, Color(0.5, 0.48, 0.46, 0.16), 0.35)
 		"metal": sparks(p, rf * 5.0, 5); decal(p, n, 0.075, 1); emit(p, n * 0.4, 0.08, 0.08, 0.22, 9, GLOW, Color(1, 0.8, 0.5), 2.0)
 		"dirt": for i in n_(4): emit(p, n * randf_range(1.0, 3.0) + rv(0.6), 0.6, 0.08, 0.5, 3, SMOKE, Color(0.42, 0.34, 0.25, 0.7), 1.0, 2.0, 5.0)
 		"water": splash(p, 0.25)

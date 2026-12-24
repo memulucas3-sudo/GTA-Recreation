@@ -3,14 +3,14 @@ class_name Ped extends Node3D
 enum {WALK, STAND, WAIT, TALK, FLEE, COWER, FIGHT, SHOOT, CHASE, DOWN, DEAD, RIDE, SCENE, GOTO, SIT, SURRENDER, FOLLOW}
 signal died(p: Ped, by: Object)
 var rig: Rig; var look := {}; var state := WALK; var hp := 60.0; var hp0 := 60.0; var body: AnimatableBody3D; var cs: CollisionShape3D; var vel := Vector3.ZERO; var yaw := 0.0; var want := 0.0; var gait := 1.2; var walk_clip := "walk"; var idle_clip := "idle"; var age := 0.0
-var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var lp := Vector3.ZERO; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null
+var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var lp := Vector3.ZERO; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false
 func _init() -> void:
 	body = AnimatableBody3D.new(); body.sync_to_physics = false; body.collision_layer = 4; body.collision_mask = 0; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.74; cs.shape = c; cs.position.y = 0.88; body.add_child(cs); add_child(body); body.set_meta("ped", self)
 func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk)
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; cs.disabled = false; rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -22,12 +22,17 @@ func chat(o: Ped, clip: String) -> void:
 	state = TALK; act = clip; var d := o.global_position - global_position; yaw = atan2(d.x, d.z); want = yaw; rotation.y = yaw; rig.play(clip, 0.0); wary = 30.0
 func dead() -> bool: return state == DEAD
 func busy() -> bool: return state in [DOWN, DEAD, RIDE, SCENE]
-func chest() -> Vector3: return global_position + Vector3(0, 1.25 if state != COWER else 0.6, 0)
+func chest() -> Vector3: return global_position + Vector3(0, 1.25 if state != COWER and not _low else (0.6 if state == COWER else 0.85), 0)
 func say(kind: String, force := false) -> void:
 	var now := Time.get_ticks_msec() * 0.001; if now - last_said < 2.5 and not force: return
 	last_said = now
-	if Game.audio: speak = Game.audio.bark(self, kind)
-	if Game.hud and dist < 14.0: Game.hud.bubble(self, kind)
+	tell(Lines.pick(kind, look))
+## Say one particular line: [text, clip name]
+func tell(q: Array, secs := 0.0) -> float:
+	if q[0] == "": return 0.0
+	var n: float = 0.9 + String(q[0]).length() * 0.055; if Game.audio: n = maxf(Game.audio.voice(q[1], self), 0.0) + 0.3 if Game.audio.has_clip(q[1]) else n
+	n = maxf(n, secs); speak = n; if Game.hud and dist < 14.0: Game.hud.speak(self, q[0], n + 0.5)
+	return n
 func start_walk(i: int) -> void:
 	a = i; b = -1; state = WALK; _next()
 func _next() -> void:
@@ -192,6 +197,9 @@ func _process(dt: float) -> void:
 		elif state in [FIGHT] and gun == "": rig.play("fight", 0.2)
 		elif not (state == STAND and act): rig.play(idle_clip, 0.35)
 		else: rig.play(act, 0.35)
+		if duck > 0.0 and v < 0.25 and state in [SHOOT, CHASE]: rig.play("crouch", 0.22)
+	var low := duck > 0.0 and state == SHOOT and vel.length_squared() < 0.1
+	if low != _low: _low = low; (cs.shape as CapsuleShape3D).height = 1.2 if low else 1.74; cs.position.y = 0.61 if low else 0.88
 	if rig.mod: rig.mod.talk = (0.35 + 0.65 * absf(sin(age * 17.0) * sin(age * 7.3 + 1.0))) if speak > 0.0 else 0.0
 	if act_t > 0.0 and rig.mod and state not in [DOWN, SCENE]:
 		act_t -= dt

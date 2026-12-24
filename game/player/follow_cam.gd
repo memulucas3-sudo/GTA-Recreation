@@ -1,11 +1,12 @@
 class_name FollowCam extends Camera3D
 ## Third-person camera: free orbit on foot, over the shoulder when aiming, a trailing chase view in vehicles.
-var yaw := 0.0; var pitch := -0.12; var dist := 3.4; var at := Vector3.ZERO; var idle := 0.0; var shake := 0.0; var pl; var view := 0; var blend := 1.0; var side := 1.0; var kick := 0.0; var off := Vector3.ZERO; var cine := false; var roll := 0.0; var _d := 3.4; var _sh := Vector3.ZERO; var zoom := 1.0; var fov0 := 64.0
+var yaw := 0.0; var pitch := -0.12; var dist := 3.4; var at := Vector3.ZERO; var idle := 0.0; var shake := 0.0; var pl; var view := 0; var blend := 1.0; var side := 1.0; var kick := 0.0; var off := Vector3.ZERO; var cine := false; var roll := 0.0; var _d := 3.4; var _sh := Vector3.ZERO; var zoom := 1.0; var fov0 := 64.0; var shake_k := 1.0
 func _ready() -> void: near = 0.08; far = 3200.0; fov = fov0; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; process_priority = 50
 func add_shake(k: float) -> void: shake = minf(shake + k, 1.4)
 func bump(n: float) -> void: kick += n
 func _process(dt: float) -> void:
 	if pl == null or cine: Vehicle.cam_pos = global_position; return
+	zoom = lerpf(zoom, float(Arms.INFO[pl.gun].get("zoom", 1.0)) if pl.aiming else 1.0, 1.0 - exp(-12.0 * dt))
 	var c: Controls = pl.input; idle += dt
 	if c.look.length_squared() > 1e-7: idle = 0.0
 	var k := 1.0 if not pl.aiming else 0.55 / maxf(zoom, 1.0); yaw -= c.look.x * k; pitch = clampf(pitch - c.look.y * k, -1.25, 1.05); c.look = Vector2.ZERO; var v: Vehicle = pl.car if pl.seated() else null; var want := 3.3; var h := Vector3(0, 1.52, 0); var sh := Vector3.ZERO; var fv := fov0; var base: Vector3
@@ -16,7 +17,7 @@ func _process(dt: float) -> void:
 		fv = lerpf(fov0, 82.0, clampf((sp - 9.0) / 42.0, 0, 1)); base += v.linear_velocity * 0.0
 	else:
 		base = pl.get_global_transform_interpolated().origin + pl.cam_lift(); h.y = 1.52 if not pl.crouch else 1.12
-		if pl.aiming: want = 1.25 if zoom < 1.5 else 0.55; sh = Vector3(0.52 * side, 0.12, 0); fv = 52.0 / zoom
+		if pl.aiming: want = 1.75 if zoom < 1.5 else 0.45; sh = Vector3((0.66 if zoom < 1.5 else 0.30) * side, 0.14, 0); fv = 50.0 / zoom
 		elif pl.down: want = 4.4
 		else: sh = Vector3(0.24 * side, 0, 0); fv = fov0 + clampf(pl.vel().length() - 4.0, 0, 3) * 1.6
 	at = at.lerp(base + h, 1.0 - exp(-(26.0 if v or pl.aiming else 16.0) * dt)) if at.distance_to(base + h) < 6.0 else base + h
@@ -30,6 +31,6 @@ func _process(dt: float) -> void:
 		if r.size(): lim = maxf(piv.distance_to(r.position) - 0.25, 0.35)
 		_d = lim if lim < _d else lerpf(_d, lim, 1.0 - exp(-5.0 * dt)); var g := Game.world.height((piv + back * _d).x, (piv + back * _d).z) + 0.25; var q := piv + back * _d; q.y = maxf(q.y, g); position = q
 	else: position = piv + back * dist
-	shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
+	shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09 * shake_k; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
 func aim_ray() -> Array: return [global_position, -global_basis.z]
 func flat() -> Basis: return Basis(Vector3.UP, yaw)

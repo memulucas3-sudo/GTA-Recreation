@@ -27,8 +27,29 @@ func _run() -> void:
 			"hour": Game.sky.hour = float(a[1]); Game.sky.fixed = true; Game.sky._sky_t = 0.0
 			"wet": Game.sky.wet = float(a[1]); Game.sky.rain = float(a[1])
 			"cam": main.cam.yaw = deg_to_rad(float(a[1])); main.cam.pitch = deg_to_rad(float(a[2]) if a.size() > 2 else -8.0)
-			"car": var v: Vehicle = Game.traffic.take(a[1], Transform3D(Basis(Vector3.UP, pl.yaw + deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)), pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.05, float(a[3]))), Vehicle.PHYS, a[5] if a.size() > 5 else null); v.owner_tag = "test"
+			"car": var v: Vehicle = Game.traffic.take(a[1], Transform3D(Basis(Vector3.UP, pl.yaw + deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)), _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.0, float(a[3])))), Vehicle.PHYS, a[5] if a.size() > 5 else null); v.owner_tag = "test"
 			"gun": pl.give_gun(a[1], 200)
+			"boom":                                 # blow up the nearest test car
+				for v in Vehicle.live.duplicate(): if v.owner_tag == "test": v.explode(pl); break
+			"propsat":                              # props overlapping parked cars around the player
+				var bx := BoxShape3D.new(); bx.size = Vector3(1.75, 1.1, 4.3); var tot := {}
+				for i in Game.traffic.P.size():
+					var xf: Transform3D = Game.traffic.spot_xf(i)
+					if xf.origin.distance_to(pl.global_position) > 110.0 or Game.traffic.spot_kind(i) == "": continue
+					var qp := PhysicsShapeQueryParameters3D.new(); qp.shape = bx; qp.transform = xf.translated_local(Vector3(0, 0.85, 0)); qp.collision_mask = 8
+					for h in Game.world.get_world_3d().direct_space_state.intersect_shape(qp, 4): var K = Game.world.props.kind_of(h.rid); var kn: String = K.name if K else "?"; tot[kn] = tot.get(kn, 0) + 1
+				print("  overlaps ", tot)
+			"parkcheck":
+				for i in Game.traffic.P.size():
+					var q: Array = Game.traffic.P[i]; var at := Vector3(q[0], q[1], q[2])
+					if at.distance_to(pl.global_position) > 100.0: continue
+					var h := Game.ray(at + Vector3(0, 4, 0), at - Vector3(0, 6, 0), 1); if h.size() and absf(h.position.y - at.y) > 0.12: print("  spot %d %s y %.2f ground %.2f kind %s" % [i, at.snappedf(0.1), at.y, h.position.y, str(q[4])])
+			"cars":
+				for v in Vehicle.live: if v.global_position.distance_to(pl.global_position) < 26.0: var gy := _ground(v.global_position).y - 0.05; print("  %s vis %s tag %s mode %d pos %s ground %.2f up %.2f hits %d hitp0 %s comp %s sleeping %s" % [v.id, v.vis.position.snappedf(0.01), v.owner_tag, v.mode, v.global_position.snappedf(0.01), gy, v.global_basis.y.y, v.on_ground, v.hitp[0], v.comp, v.sleeping])
+			"ped":                                  # ped look x z [team] [gun] : somebody in front of the player
+				var at := _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.0, float(a[3]))); var lk: Dictionary = Looks.police(3) if a[1] == "cop" else (Looks.tallyman(randi()) if a[1] == "tally" else (Looks.cast(a[1]) if a[1] != "any" else Looks.random(randi(), "midtown"))); var p: Ped = Game.crowd.spawn(lk, at, Ped.STAND); p.yaw = pl.yaw + PI; p.want = p.yaw; p.keep = true
+				if a.size() > 4: p.team = a[4]
+				if a.size() > 5: p.arm(a[5]); p.foe = pl; p.state = Ped.CHASE; p.hp0 = 90.0; p.hp = 90.0; p.tag = "hostile"
 			"road":                                 # road x z [kind]: stand (or sit in a car) on the nearest lane, facing along it
 				var q := Vector3(float(a[1]), 0, float(a[2])); q.y = Game.world.height(q.x, q.z); var e: Array = Game.nav.nearest_lane(q, Vector3.ZERO, 80.0); var d: Vector3 = e[4]; await main.place(e[3], atan2(d.x, d.z))
 				if a.size() > 3:
@@ -53,6 +74,7 @@ func _run() -> void:
 					for x in st: x[0].process_mode = x[1]
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
+func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)
 func _ms() -> float:
 	for i in 3: await get_tree().process_frame
 	var t := Time.get_ticks_usec()

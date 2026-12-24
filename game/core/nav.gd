@@ -80,6 +80,23 @@ func route(a: Vector3, b: Vector3, heading := Vector3.ZERO) -> PackedVector3Arra
 			for x in exits(l): if x[0] == ids[i + 1]: r.append_array(turn_path(x[2])); break
 	r.append(e[3]); return r
 func walk_route(a: Vector3, b: Vector3) -> PackedVector3Array: var i := near_walk(a, 2); var j := near_walk(b, 2); return foot.get_point_path(i, j) if i >= 0 and j >= 0 else PackedVector3Array()
+## Named places. extra(key) = position of a special spot such as "spawn" or "door"
+var pois := []
+func _pois() -> void:
+	for q in g.places.poi: var d: Dictionary = q.duplicate(); d.pos = Vector3(float(q.x), float(q.get("y", 0.0)), float(q.z)); d.yaw = float(q.get("yaw", 0.0)); d.district = district(d.pos); pois.append(d)
+func all(kind: String) -> Array:
+	if pois.is_empty(): _pois()
+	return pois.filter(func(q): return q.kind == kind)
+func named(n: String) -> Dictionary:
+	if pois.is_empty(): _pois()
+	for q in pois: if q.name == n: return q
+	return {}
+static func spot(q: Dictionary, key: String) -> Vector3: var v = q.get(key); return Vector3(float(v[0]), float(v[1]), float(v[2])) if v is Array and v.size() > 2 else q.pos
+func poi(kind: String, near: Vector3) -> Dictionary:
+	var best := {}; var bd := 1e9
+	for q in all(kind): var d: float = q.pos.distance_to(near); if d < bd: bd = d; best = q
+	if best.is_empty(): return {pos = near, yaw = 0.0, name = ""}
+	var r := best.duplicate(); r.pos = spot(best, "spawn") if best.has("spawn") else best.pos + Vector3(sin(best.yaw), 0, cos(best.yaw)) * 2.6; return r
 ## 0 green, 1 amber, 2 red for a signal node and road axis (0 = north-south); same formula as the lamps' shader
 static func light(clock: float, offset: float, axis: int) -> int: var t := fmod(clock + offset + axis * 20.0, 40.0); return 0 if t < 16.0 else (1 if t < 19.0 else 2)
 static func light_t(clock: float, offset: float, axis: int) -> float: return fmod(clock + offset + axis * 20.0, 40.0)

@@ -70,7 +70,7 @@ func set_mode_(m: int, vel := Vector3.ZERO) -> void:
 	if m == ROAD: freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC; freeze = true; set_physics_process(false)
 	elif m == PHYS: freeze = false; linear_velocity = vel; angular_velocity = Vector3.ZERO; _last_v = vel; sleeping = false; set_physics_process(true); still = 0.0
 	else: freeze = true; visible = false; process_mode = Node.PROCESS_MODE_DISABLED; live.erase(self); position = Vector3(0, -500, 0)
-func park() -> void: engine = false; still = 9.0; linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; sleeping = true; set_physics_process(false)
+func park() -> void: engine = false; hb = true; thr = 0.0; still = 0.3; linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; set_physics_process(true)      # settles on its springs, then falls asleep by itself
 func reset_damage() -> void:
 	hp = hp0; fire = 0; burnt = 0; dead = false; gone = 0; glass = 0; dents.clear(); hurt = [0.0, 0.0, 0.0, 0.0]; door = [0.0, 0.0, 0.0, 0.0]; door_to = [0.0, 0.0, 0.0, 0.0]; loose_door = [false, false, false, false]; lid = [0.0, 0.0, 0.0, 0.0]; loose_lid = [false, false]; tyre = [1.0, 1.0, 1.0, 1.0]; _dirty = true
 	for i in 6: mi.set_instance_shader_parameter("i_d%d" % i, Vector4.ZERO)
@@ -84,6 +84,9 @@ func mid_z() -> float: return (float(M.L[0]) + float(M.get("L2", M.L)[1])) * 0.5
 func _physics_process(dt: float) -> void:
 	if mode != PHYS: return
 	if sleeping: set_physics_process(false); return
+	if on_ground == 0 and linear_velocity.length_squared() < 4.0 and Engine.get_physics_frames() % 20 == 0:      # squeezed through the road by something: back up
+		var up_ := Game.ray(global_position + Vector3(0, 2.6, 0), global_position, 1)
+		if up_.size() and up_.normal.y > 0.7 and up_.position.y > global_position.y + 0.3: global_position.y = up_.position.y + 0.25; linear_velocity = Vector3.ZERO; reset_physics_interpolation()
 	if brain and brain.has_method("drive"): brain.drive(self, dt)
 	var b := global_basis; var up := b.y; var fwd := b.z; var v := linear_velocity; var com := global_transform * center_of_mass; var g := 13.5; var w2 := pow(TAU * float(T.hz), 2.0); var damp := 2.0 * 0.42 * TAU * float(T.hz); speed = v.dot(fwd); var av := absf(speed); var space := get_world_3d().direct_space_state
 	_acc = _acc.lerp((v - _last_v) / dt, 0.25); _last_v = v
@@ -246,6 +249,7 @@ func explode(by: Object = null) -> void:
 	for p in [1, 2, 5, 6, 3, 4]: if randf() < 0.62 and not (p in [3, 4] and int(M.seats) < 4): drop(p)
 	linear_velocity += Vector3(randf_range(-1.5, 1.5), 6.2, randf_range(-1.5, 1.5)); angular_velocity += Vector3(randf_range(-2.4, 2.4), randf_range(-1, 1), randf_range(-2.8, 2.8)); _dirty = true; wrecked.emit(self)
 	if Game.fx: Game.fx.explosion(global_position + Vector3(0, 0.8, 0), 7.5, 420.0, last_by, self)
+func set_col() -> void: mi.set_instance_shader_parameter("i_paint", paint); mi.set_instance_shader_parameter("i_paint2", paint2)
 func fix() -> void: reset_damage(); hp = hp0; _dirty = true
 # ------------------------------------------------------------------ looks
 func _process(dt: float) -> void:

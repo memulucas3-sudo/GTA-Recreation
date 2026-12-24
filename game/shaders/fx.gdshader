@@ -19,10 +19,10 @@ void vertex() {
 }
 void fragment() {
 	vec3 t = texture(tex, uv).rgb; float a = k.x; vec3 c; float al;
-	if (k.y < 0.5) { float in_ = min(a * 9.0, 1.0); al = smoothstep(a * 0.55, a * 0.55 + 0.45, t.r * (0.55 + 0.75 * t.b)) * tint.a * in_ * (1.0 - a * a) * k.w; c = tint.rgb * mix(shd, lit, t.g) * al; }
+	if (k.y < 0.5) { float er = a * 0.8; al = clamp((t.r - er * (1.0 - t.b) * 0.9) / (1.0 - er * 0.45), 0.0, 1.0); al *= tint.a * min(a * 9.0, 1.0) * (1.0 - a * a) * k.w; c = tint.rgb * mix(shd, lit, t.g) * al; }
 	else if (k.y < 1.5) {
-		float h = t.r * (0.50 + 0.9 * t.b) * (1.22 - a * 1.15) + (t.g - 0.5) * 0.25 * (1.0 - a); al = smoothstep(0.10, 0.42, h) * min(a * 14.0, 1.0) * tint.a * k.w; float hot = clamp((h - 0.22) * 1.55, 0.0, 1.0);
-		vec3 fire = mix(vec3(0.55, 0.05, 0.004), vec3(1.0, 0.36, 0.05), smoothstep(0.05, 0.40, hot)); fire = mix(fire, vec3(1.0, 0.82, 0.38), smoothstep(0.38, 0.85, hot)); float smoke = 1.0 - smoothstep(0.02, 0.24, hot); c = mix(fire * k.z * (0.35 + 1.4 * hot), tint.rgb * mix(shd, lit, t.g) * 0.5, smoke) * al; al *= mix(0.35, 0.95, smoke); }
+		float er = a * 0.75; al = clamp((t.r - er * (1.0 - t.b) * 0.9) / (1.0 - er * 0.5), 0.0, 1.0) * min(a * 14.0, 1.0) * tint.a * k.w * (1.0 - a * a * a); float hot = clamp((t.g * 0.62 + t.b * 0.45) * 1.55 - a * 1.35 + 0.02, 0.0, 1.0) * smoothstep(0.0, 0.35, t.r);
+		vec3 fire = mix(vec3(0.42, 0.03, 0.002), vec3(1.0, 0.27, 0.03), smoothstep(0.05, 0.42, hot)); fire = mix(fire, vec3(1.0, 0.68, 0.24), smoothstep(0.40, 0.78, hot)); fire = mix(fire, vec3(1.0, 0.92, 0.66), smoothstep(0.80, 1.0, hot)); float smoke = 1.0 - smoothstep(0.03, 0.34, hot); c = mix(fire * k.z * (0.35 + 1.4 * hot), tint.rgb * mix(shd, lit, t.g) * 0.5, smoke) * al; al *= mix(0.35, 0.95, smoke); }
 	else if (k.y < 2.5) { float f = (1.0 - a) * tint.a; c = (tint.rgb * t.r + vec3(0.75) * t.g * t.r) * f * k.z; al = 0.0; }
 	else { al = smoothstep(0.25, 0.5, t.r) * tint.a * (1.0 - smoothstep(0.7, 1.0, a)); c = tint.rgb * mix(shd, lit, t.g) * al * k.z; }
 	ALBEDO = c; ALPHA = al;

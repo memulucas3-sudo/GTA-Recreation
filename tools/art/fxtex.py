@@ -16,11 +16,26 @@ def puff(seed, k=0.5, f=3, lumps=22, rad=0.70):
     for i in range(lumps): a = g.uniform(0, 2 * np.pi); q = rad * 0.86 * np.sqrt(g.uniform()); s = g.uniform(0.34, 0.62) * rad; e = np.hypot(x - q * np.cos(a), y - q * np.sin(a)); d = np.maximum(d, np.clip(1 - (e / s) ** 2, 0, 1) ** 0.7 * g.uniform(0.8, 1))
     n = noise(f, seed + 50); d = gf(d, 5); d = np.clip(d * (1 + k * n * 0.55), 0, 1.2); e = np.clip((0.97 - R) / 0.25, 0, 1); return np.clip(d * e, 0, 1)
 C = {}
-for i, (s, k) in enumerate(((3, 0.5), (8, 0.65), (14, 0.9))): d = puff(s, k, 3 + i); C[i] = (d, light(d), nz(noise(5, s + 9)))
-d = np.clip(1 - R, 0, 1) ** 1.4 * (0.75 + 0.25 * nz(noise(4, 21))); C[3] = (d, light(d, 3), nz(noise(6, 22)))
-for i, s in ((4, 31), (5, 37)): d = puff(s, 0.8, 4, 20, 0.66); m = nz(noise(4, s + 3)); C[i] = (d, np.clip(m * 0.9 + 0.1, 0, 1), nz(noise(6, s + 5)))
+# Real little clouds: a 3D density field seen from the front, lit from above through its own smoke.
+from scipy.ndimage import zoom
+M = 112; gz, gy_, gx_ = np.mgrid[0:M, 0:M, 0:M] / (M - 1) * 2 - 1
+def fbm3(seed, f=3, oct=5, billow=False):
+    g = np.random.default_rng(seed); o = np.zeros((M, M, M)); a = 1.0; t = 0
+    for k in range(oct):
+        m = min(f * 2 ** k + 1, M); G = g.standard_normal((m, m, m)); z = zoom(G, M / m, order=3 if m < 40 else 1, mode='nearest', grid_mode=False)[:M, :M, :M]; o += a * ((1 - np.abs(z) * 1.25) if billow else z); t += a; a *= 0.52
+    return o / t
+def cloud(seed, amp=0.5, f=3, billow=False, lumps=9, rad=0.60, k=11.0, ks=7.0, flat=1.0):
+    g = np.random.default_rng(seed); d = np.full((M, M, M), -1.0)
+    for i in range(lumps):
+        v = g.normal(size=3); v /= np.linalg.norm(v); q = rad * 0.62 * g.uniform() ** 0.4; s = rad * g.uniform(0.42, 0.70); c = v * q; e = np.sqrt((gx_ - c[0]) ** 2 + ((gy_ - c[1]) / flat) ** 2 + (gz - c[2]) ** 2); d = np.maximum(d, 1 - e / s) if i == 0 else np.log(np.exp(6 * d) + np.exp(6 * (1 - e / s))) / 6
+    n = fbm3(seed + 100, f, 5, billow); r_ = np.sqrt(gx_ ** 2 + gy_ ** 2 + gz ** 2); d = np.clip(d + amp * n - 0.02, 0, 0.62) * np.clip((0.96 - r_) / 0.22, 0, 1); d = d * k / M * 4
+    sh = np.cumsum(d, 1) * ks / k * 2.2 + np.cumsum(d, 0) * 0.35; li = 0.62 * np.exp(-sh) + 0.38 * np.exp(-sh * 0.22); T = np.exp(-np.cumsum(d, 0) + d); w = T * (1 - np.exp(-d)); al = 1 - np.exp(-d.sum(0)); L = (w * li).sum(0) / np.maximum(w.sum(0), 1e-4)
+    up = lambda q: np.asarray(Image.fromarray(q.astype('f4')).resize((N, N), Image.BICUBIC)); al, L = up(al), up(L); m = al > 0.03; L = np.where(m, L, 0.6); return np.clip(al, 0, 1), np.clip(0.08 + 0.95 * L, 0, 1), d
+for i, (sd, am, f, bi) in enumerate(((3, 0.55, 3, False), (9, 0.62, 4, False), (15, 0.75, 3, True))): d, l, _ = cloud(sd, am, f, bi, 9 + i * 2); C[i] = (d, l, nz(noise(4, sd + 9)))
+d, l, _ = cloud(25, 0.42, 3, False, 7, 0.66, 3.6, 3.0); C[3] = (d, l, nz(noise(5, 22)))
+for i, sd in ((4, 31), (5, 37)): d, l, v = cloud(sd, 1.0, 3, True, 8, 0.62, 5.0); h_ = (v * np.exp(-np.cumsum(v, 0) * 0.9)).max(0); C[i] = (d, nz(np.asarray(Image.fromarray((h_ + 0.35 * v[M // 3:M // 2].max(0)).astype('f4')).resize((N, N), Image.BICUBIC))), nz(noise(6, sd + 5)))
 w = 0.42 * np.clip(1 - (0.5 - y * 0.5) ** 1.5, 0, 1) * (0.6 + 0.4 * np.clip((y + 1) * 0.9, 0, 1)); q = x + 0.16 * noise(3, 44) * np.clip(0.9 - y, 0, 2) * 0.6; d = np.clip(1 - (q / np.maximum(w, 0.01)) ** 2, 0, 1) * np.clip((1 - y) * 3, 0, 1) * np.clip((y + 1) * 2.2, 0, 1); C[6] = (gf(d, 3), np.clip((y + 1) * 0.6, 0, 1), nz(noise(5, 45)))
-d = puff(52, 0.5, 5, 26, 0.72); C[7] = (np.clip(d * 1.2, 0, 1), np.clip(1 - R, 0, 1), nz(noise(7, 53)))
+d, l, v = cloud(52, 0.85, 3, True, 13, 0.64, 16.0); C[7] = (d, nz(np.asarray(Image.fromarray((v * np.exp(-np.cumsum(v, 0) * 0.5)).sum(0).astype('f4')).resize((N, N), Image.BICUBIC))) * 0.7 + 0.3 * l, nz(noise(6, 53)))
 d = np.exp(-(y / 0.10) ** 2) * np.clip(1 - np.abs(x), 0, 1) ** 0.7; C[8] = (d, np.exp(-(y / 0.045) ** 2) * np.clip(1 - np.abs(x), 0, 1), np.ones((N, N)))
 d = np.clip(1 - R, 0, 1) ** 2.2; C[9] = (d, d, np.ones((N, N)))
 a = np.arctan2(y, x); st = 0.35 + 0.65 * np.abs(np.cos(a * 2.5 + 0.4)) ** 6 * (0.7 + 0.3 * np.cos(a * 3 + 1)); d = np.clip(1 - R / np.maximum(st, 0.05), 0, 1) ** 0.8; C[10] = (np.clip(gf(d, 2) * 1.3, 0, 1), np.clip(1 - R * 1.8, 0, 1), np.ones((N, N)))

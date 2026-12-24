@@ -82,6 +82,16 @@ func hit_by(v: Vehicle, p: Ped, vel: Vector3, s: float) -> void:
 	if p.state != Ped.DEAD and p.state != Ped.DOWN: p.knock(push)
 	if v.mode == Vehicle.PHYS: v.linear_velocity *= 0.97 if v.mass > 1000 else 0.8
 	if v.brain is RoadCar: v.brain.shock = 3.0
+## Passengers: seats 1..3 of any vehicle
+func ride(p: Ped, v: Vehicle, i: int) -> void:
+	p.state = Ped.RIDE; p.seat_v = v; v.riders[i] = p; p.cs.disabled = true; p.vel = Vector3.ZERO; p.remove_child(p.rig); v.vis.add_child(p.rig); p.rig.transform = Transform3D(Basis(), v.seat(i)); p.rig.play("ride" if v.kind != "bike" else "bike", 0.0); p.rig.advance(0.01); p.rig.reset_physics_interpolation()
+	if p.gun_node: p.gun_node.get_parent().visible = false
+	if p.rig.mod: p.rig.mod.stop(0.0)
+	v.set_door(i, 0.7); get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(v): v.set_door(i, 0.0))
+func unride(p: Ped, st := Ped.STAND) -> void:
+	var v := p.seat_v; if v == null: return
+	var i: int = v.riders.find_key(p) if v.riders.find_key(p) != null else 1; v.riders.erase(i); v.vis.remove_child(p.rig); p.add_child(p.rig); p.rig.transform = Transform3D(); p.seat_v = null; var s := v.door_spot(i); var h := Game.ray(s + Vector3(0, 1.2, 0), s - Vector3(0, 3, 0), 1); p.global_position = h.position if h.size() else s; p.ground = p.global_position.y; p.yaw = v.global_rotation.y; p.want = p.yaw; p.rotation.y = p.yaw; p.cs.disabled = false; p.state = st; p.rig.play(p.idle_clip, 0.0); p.reset_physics_interpolation(); p.rig.reset_physics_interpolation(); v.set_door(i, 0.8); get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(v): v.set_door(i, 0.0))
+	if p.gun_node: p.gun_node.get_parent().visible = true
 func ragdoll(p, push: Vector3) -> Ragdoll:
 	if p.global_position.distance_to(center) > 60.0: return null
 	if dolls.size() >= max_dolls: var o := dolls[0]; if is_instance_valid(o) and o.live: o._settle()
@@ -97,6 +107,7 @@ func on_death(p: Ped, by: Object) -> void:
 	if corpses.size() > 8: var o := corpses[0]; if not o.keep and not _seen(o.global_position): remove(o)
 	if p.cash > 0 and by == Game.player and Game.arms: Game.arms.drop_cash(p.global_position, p.cash)
 	alarm(p.global_position, 22.0, 1.2)
+	if Game.fx: get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(p) and p.state == Ped.DEAD: Game.fx.pool(p.rig.bone("spine2").origin))
 ## Frighten everyone around a point
 func alarm(at: Vector3, r: float, k := 1.0) -> void: for p in peds: if p.team == "civ" and not p.busy() and not (p.keep and p.state == Ped.SCENE) and p.global_position.distance_to(at) < r: p.scare(at, k)
 func road_rage(c: RoadCar, dv: float) -> void:
