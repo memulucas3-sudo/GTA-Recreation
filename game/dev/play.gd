@@ -100,6 +100,8 @@ func _run() -> void:
 				var c: FollowCam = main.cam; c.cine = a[1] != "off"
 				if c.cine:
 					var o := Vector3(float(a[2]), float(a[3]), float(a[4])); c.position = pl.global_position + Basis(Vector3.UP, pl.yaw) * o if a[1] == "~" else o; c.rotation = Vector3(deg_to_rad(float(a[6])), deg_to_rad(float(a[5])) + (pl.yaw if a[1] == "~" else 0.0), 0); c.fov = float(a[7]) if a.size() > 7 else 60.0
+			"viewto":                               # free camera aimed at a thing: viewto dx dy dz fov expression
+				var ev := Expression.new(); ev.parse(" ".join(a.slice(5)), ["pl", "Game", "main"]); var tp: Vector3 = ev.execute([pl, Game, main], self); var vc: FollowCam = main.cam; vc.cine = true; vc.position = tp + Vector3(float(a[1]), float(a[2]), float(a[3])); vc.look_at(tp); vc.fov = float(a[4]); print("viewto ", tp.snappedf(0.1))
 			"prof":
 				var N: Dictionary = {"traffic": Game.traffic, "crowd": Game.crowd, "peds": null, "vehicles": null, "player": pl, "cam": main.cam, "world": main.world, "props": main.world.props, "sky": main.world.sky, "hud": Game.hud, "fx": Game.fx}; var base := await _ms(); print("frame %.2f ms" % base)
 				for k in N:
@@ -109,6 +111,9 @@ func _run() -> void:
 					for x in st: x[0].process_mode = x[1]
 			"cost": await _cost()
 			"quality": Store.set_.quality = int(a[1]); Store.apply(false); print("quality ", a[1])
+			"buttons": await _buttons(a[1] if a.size() > 1 else "")
+			"own":                                  # sit in a car that belongs to the player: own kind x z
+				var ov: Vehicle = Game.traffic.take(a[1], Transform3D(Basis(Vector3.UP, pl.yaw), _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0, float(a[3])))), Vehicle.PHYS, Color("#1d3a5f")); ov.owner_tag = "player"; pl._board(ov); pl._sit(ov); await get_tree().physics_frame; print("own ", ov.label(), " state ", pl.state, " held ", Game.econ.hold_car() == ov)
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
 func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)
@@ -135,3 +140,37 @@ func _cost() -> void:
 		var q := await _ri(); for n in L: n.visible = true
 		print("COST %-14s seen %4d draws %7d tris   shadow %4d draws %7d tris" % [g, b[0] - q[0], b[1] - q[1], b[2] - q[2], b[3] - q[3]])
 	get_tree().paused = false
+## Opens every counter and presses each of its buttons in turn; script errors show up in the log. only = one kind of place, or "screens"
+func _buttons(only: String) -> void:
+	var U = Game.hud.screens; var pl: Player = main.pl; var seen := {}; var J := []; Game.nav.all("food")
+	for q in Game.nav.pois:
+		var k: String = {"station": "police", "hospital": "clinic"}.get(q.kind, q.kind)
+		if not U.shops.has_method("s_" + k) or seen.has(q.kind) or not (only == "" or only == q.kind): continue
+		seen[q.kind] = true; J.append([q.kind, func(): U.shops.shop(q)])
+	for n in ["phone", "jobs", "record", "ledger", "news", "property", "bank", "card", "taxi", "settings", "pause", "map", "wheel", "sleep"]:
+		if only in ["", "screens", n]: J.append([n, func(): U.show_(n)])
+	for n in Econ.POSTS:
+		if only in ["", "screens", "markets"]: J.append([n, func(): U.shops.market(n)])
+	for j in J:
+		var i := 0; var L := PackedStringArray()
+		while i < 60:
+			Game.econ.cash = maxf(Game.econ.cash, 70000.0)
+			if U.open_: U.close()
+			for q in 2: await get_tree().process_frame
+			j[1].call(); for q in 2: await get_tree().process_frame
+			var B: Array = U.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+			if i >= B.size(): break
+			var b: Button = B[i]; var c0: float = Game.econ.cash; var t := _text(b); i += 1
+			if t in ["Quit", "Leave the game", "Main menu", "Quit to title", "Load game", "Leave", "Photo", "Photo mode", "Save and quit", "Quit game"]: L.append(t + " (skipped)"); continue
+			b.grab_focus(); await get_tree().process_frame; b.pressed.emit()
+			for q in 4: await get_tree().process_frame
+			var w := 0.0
+			while pl.input.locked and not U.open_ and w < 6.0: await get_tree().physics_frame; w += 1.0 / 60.0
+			L.append("%s %+d%s" % [t, int(Game.econ.cash - c0), "" if U.open_ else " (closes)"])
+		if U.open_: U.close()
+		await get_tree().process_frame
+		print("BUTTONS ", j[0], " ", L.size(), ": ", " | ".join(L))
+func _text(b: Button) -> String:
+	if b.text: return b.text
+	for l in b.find_children("*", "Label", true, false): if l.text: return l.text
+	return "?"

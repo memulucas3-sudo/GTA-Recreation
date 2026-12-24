@@ -122,7 +122,7 @@ var toward := 0.0; var rungs := []
 ## The quay ladders hang on a wall that faces west: [x of the wall, height of the quay, z]
 func near_ladder() -> Array:
 	for q: Array in Game.nav.g.places.get("ladders", []) if Game.nav else []:
-		if absf(global_position.x - float(q[0])) < 3.0 and absf(global_position.z - float(q[2])) < 2.4: return q
+		if absf(global_position.x - float(q[0])) < 3.8 and absf(global_position.z - float(q[2])) < 2.8: return q
 	return []
 func climb_ladder(q: Array) -> void:
 	rungs = q; state = CLIMB; act_t = 0.0; toward = 0.0; velocity = Vector3.ZERO; cs.disabled = true; yaw = PI * 0.5; want = yaw; rig.upper().stop(0.1); rig.play("ladder", 0.25, 1.0, true); rig.position.y = 0.0; if Game.audio: Game.audio.at("splash", global_position, -8.0)

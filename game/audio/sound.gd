@@ -38,7 +38,7 @@ func _ready() -> void:
 func _load(n: String) -> void:
 	var s: AudioStreamWAV = load(DIR + n + ".wav")
 	if s == null: return
-	if n.ends_with("_l") or n.begins_with("e_"): s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate)
+	if n.ends_with("_l") or n.begins_with("e_"): s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = maxi(roundi(s.get_length() * s.mix_rate) - 2, 1)      # the mixer reads the end sample too: it has to lie inside the sound, or Android stops the game
 	lib[n] = s
 func _p3(bus: String) -> AudioStreamPlayer3D: var p := AudioStreamPlayer3D.new(); p.bus = bus; p.attenuation_filter_cutoff_hz = 3200.0; p.attenuation_filter_db = -20.0; p.panning_strength = 0.9; hold.add_child(p); return p
 ## Two and a half seconds of the paint gun

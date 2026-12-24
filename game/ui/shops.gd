@@ -64,8 +64,13 @@ func wardrobe(sell: bool) -> void:
 	stage(P.global_position + Vector3(0, 0.95, 0), 2.7, 0.35, P.yaw + 0.25, 0.9)
 	for w in WEAR[P.who]:
 		var mine: bool = w[0] in E.outfits; if not sell and not mine: continue
-		var pr := E.price(w[2], "clothes", at()) if sell else 0.0; var b: UI.Btn = S.item(c, w[1], "Wearing it" if E.wearing == w[0] else ("Yours" if mine else ""), "" if mine else UI.money(pr), func(): if mine or E.pay(pr, w[1], "clothes"): (E.outfits.append(w[0]) if not mine else null); E.wearing = w[0]; dress0 = look_of(w); P.dress(dress0); S.again())
+		var pr := E.price(w[2], "clothes", at()) if sell else 0.0; var b: UI.Btn = S.item(c, w[1], "Wearing it" if E.wearing == w[0] else ("Yours" if mine else ""), "" if mine else UI.money(pr), _wear.bind(w, pr))
 		b.focus_entered.connect(func(): P.dress(look_of(w)))
+func _wear(w: Array, pr: float) -> void:
+	if not w[0] in E.outfits:
+		if not E.pay(pr, w[1], "clothes"): return
+		E.outfits.append(w[0])
+	E.wearing = w[0]; dress0 = look_of(w); P.dress(dress0); S.again()
 func current_look() -> Dictionary:
 	for w in WEAR[P.who]: if w[0] == E.wearing: return look_of(w)
 	return Looks.cast(P.who)
@@ -74,8 +79,16 @@ func s_paint() -> void:
 	stage(car.global_position + Vector3(0, 0.6, 0), 6.2, 1.7, car.global_rotation.y + 0.7, 0.8); var was := [car.paint]; var hot: bool = Game.law.level > 0; if hot: S.para(v, "Police are looking for this car. New paint, and they're looking for a different one." if Game.law.searching else "Not with the police right outside. Lose them first.", 19, UI.BRASS)
 	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); v.add_child(g); var pr := E.price(140, "paint", at()); var sel := [car.paint]
 	for k in COLOURS: var b := UI.btn("", func(): car.paint = Color(k[1]); sel[0] = car.paint; car._dirty = true; car.set_col(), "", 54); b.custom_minimum_size.x = 98; var sb := UI.box(Color(k[1]), 9, 2); b.add_theme_stylebox_override("normal", sb); b.add_theme_stylebox_override("hover", sb); b.add_theme_stylebox_override("pressed", sb); b.tint = UI.SALT; g.add_child(b)
-	S.item(v, "Paint it", "Includes a repair", UI.money(pr), func(): if E.pay(pr, "Respray", "car"): car.fix(); car.dirt = 0.0; was[0] = sel[0]; car.set_meta("painted", 1); (Game.audio.spray(car.global_position) if Game.audio else null); (Game.law.clear() if hot else null); S.close(), UI.tex("check"), hot and not Game.law.searching)
+	S.item(v, "Paint it", "Includes a repair", UI.money(pr), func(): if E.pay(pr, "Respray", "car"): was[0] = sel[0]; _sprayed(car, hot); S.close(), UI.tex("check"), hot and not Game.law.searching)
 	pick = {undo = func(): car.paint = was[0]; car.set_col()}; S.closed.connect(func(): if is_instance_valid(car): car.paint = was[0]; car._dirty = true; car.set_col(), CONNECT_ONE_SHOT)
+func _sprayed(car: Vehicle, hot: bool) -> void:
+	car.fix(); car.dirt = 0.0; car.set_meta("painted", 1)
+	if Game.audio: Game.audio.spray(car.global_position)
+	if hot: Game.law.clear()
+## Out of the car first, then it goes
+func _part_with(car: Vehicle) -> void:
+	if P.car == car: P.leave_car(true)
+	Game.traffic.give(car)
 func s_garage() -> void:
 	if tab == "wardrobe": tab = ""; wardrobe(false); return
 	var car := E.hold_car(); var v: VBoxContainer = S.panel(560, q.name, say("garage"), 1, "wrench", true); var c: VBoxContainer = S.scroll(v)
@@ -95,7 +108,7 @@ func bring(g: Dictionary, p: Vector3) -> Vehicle:
 	v.hp = v.hp0 * float(g.get("hp", 1.0)); v.owner_tag = "mine"; v.set_col(); v.park(); Game.hud.blip("mine", v, "car", UI.TIDE, false, "Your " + v.label()); return v
 func s_dealer() -> void:
 	var v: VBoxContainer = S.panel(520, "Brandt Motors", say("dealer"), 1, "car", true); var c: VBoxContainer = S.scroll(v); var a: Dictionary = Game.nav.poi("dealer", P.global_position); var f := Vector3(sin(a.yaw), 0, cos(a.yaw)); var show_at: Vector3 = a.pos + f * 2.4; var mine := E.hold_car()
-	if mine and mine.owner_tag == "mine": var w := roundf(Vehicle.PRICE.get(mine.id, 9000) * 0.55 * lerpf(0.4, 1.0, mine.hp / mine.hp0) / 50.0) * 50.0; S.item(c, "Sell your " + mine.label(), "With papers", UI.money(w), func(): (P.leave_car(true) if P.car == mine else null); Game.traffic.give(mine); E.earn(w, "Sold " + mine.label(), "car"); S.again(), UI.tex("swap"), false, UI.GREEN)
+	if mine and mine.owner_tag == "mine": var w := roundf(Vehicle.PRICE.get(mine.id, 9000) * 0.55 * lerpf(0.4, 1.0, mine.hp / mine.hp0) / 50.0) * 50.0; S.item(c, "Sell your " + mine.label(), "With papers", UI.money(w), func(): _part_with(mine); E.earn(w, "Sold " + mine.label(), "car"); S.again(), UI.tex("swap"), false, UI.GREEN)
 	for n in CARS:
 		var pr := E.price(Vehicle.PRICE[n], "dealer"); var T: Dictionary = Vehicle.TUNE[Vehicle.kind_res(n).meta.kind].duplicate(); T.merge(Vehicle.ONLY.get(n, {}), true); var b: UI.Btn = S.item(c, Vehicle.LABEL[n], "%d km/h   holds %d crates" % [int(float(T.top) * 3.6), Econ.CARGO.get(Vehicle.kind_res(n).meta.kind, 8)], UI.money(pr), buy_car.bind(n, pr, a, show_at))
 		b.focus_entered.connect(preview.bind(n, show_at, a.yaw))
@@ -109,11 +122,14 @@ func buy_car(n: String, pr: float, _a: Dictionary, p: Vector3) -> void:
 	demo.owner_tag = "mine"; Game.hud.blip("mine", demo, "car", UI.TIDE, false, "Your " + demo.label()); demo = null; S.close(); Game.hud.big("YOURS", Vehicle.LABEL[n], 3.0, UI.BRASS)
 func s_pawn() -> void:
 	var v: VBoxContainer = S.panel(540, "Pilot Pawn", say("pawn"), 1, "tag", true); var c: VBoxContainer = S.scroll(v); var car := E.hold_car()
-	if car and car.owner_tag == "player": var w := roundf(Vehicle.PRICE.get(car.id, 9000) * 0.14 * lerpf(0.3, 1.0, car.hp / car.hp0) / 10.0) * 10.0; S.item(c, "Sell the %s outside" % car.label(), "No papers, no questions", UI.money(w), func(): (P.leave_car(true) if P.car == car else null); Game.traffic.give(car); E.earn(w, "Sold a car, no papers", "crime"); S.again(), UI.tex("car"), false, UI.GREEN)
+	if car and car.owner_tag == "player": var w := roundf(Vehicle.PRICE.get(car.id, 9000) * 0.14 * lerpf(0.3, 1.0, car.hp / car.hp0) / 10.0) * 10.0; S.item(c, "Sell the %s outside" % car.label(), "No papers, no questions", UI.money(w), func(): _part_with(car); E.earn(w, "Sold a car, no papers", "crime"); S.again(), UI.tex("car"), false, UI.GREEN)
 	for n in P.guns.keys():
 		if n == "fist": continue
-		var I: Dictionary = Arms.INFO[n]; var w := roundf(I.price * 0.4); S.item(c, "Sell " + I.label, "", UI.money(w), func(): P.guns.erase(n); (P.select("fist") if P.gun == n else null); E.earn(w, "Sold " + I.label, "weapons"); S.again(), UI.arm_tex(n), false, UI.GREEN)
+		var I: Dictionary = Arms.INFO[n]; var w := roundf(I.price * 0.4); S.item(c, "Sell " + I.label, "", UI.money(w), func(): _sell_gun(n, w); S.again(), UI.arm_tex(n), false, UI.GREEN)
 	for n in ["bat", "crowbar", "wrench", "pistol"]: if not P.guns.has(n): var I: Dictionary = Arms.INFO[n]; var pr := roundf(I.price * 0.8); S.item(c, I.label, "Second hand", UI.money(pr), func(): if E.pay(pr, I.label, "weapons"): P.give_gun(n, 15, true); S.again(), UI.arm_tex(n))
+func _sell_gun(n: String, w: float) -> void:
+	P.guns.erase(n); E.earn(w, "Sold " + Arms.INFO[n].label, "weapons")
+	if P.gun == n: P.select("fist")
 func s_pharmacy() -> void:
 	var v: VBoxContainer = S.panel(500, "Tidewell Pharmacy", say("clinic"), 1, "pill", true); var k := 0.5 if E.card.tier >= 3 else 1.0; var a := E.price(18 * k, "clinic"); var b := E.price(55 * k, "clinic")
 	S.item(v, "Painkillers", "+25 health now", UI.money(a), func(): if P.hp < P.max_hp and E.pay(a, "Painkillers", "health"): P.hp = minf(P.hp + 25, P.max_hp); S.cash_now(), UI.tex("pill")); S.item(v, "Medkit to go", "+60 health when you need it. You carry %d of 5" % E.meds, UI.money(b), func(): if E.meds < 5 and E.pay(b, "Medkit", "health"): E.meds += 1; S.again(), UI.arm_tex("medkit"), E.meds >= 5); S.para(v, "Use medkits from the weapon ring.")
@@ -146,7 +162,7 @@ func s_biz() -> void:
 	else:
 		var o: Dictionary = E.own[n]; S.row(v, "Takings per day", UI.money(E.daily(n)), UI.GREEN); S.row(v, "How business is going", "Slow" if o.mood < 0.8 else ("Busy" if o.mood > 1.2 else "Steady")); S.item(v, "Empty the till", "It fills up after four days", UI.money(o.till), func(): E.collect(n); S.again(), UI.tex("cash"), o.till < 1.0, UI.GREEN); var up: float = roundf(Econ.BIZ[n][0] * 0.4 * o.lv / 50.0) * 50.0
 		S.item(v, "Refurbish  level %d" % o.lv, "45% more a day", UI.money(up) if o.lv < 3 else "Done", func(): if E.pay(up, n + " refurbishment", "property"): o.lv += 1; S.again(), UI.tex("wrench"), o.lv >= 3); S.item(v, "Hire a manager", "Pays the takings into your bank, keeps 12%", UI.money(1500) if not o.mgr else "Hired", func(): if E.pay(1500, "Manager", "property"): o.mgr = true; S.again(), UI.tex("bank"), o.mgr); S.item(v, "Hire a guard", "Keeps the Tallymen out of the till", UI.money(900) if not o.guard else "Hired", func(): if E.pay(900, "Guard", "property"): o.guard = true; S.again(), UI.tex("shield"), o.guard)
-	if n == "Redline Tyres": var car := E.hold_car(); if car and car.owner_tag == "player": var w := roundf(Vehicle.PRICE.get(car.id, 9000) * 0.2 * lerpf(0.3, 1.0, car.hp / car.hp0) / 10.0) * 10.0; S.item(v, "Sell the %s for parts" % car.label(), "No papers, no questions", UI.money(w), func(): (P.leave_car(true) if P.car == car else null); Game.traffic.give(car); E.earn(w, "Sold a car, no papers", "crime"); S.again(), UI.tex("car"), false, UI.GREEN)
+	if n == "Redline Tyres": var car := E.hold_car(); if car and car.owner_tag == "player": var w := roundf(Vehicle.PRICE.get(car.id, 9000) * 0.2 * lerpf(0.3, 1.0, car.hp / car.hp0) / 10.0) * 10.0; S.item(v, "Sell the %s for parts" % car.label(), "No papers, no questions", UI.money(w), func(): _part_with(car); E.earn(w, "Sold a car, no papers", "crime"); S.again(), UI.tex("car"), false, UI.GREEN)
 func _property(_d) -> void:
 	var v: VBoxContainer = S.panel(600, "Property", "Prices are at %d%% of normal" % int(E.prop_k * 100), 1, "house", true); var c: VBoxContainer = S.scroll(v)
 	for n in Econ.HOMES.keys() + Econ.BIZ.keys(): var mine: bool = E.own.has(n); var p: Dictionary = Game.nav.named(n); S.item(c, n, ("In the till: " + UI.money(E.own[n].till) if Econ.BIZ.has(n) else "Yours") if mine else ("About %s a day" % UI.money(Econ.BIZ[n][1]) if Econ.BIZ.has(n) else "A place to sleep and save"), "Yours" if mine else UI.money(E.prop_price(n)), func(): Game.hud.waypoint(E.door(p).pos); S.close(); Game.hud.toast(n + " marked", "pin"), UI.tex("house" if Econ.HOMES.has(n) else "case"), false, UI.GREEN if mine else UI.BRASS)

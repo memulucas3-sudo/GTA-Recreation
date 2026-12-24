@@ -8,7 +8,7 @@ class Run extends Node:
 	func _physics_process(dt: float) -> void: t += dt; tick.emit(dt)
 const NAMES := {"abena": "Abena", "mama": "Mrs Osei", "tully": "Tully", "nadia": "Nadia", "haran": "Inspector Haran", "pell": "Pell", "crow": "Crow", "tallya": "Tallyman", "tallyb": "Tallyman"}
 const TINT := {"lead": "#e8b04a", "sib": "#7fc7bd", "abena": "#d9a05a", "mama": "#d9a05a", "tully": "#e07a5a", "nadia": "#b79ad6", "haran": "#8fb4d9", "pell": "#c9c2b0", "crow": "#d25a3c", "tallya": "#d25a3c", "tallyb": "#d25a3c"}
-var script_ := {}; var run: Run; var idle: Run; var job := {}; var people := {}; var foes: Array[Ped] = []; var cars: Array[Vehicle] = []; var things: Array[Node] = []; var packs: Array = []; var joint: PinJoint3D; var towed: Vehicle; var auto := 0; var speaking := 0; var _t := 0.0; var mouth := 0.0; var in_scene := false; var skip := false; var skip_all := false; var press_t := -1.0; var _gun := ""; var guards: Array[Dictionary] = []; var alarm := false; var sus := 0.0; var pilot: Racer; var auto_t := 0.0; var cut := {}; var folk: Array[Ped] = []
+var auto_pick := 0; var script_ := {}; var run: Run; var idle: Run; var job := {}; var people := {}; var foes: Array[Ped] = []; var cars: Array[Vehicle] = []; var things: Array[Node] = []; var packs: Array = []; var joint: PinJoint3D; var towed: Vehicle; var auto := 0; var speaking := 0; var _t := 0.0; var mouth := 0.0; var in_scene := false; var skip := false; var skip_all := false; var press_t := -1.0; var _gun := ""; var guards: Array[Dictionary] = []; var alarm := false; var sus := 0.0; var pilot: Racer; var auto_t := 0.0; var cut := {}; var folk: Array[Ped] = []
 var P: Player:
 	get: return Game.player
 var H: Hud:
@@ -211,7 +211,7 @@ func talk(key: String, i := -1) -> void:
 func any(key: String) -> void: talk(key, randi())
 func _near(n: String) -> bool: var o := who(n); return o != null and o.global_position.distance_to(P.global_position) < 30.0
 func ask(who_: String, opts: Array) -> int:
-	if auto: return 0
+	if auto: return mini(auto_pick, opts.size() - 1)
 	return await H.screens.choose(name_of(who_), opts)
 # ------------------------------------------------------------------ cutscenes
 ## marks: name → [position, yaw, clip]. "lead" is the player. o: open (stay in the scene afterwards), still (no fade in)
