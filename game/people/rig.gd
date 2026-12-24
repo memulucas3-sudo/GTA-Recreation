@@ -6,9 +6,10 @@ const UPPER := [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 
 static var lib: AnimationLibrary
 static var info: Dictionary
 static var skel: Dictionary
+static var ways: Dictionary
 var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []
 static func setup() -> void:
-	if lib == null: lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel")
+	if lib == null: lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel"); ways = lib.get_meta("ways", {})
 static func skeleton(fem: bool) -> Skeleton3D:
 	var s := Skeleton3D.new(); var P: Array = skel.f if fem else skel.m; var n: Array = skel.names
 	for i in n.size(): s.add_bone(n[i])
@@ -45,11 +46,30 @@ func set_lod(l: int) -> void:
 	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
 	pace = speed * float(info[c][2])
-	if c != clip or restart: clip = c; ap.play(c, fade, 1.0); if restart: ap.seek(0.0)
+	if c == clip and not restart: return
+	var ph := -1.0
+	if not restart and clip in GAIT and c in GAIT and ap.current_animation_length > 0.1: ph = ap.current_animation_position / ap.current_animation_length
+	clip = c; ap.play(c, fade, 1.0)
+	if restart: ap.seek(0.0)
+	elif ph >= 0.0: ap.seek(ph * ap.current_animation_length)                    # every gait starts on the left foot, so they change into each other in step
 ## Playback rate so that feet match a ground speed (m/s)
 func stride(c: String, v: float, fade := 0.22) -> void: play(c, fade); var s := float(info[c][0]) * sk.motion_scale; pace = float(info[c][2]) * (clampf(v / s, 0.55, 1.75) if s > 0.1 else 1.0)
 static func length(c: String) -> float: return float(info[c][3])
 static func speed_of(c: String) -> float: return float(info[c][0])
+const GAIT := ["walk", "walk_f", "walk_b", "walk_c", "walk_quick", "walk_old", "walk_drunk", "walk_hurt", "walk_phone", "gutwalk", "jog", "run", "sprint", "back", "left", "right", "sneak"]
+## Seconds until a blow lands, and how far in front of the hips
+static func hit_at(c: String) -> float: return float(info[c][5])
+static func reach(c: String) -> float: return float(info[c][6])
+## How far a clip has carried the person after t seconds of the recording: x to the left, y ahead
+static func way_at(c: String, t_: float) -> Vector2:
+	if not ways.has(c): return Vector2.ZERO
+	var w: PackedVector2Array = ways[c]; var x := clampf(t_ * 30.0, 0.0, w.size() - 1.0); var i := int(x); return w[i].lerp(w[mini(i + 1, w.size() - 1)], x - i)
+## The step the clip takes between two moments (seconds of real time since it began), in world space for somebody facing y
+func way_step(c: String, t0: float, t1: float, y: float) -> Vector3:
+	var k := float(info[c][2]); var d := way_at(c, t1 * k) - way_at(c, t0 * k); return Basis(Vector3.UP, y) * Vector3(d.x, 0, d.y) * sk.motion_scale
+## Holds the picture for an instant when a blow lands
+var stop_t := 0.0
+func stop(t: float) -> void: stop_t = maxf(stop_t, t)
 func done() -> bool: return not ap.is_playing() or (not info[clip][4] and ap.current_animation_position >= ap.current_animation_length - 0.02)
 func seek(t: float) -> void: ap.seek(t, true)
 func upper() -> RigMod:
@@ -57,13 +77,15 @@ func upper() -> RigMod:
 	return mod
 ## every = animate on every n-th call only (distant people)
 func advance(dt: float, every := 1) -> void:
+	if stop_t > 0.0: stop_t -= dt; if mod: mod.spring(dt); return
 	acc += dt; tick += 1
 	if wounds.size(): _bleed(dt)
 	if tick % every: return
 	var d := acc; acc = 0.0; ap.advance(d * pace)
 	if mod: mod.step(d)
 func bone(n: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n))
-func fx(wet := 0.0, blood := 0.0, burnt := 0.0, flash := 0.0) -> void: mi.set_instance_shader_parameter("i_fx", Vector4(wet, blood, burnt, flash))
+static var gore := true
+func fx(wet := 0.0, blood := 0.0, burnt := 0.0, flash := 0.0) -> void: mi.set_instance_shader_parameter("i_fx", Vector4(wet, blood if gore else 0.0, burnt, flash))
 ## Wounds stay where they were struck: the hit is carried back to the body at rest and drawn there. kind: 0 blood, 1 bullet, 2 bruise, 3 cut
 const GIRTH := {"pelvis": 0.13, "spine1": 0.12, "spine2": 0.12, "spine3": 0.13, "neck": 0.055, "head": 0.085, "jaw": 0.06, "clav_l": 0.07, "clav_r": 0.07, "uarm_l": 0.05, "uarm_r": 0.05, "farm_l": 0.04, "farm_r": 0.04, "hand_l": 0.03, "hand_r": 0.03, "thigh_l": 0.08, "thigh_r": 0.08, "calf_l": 0.055, "calf_r": 0.055, "foot_l": 0.05, "foot_r": 0.05}
 var wounds: Array[Dictionary] = []
@@ -81,6 +103,7 @@ func wound_at(p: Vector3, r: float, kind := 0, secs := 2.5) -> String:
 	wound(best, sk.get_bone_global_pose(bi).affine_inverse() * (on + away.normalized() * g), r, kind, secs); return best
 ## The same with the place given in the bone's own space
 func wound(bone_: String, at: Vector3, r: float, kind := 0, secs := 2.5) -> void:
+	if not gore: return
 	var p := sk.get_bone_global_rest(sk.find_bone(bone_)) * at
 	for w in wounds:
 		if w.k == kind and (w.p as Vector3).distance_to(p) < 0.07: w.to = minf(maxf(w.to, r) * 1.18, 0.30); w.v = maxf((w.to - w.r) / secs, 0.01); return

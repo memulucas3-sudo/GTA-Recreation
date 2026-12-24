@@ -1,81 +1,534 @@
 {
 "civ": {
- "bump": ["Mind where you're going!", "Whoa, easy there.", "Hey! Personal space.", "Watch it, pal.", "Do I look like a turnstile?", "Oh, sorry. No, wait. You're sorry.", "There's a whole pavement, you know.", "Careful! This is hot coffee."],
- "nearmiss": ["Are you out of your mind?", "Learn to drive!", "That was my foot, nearly!", "There's a brake pedal, try it!", "Who gave you a licence?", "I'm walking here, you lunatic!"],
- "scream": ["Oh my god! Run!", "Somebody help!", "Get away from me!", "They've got a gun!", "Get down! Get down!", "I don't want to die here!"],
- "help": ["Call an ambulance!", "Somebody do something!", "Please, someone, help!", "Is there a doctor? Anyone?"],
- "pain": ["Ow! What is wrong with you?", "Agh! My ribs!", "Stop it! Please!", "That hurt!", "Ah! Not the face!"],
- "angry": ["Right, that's it!", "You picked the wrong day, friend.", "Come on, then!", "I used to box, you know!", "Say that again, I dare you."],
- "die": ["Tell my sister...", "I can't feel my legs.", "Not like this."],
- "carjack": ["Hey! That's my car!", "Come back here with that!", "I've got four payments left on that!", "My groceries are in there!", "Take it! Just don't hurt me!"],
- "hello": ["Morning. Well, it's morning somewhere.", "Yeah? What can I do for you?", "Hey there. Need something?", "Hello, love. You look lost.", "Make it quick, I'm on my break.", "Oh, hi. Do I know you?", "Can I help you?"],
- "hello_night": ["Bit late to be out, isn't it?", "Evening. Keep your voice down, people are sleeping.", "You're brave, stopping strangers at this hour."],
- "hello_rain": ["Can we do this under a roof?", "Lovely weather. If you're a haddock.", "Forty years in Port Maren and I still never carry an umbrella."],
- "where": ["Sure. I'll mark it on your map.", "Oh, that? Easy. Down that way, you can't miss it.", "Follow the gulls, then turn left. I'm joking. Here, look.", "I was just there. Let me show you."],
- "gossip": ["They say Pell bought half the harbour with cash. Nobody carries that much cash.", "My cousin found a glass float under the pier. Sold it for a fortune.", "Prices at the Clock Market change every morning. Buy at the docks, sell uptown, that's how it's done.", "The Tallymen wear yellow now. You see yellow, you cross the road.", "If you're out cold without a health card, Saint Aldwyn's will bill you for the pillow.", "Quick Coat does a respray, no questions asked. Not that I'd know.", "Redline Tyres buys cars with no paperwork. You didn't hear it from me.", "Property's cheap by the docks. Won't be cheap for long.", "The Undertow plays the good stuff after midnight.", "That lighthouse keeper leaves things lying around, if you like a long drive."],
- "insult": ["Excuse me? How rude.", "Wow. Did you practise that in the mirror?", "Your mother must be so proud.", "I've been insulted by better people than you.", "Go and soak your head in the harbour."],
- "insult_fight": ["Oh, you're going to regret that.", "What did you just say to me?", "Say it to my fist!"],
- "praise": ["Well, aren't you sweet.", "That's the nicest thing anyone's said all week.", "Ha! You've made my day.", "Oh, stop it. No, go on."],
- "rob": ["Okay, okay! Take it! That's all I've got!", "Here! Just take it and go!", "Please, I've got kids! Take the wallet!"],
- "rob_no": ["You want my wallet? Come and earn it.", "Not today, sunshine."],
- "bye": ["Take care of yourself.", "See you around.", "Right. Off I go.", "Mind how you go."],
- "busy": ["Sorry, can't stop.", "Not now, I'm late.", "I've got a boat to catch."],
- "witness": ["Hello, police? You need to get down here.", "Yes, officer, I saw the whole thing.", "I'm calling this in!"],
- "horn": ["Yeah, yeah, I heard you!", "Honk at me one more time!", "Alright, alright! I'm moving!"],
- "gunseen": ["Is that thing real?", "Put that away, are you crazy?", "Nope. Nope. I'm leaving."],
- "crash": ["Did you see that?", "Oh, that's going to cost them.", "Is everybody alright?"],
- "idle": ["No, I told him, you can't return a fish.", "And then the ferry just left. Without her!", "Rent's up again. Third time this year.", "I'm telling you, that crane moved by itself.", "She's opening a bakery. In this economy.", "He said salt, I said vinegar. We haven't spoken since.", "You smell that? That's money. Or low tide.", "If I see one more gull steal a sandwich, I'm moving inland."],
- "taxi_in": ["Hi. Take me there, and don't take the scenic route.", "Finally! I've been waving for ten minutes.", "Evening. I'm in a bit of a hurry.", "Drive on. And no small talk, please.", "Is this a taxi or a getaway car?"],
- "taxi_fast": ["Slow down! I just ate!", "I'd like to arrive in one piece!", "Whoa! That was a red light!"],
- "taxi_hit": ["Was that a lamp post?", "My neck! I'm keeping your number.", "I'm not paying for that!"],
- "taxi_ok": ["Lovely. Keep the change.", "That was quick. Here, a little extra.", "Smooth ride. Thank you.", "This is me. Cheers."],
- "taxi_bad": ["Never again. Never, ever again.", "I'm walking next time.", "You call that driving?"],
- "thanks": ["Thank you. Really.", "You're a lifesaver.", "I owe you one."]
+"bump": [
+"Mind where you're going!",
+"Whoa, easy there.",
+"Hey! Personal space.",
+"Watch it, pal.",
+"Do I look like a turnstile?",
+"Oh, sorry. No, wait. You're sorry.",
+"There's a whole pavement, you know.",
+"Careful! This is hot coffee.",
+"Watch where you're fucking going!",
+"Jesus, are you blind?",
+"Touch me again and I'll break your nose.",
+"Hey! Asshole!"
+],
+"nearmiss": [
+"Are you out of your mind?",
+"Learn to drive!",
+"That was my foot, nearly!",
+"There's a brake pedal, try it!",
+"Who gave you a licence?",
+"I'm walking here, you lunatic!",
+"Learn to drive, you maniac!",
+"Are you trying to fucking kill me?"
+],
+"scream": [
+"Oh my god! Run!",
+"Somebody help!",
+"Get away from me!",
+"They've got a gun!",
+"Get down! Get down!",
+"I don't want to die here!",
+"Oh shit! Oh shit, run!",
+"Fuck this, run!",
+"Somebody stop that lunatic!",
+"Jesus Christ! Go, go, go!"
+],
+"help": [
+"Call an ambulance!",
+"Somebody do something!",
+"Please, someone, help!",
+"Is there a doctor? Anyone?",
+"Stay with me! Somebody call a fucking ambulance!",
+"There's so much blood. Somebody help!"
+],
+"pain": [
+"Ow! What is wrong with you?",
+"Agh! My ribs!",
+"Stop it! Please!",
+"That hurt!",
+"Ah! Not the face!",
+"Fuck! My teeth!",
+"You broke my nose!",
+"Aagh! You son of a bitch!",
+"God! My arm!",
+"Jesus! Stop! Stop it!",
+"You're fucking insane!"
+],
+"angry": [
+"Right, that's it!",
+"You picked the wrong day, friend.",
+"Come on, then!",
+"I used to box, you know!",
+"Say that again, I dare you.",
+"You're dead, asshole!",
+"I'll knock your teeth down your throat!",
+"Come here, you piece of shit!",
+"Big mistake. Big fucking mistake.",
+"I'm going to break your jaw!"
+],
+"die": [
+"Tell my sister...",
+"I can't feel my legs.",
+"Not like this.",
+"Oh God... so much blood...",
+"Please... I don't want to...",
+"It's so cold...",
+"You bastard..."
+],
+"carjack": [
+"Hey! That's my car!",
+"Come back here with that!",
+"I've got four payments left on that!",
+"My groceries are in there!",
+"Take it! Just don't hurt me!",
+"Get your fucking hands off me!",
+"What the hell! My car!",
+"You son of a bitch, I'll find you!",
+"Hey! Get out of my fucking car!",
+"Not the car! You piece of shit!"
+],
+"hello": [
+"Morning. Well, it's morning somewhere.",
+"Yeah? What can I do for you?",
+"Hey there. Need something?",
+"Hello, love. You look lost.",
+"Make it quick, I'm on my break.",
+"Oh, hi. Do I know you?",
+"Can I help you?"
+],
+"hello_night": [
+"Bit late to be out, isn't it?",
+"Evening. Keep your voice down, people are sleeping.",
+"You're brave, stopping strangers at this hour."
+],
+"hello_rain": [
+"Can we do this under a roof?",
+"Lovely weather. If you're a haddock.",
+"Forty years in Port Maren and I still never carry an umbrella."
+],
+"where": [
+"Sure. I'll mark it on your map.",
+"Oh, that? Easy. Down that way, you can't miss it.",
+"Follow the gulls, then turn left. I'm joking. Here, look.",
+"I was just there. Let me show you."
+],
+"gossip": [
+"They say Pell bought half the harbour with cash. Nobody carries that much cash.",
+"My cousin found a glass float under the pier. Sold it for a fortune.",
+"Prices at the Clock Market change every morning. Buy at the docks, sell uptown, that's how it's done.",
+"The Tallymen wear yellow now. You see yellow, you cross the road.",
+"If you're out cold without a health card, Saint Aldwyn's will bill you for the pillow.",
+"Quick Coat does a respray, no questions asked. Not that I'd know.",
+"Redline Tyres buys cars with no paperwork. You didn't hear it from me.",
+"Property's cheap by the docks. Won't be cheap for long.",
+"The Undertow plays the good stuff after midnight.",
+"That lighthouse keeper leaves things lying around, if you like a long drive."
+],
+"insult": [
+"Excuse me? How rude.",
+"Wow. Did you practise that in the mirror?",
+"Your mother must be so proud.",
+"I've been insulted by better people than you.",
+"Go and soak your head in the harbour.",
+"Fuck you too, buddy.",
+"Piss off.",
+"Bite me, asshole."
+],
+"insult_fight": [
+"Oh, you're going to regret that.",
+"What did you just say to me?",
+"Say it to my fist!",
+"Say that again and you'll be eating through a straw.",
+"Right. You're getting your ass kicked."
+],
+"praise": [
+"Well, aren't you sweet.",
+"That's the nicest thing anyone's said all week.",
+"Ha! You've made my day.",
+"Oh, stop it. No, go on."
+],
+"rob": [
+"Okay, okay! Take it! That's all I've got!",
+"Here! Just take it and go!",
+"Please, I've got kids! Take the wallet!",
+"Jesus, okay! Take the damn money!",
+"Don't shoot! Here, shit, just take it!"
+],
+"rob_no": [
+"You want my wallet? Come and earn it.",
+"Not today, sunshine.",
+"Rob me? Go fuck yourself.",
+"Over my dead body, asshole."
+],
+"bye": [
+"Take care of yourself.",
+"See you around.",
+"Right. Off I go.",
+"Mind how you go."
+],
+"busy": [
+"Sorry, can't stop.",
+"Not now, I'm late.",
+"I've got a boat to catch."
+],
+"witness": [
+"Hello, police? You need to get down here.",
+"Yes, officer, I saw the whole thing.",
+"I'm calling this in!"
+],
+"horn": [
+"Yeah, yeah, I heard you!",
+"Honk at me one more time!",
+"Alright, alright! I'm moving!"
+],
+"gunseen": [
+"Is that thing real?",
+"Put that away, are you crazy?",
+"Nope. Nope. I'm leaving.",
+"Oh, shit. Gun!",
+"Whoa, whoa! Point that somewhere else!"
+],
+"crash": [
+"Did you see that?",
+"Oh, that's going to cost them.",
+"Is everybody alright?",
+"Look at my car, you moron!",
+"Are you fucking blind?",
+"That's coming out of your ass!"
+],
+"idle": [
+"No, I told him, you can't return a fish.",
+"And then the ferry just left. Without her!",
+"Rent's up again. Third time this year.",
+"I'm telling you, that crane moved by itself.",
+"She's opening a bakery. In this economy.",
+"He said salt, I said vinegar. We haven't spoken since.",
+"You smell that? That's money. Or low tide.",
+"If I see one more gull steal a sandwich, I'm moving inland."
+],
+"taxi_in": [
+"Hi. Take me there, and don't take the scenic route.",
+"Finally! I've been waving for ten minutes.",
+"Evening. I'm in a bit of a hurry.",
+"Drive on. And no small talk, please.",
+"Is this a taxi or a getaway car?"
+],
+"taxi_fast": [
+"Slow down! I just ate!",
+"I'd like to arrive in one piece!",
+"Whoa! That was a red light!"
+],
+"taxi_hit": [
+"Was that a lamp post?",
+"My neck! I'm keeping your number.",
+"I'm not paying for that!"
+],
+"taxi_ok": [
+"Lovely. Keep the change.",
+"That was quick. Here, a little extra.",
+"Smooth ride. Thank you.",
+"This is me. Cheers."
+],
+"taxi_bad": [
+"Never again. Never, ever again.",
+"I'm walking next time.",
+"You call that driving?"
+],
+"thanks": [
+"Thank you. Really.",
+"You're a lifesaver.",
+"I owe you one."
+],
+"beg": [
+"Please! Please, no more!",
+"Okay! Okay, I'm done! Stop!",
+"Don't kill me. Please don't kill me.",
+"I've got a family. Please.",
+"Enough! You win, you win!",
+"God, please, just leave me alone."
+],
+"moan": [
+"Aah... my ribs...",
+"Oh God... oh God...",
+"I can't... breathe...",
+"Somebody... help me...",
+"Ugh... my head...",
+"It hurts... fuck, it hurts..."
+],
+"robbed": [
+"Get back here, you bastard!",
+"That's my fucking car!",
+"Stop! Thief! Stop that car!",
+"I'll kill you! Get out of my car!",
+"Somebody stop them! They took my car!"
+]
 },
 "cop": {
- "freeze": ["Freeze! Port Maren Police!", "Stop right there!", "Hands where I can see them!", "Police! Don't move!"],
- "chase": ["Suspect is running!", "They're on foot, cut them off!", "Stay with them!", "Don't make me chase you!"],
- "shoot": ["Shots fired! Shots fired!", "Drop the weapon!", "I need backup, now!", "Taking fire!"],
- "arrest": ["You're under arrest. Don't make it worse.", "Hands behind your back.", "That's it. You're done for today."],
- "lost": ["Where'd they go?", "I had eyes on them a second ago.", "Suspect's gone. Spread out.", "Search the alleys!"],
- "road": ["Pull over! Pull over now!", "Driver, stop the vehicle!", "This is the police. Pull to the side!"],
- "pain": ["Agh! I'm hit!", "Officer down!", "I'm okay, keep going!"],
- "die": ["Tell them I tried."],
- "hello": ["Keep it moving, please.", "Everything alright here?", "Evening. Staying out of trouble, I hope.", "If you see any yellow armbands, you call us. Clear?"],
- "bump": ["Watch yourself.", "You really want to do that?"],
- "angry": ["That's assault on an officer!", "Big mistake."]
+"freeze": [
+"Freeze! Port Maren Police!",
+"Stop right there!",
+"Hands where I can see them!",
+"Police! Don't move!",
+"Get on the ground! On the fucking ground!",
+"Move and I'll put you down!"
+],
+"chase": [
+"Suspect is running!",
+"They're on foot, cut them off!",
+"Stay with them!",
+"Don't make me chase you!",
+"Get back here, you little shit!",
+"Cut them off, damn it! Cut them off!"
+],
+"shoot": [
+"Shots fired! Shots fired!",
+"Drop the weapon!",
+"I need backup, now!",
+"Taking fire!",
+"Put the bastard down!",
+"Where's my goddamn backup?"
+],
+"arrest": [
+"You're under arrest. Don't make it worse.",
+"Hands behind your back.",
+"That's it. You're done for today.",
+"Stop resisting! Stop resisting!",
+"Face down! Hands behind your back, now!"
+],
+"lost": [
+"Where'd they go?",
+"I had eyes on them a second ago.",
+"Suspect's gone. Spread out.",
+"Search the alleys!"
+],
+"road": [
+"Pull over! Pull over now!",
+"Driver, stop the vehicle!",
+"This is the police. Pull to the side!"
+],
+"pain": [
+"Agh! I'm hit!",
+"Officer down!",
+"I'm okay, keep going!",
+"Shit! I'm hit, I'm hit!",
+"Aagh! Son of a bitch!"
+],
+"die": [
+"Tell them I tried.",
+"Officer... down...",
+"Oh, shit... oh no..."
+],
+"hello": [
+"Keep it moving, please.",
+"Everything alright here?",
+"Evening. Staying out of trouble, I hope.",
+"If you see any yellow armbands, you call us. Clear?"
+],
+"bump": [
+"Watch yourself.",
+"You really want to do that?"
+],
+"angry": [
+"That's assault on an officer!",
+"Big mistake.",
+"You just hit a cop, asshole!",
+"Now you've really fucked up."
+],
+"beg": [
+"Don't do this. Don't.",
+"Put it down... we can talk...",
+"I've got kids. Please."
+],
+"moan": [
+"Need... a medic...",
+"Aagh... damn it...",
+"Dispatch... I'm down..."
+]
 },
 "gang": {
- "taunt": ["You're on the wrong street.", "The Tallymen collect. Always.", "You owe us just for breathing here.", "Look who's lost.", "Count to three. I'll do the maths for you."],
- "angry": ["Get them!", "You're finished!", "Put them in the ledger!", "Nobody walks away from the Tally!"],
- "shoot": ["Light them up!", "Reloading!", "Flank them, go round!", "Keep their head down!"],
- "pain": ["Argh! You'll pay for that!", "I'm hit! I'm hit!"],
- "die": ["Crow will hear about this..."],
- "bump": ["Touch me again. Go on."],
- "hello": ["You lost? This is Tally ground.", "Walk away while you still have the legs for it.", "Crow doesn't like tourists."],
- "lost": ["Where did they go?", "Find them! Crow wants them!"]
+"taunt": [
+"You're on the wrong street.",
+"The Tallymen collect. Always.",
+"You owe us just for breathing here.",
+"Look who's lost.",
+"Count to three. I'll do the maths for you.",
+"You're fucking with the wrong people.",
+"Walk away while you've still got legs.",
+"I'm going to enjoy breaking you."
+],
+"angry": [
+"Get them!",
+"You're finished!",
+"Put them in the ledger!",
+"Nobody walks away from the Tally!",
+"Break their fucking legs!",
+"Kill them!",
+"You're dead! You hear me? Dead!",
+"Smash their head in!"
+],
+"shoot": [
+"Light them up!",
+"Reloading!",
+"Flank them, go round!",
+"Keep their head down!",
+"Fill them full of holes!",
+"Die, you piece of shit!",
+"Kill the bastard!"
+],
+"pain": [
+"Argh! You'll pay for that!",
+"I'm hit! I'm hit!",
+"Fuck! I'm bleeding!",
+"Aagh! My fucking leg!",
+"You're dead for that!"
+],
+"die": [
+"Crow will hear about this...",
+"Shit... not today...",
+"The Tally... always... collects..."
+],
+"bump": [
+"Touch me again. Go on.",
+"Keep walking, shithead."
+],
+"hello": [
+"You lost? This is Tally ground.",
+"Walk away while you still have the legs for it.",
+"Crow doesn't like tourists."
+],
+"lost": [
+"Where did they go?",
+"Find them! Crow wants them!"
+],
+"beg": [
+"Okay, okay! Fuck! I'm done!",
+"Don't! I just collect the money!",
+"Crow will pay you! Please!"
+],
+"moan": [
+"Fuck... my ribs...",
+"You're dead... you're so dead...",
+"Aah, shit... shit..."
+]
 },
 "ally": {
- "ok": ["Right behind you.", "Lead the way.", "I'm with you."],
- "wait": ["I'll hold here.", "Alright. Don't be long."],
- "angry": ["Heads up, company!", "Here they come!", "I've got your back!"],
- "pain": ["I'm hit! Keep going!", "That stings!"],
- "die": ["Sorry... couldn't keep up."],
- "car": ["Nice. Who's paying for the petrol?", "Seatbelts. I'm serious."],
- "hello": ["What's the plan?", "Ready when you are."]
+"ok": [
+"Right behind you.",
+"Lead the way.",
+"I'm with you."
+],
+"wait": [
+"I'll hold here.",
+"Alright. Don't be long."
+],
+"angry": [
+"Heads up, company!",
+"Here they come!",
+"I've got your back!",
+"Fuck them up!",
+"Time to break some bones!"
+],
+"pain": [
+"I'm hit! Keep going!",
+"That stings!",
+"Shit! That's my good arm!"
+],
+"die": [
+"Sorry... couldn't keep up."
+],
+"car": [
+"Nice. Who's paying for the petrol?",
+"Seatbelts. I'm serious."
+],
+"hello": [
+"What's the plan?",
+"Ready when you are."
+]
 },
 "shop": {
- "food": ["What can I get you?", "Everything's fresh. Well, fresh enough.", "Sit, eat, you look like a coat hanger."],
- "clothes": ["Take your time. The mirror doesn't bite.", "Oh, we can do something about that jacket."],
- "weapons": ["Door's locked, camera's off. What do you need?", "Safety on, finger off. House rules."],
- "paint": ["New colour, new life. No questions.", "Park it up. Ten minutes and your own mother won't know it."],
- "pawn": ["I'll give you a fair price. Fair to me.", "Show me what you've got."],
- "bank": ["Welcome to Ledger Bank. How may we help your money?", "Please take a seat. The chairs are included."],
- "dealer": ["This one was driven by a retired librarian. Slowly.", "Go on, sit in it. I dare you not to smile."],
- "clinic": ["Take a number. Any number.", "Card, please. If you haven't got one, we should talk."],
- "garage": ["What did you do to it this time?", "Leave the keys. And the attitude."],
- "market": ["Best prices before noon!", "You buying or just squeezing the fish?"],
- "bye": ["Come back soon.", "Pleasure doing business.", "Mind the step."],
- "broke": ["Your money's no good here. Because you haven't got any.", "Come back when your pockets are heavier."]
+"food": [
+"What can I get you?",
+"Everything's fresh. Well, fresh enough.",
+"Sit, eat, you look like a coat hanger."
+],
+"clothes": [
+"Take your time. The mirror doesn't bite.",
+"Oh, we can do something about that jacket."
+],
+"weapons": [
+"Door's locked, camera's off. What do you need?",
+"Safety on, finger off. House rules."
+],
+"paint": [
+"New colour, new life. No questions.",
+"Park it up. Ten minutes and your own mother won't know it."
+],
+"pawn": [
+"I'll give you a fair price. Fair to me.",
+"Show me what you've got."
+],
+"bank": [
+"Welcome to Ledger Bank. How may we help your money?",
+"Please take a seat. The chairs are included."
+],
+"dealer": [
+"This one was driven by a retired librarian. Slowly.",
+"Go on, sit in it. I dare you not to smile."
+],
+"clinic": [
+"Take a number. Any number.",
+"Card, please. If you haven't got one, we should talk."
+],
+"garage": [
+"What did you do to it this time?",
+"Leave the keys. And the attitude."
+],
+"market": [
+"Best prices before noon!",
+"You buying or just squeezing the fish?"
+],
+"bye": [
+"Come back soon.",
+"Pleasure doing business.",
+"Mind the step."
+],
+"broke": [
+"Your money's no good here. Because you haven't got any.",
+"Come back when your pockets are heavier."
+]
+},
+"hero": {
+"fight": [
+"Stay down.",
+"You want some more?",
+"Should've kept walking.",
+"That all you've got?",
+"Had enough?",
+"Next time, mind your mouth.",
+"Get up. Go on, get up."
+],
+"kill": [
+"Told you to stay down.",
+"That's what you get.",
+"Shit. Didn't have to go that way.",
+"Say hi to the harbour for me."
+],
+"jack": [
+"Out! Get out of the car!",
+"Move it! Out!",
+"Out of the fucking car!",
+"I need this more than you do.",
+"Sorry. Bad day.",
+"Taking your car. Don't be a hero."
+],
+"hurt": [
+"Shit, that hurts.",
+"Damn it!",
+"Okay. Now I'm pissed off.",
+"You'll pay for that."
+]
 }
 }

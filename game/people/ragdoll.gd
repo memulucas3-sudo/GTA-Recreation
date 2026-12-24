@@ -68,13 +68,24 @@ func bake() -> void:
 	sk.set_bone_global_pose(0, G[0]); sk.set_bone_pose_rotation(1, Quaternion()); sk.set_bone_pose_rotation(2, Quaternion()); sk.set_bone_global_pose(3, G[1])
 	for i in range(2, PIECE.size()): sk.set_bone_global_pose(PIECE[i][0], G[i])
 	clear_bodies(); queue_free()
-## Turns the resting pose into the start of a get-up clip
+## Starts a clip that begins on the ground so that the body stays where it lies: hips at hip, head towards hd
+static func lay(who: Node3D, clip: String, hip: Vector3, hd: Vector3) -> void:
+	var r: Rig = who.rig; var k := r.sk; r.transform = Transform3D(); r.play(clip, 0.0, 1.0, true); r.ap.advance(0.0); var p0 := k.get_bone_global_pose(0).origin; var h0 := k.get_bone_global_pose(5).origin - p0; var y := atan2(hd.x, hd.z) - atan2(h0.x, h0.z); who.yaw = y; who.want = y; who.rotation.y = y
+	var o := hip - Basis(Vector3.UP, y) * Vector3(p0.x, 0, p0.z); var sp := who.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hip + Vector3(0, 0.6, 0), hip - Vector3(0, 2, 0), 1)); who.ground = sp.position.y if sp.size() else hip.y - 0.1; who.global_position = Vector3(o.x, who.ground, o.z); who.reset_physics_interpolation()
+## A boot or a bullet for somebody who is still falling or lying there limp
+func kick(at: Vector3, push: Vector3) -> void:
+	var b: RigidBody3D = null; var bd := 1e9
+	for q in parts: var d := q.global_position.distance_to(at); if d < bd: bd = d; b = q
+	if b: b.apply_impulse(push * minf(b.mass, 9.0), at - b.global_position); rest_t = 0.0
+## Turns the resting pose into the start of whatever comes next: getting up, holding the wound, crawling
 func rise() -> void:
-	var up := parts[1].global_basis.z.y > 0.0; var hip := parts[0].global_position; var hd := parts[2].global_position - hip; var clip := "up_back" if up else "up_front"; var w := []
+	var up := parts[1].global_basis.z.y > 0.0; var hip := parts[0].global_position; var hd := parts[2].global_position - hip; var w := []; var clip := "up_back" if up else "up_front"
 	for q in PIECE.size(): w.append(parts[q].global_transform)
-	clear_bodies(); rig.play(clip, 0.0, 1.0, true); rig.ap.advance(0.0); var h0 := sk.get_bone_global_pose(5).origin - sk.get_bone_global_pose(0).origin; var y := atan2(hd.x, hd.z) - atan2(h0.x, h0.z); ped.yaw = y; ped.want = y; ped.rotation.y = y; var gp := Rig.lib.get_animation(clip); var p0: Vector3 = gp.position_track_interpolate(0, 0.0); var o := hip - Basis(Vector3.UP, y) * Vector3(p0.x, 0, p0.z); var sp := ped.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hip + Vector3(0, 0.6, 0), hip - Vector3(0, 2, 0), 1)); ped.ground = sp.position.y if sp.size() else hip.y - 0.1; ped.global_position = Vector3(o.x, ped.ground, o.z); ped.reset_physics_interpolation(); var inv := (ped.global_transform * Transform3D(Basis(), Vector3(0, Rig.SOLE, 0))).affine_inverse(); var g := {}
+	if ped is Ped: clip = ped.down_clip(up)
+	else: ped.act = "up"; ped.act_t = Rig.length(clip) - 0.15
+	clear_bodies(); lay(ped, clip, hip, hd); var inv := (ped.global_transform * Transform3D(Basis(), Vector3(0, Rig.SOLE, 0))).affine_inverse(); var g := {}
 	for q in PIECE.size(): g[PIECE[q][0]] = (inv * (w[q] as Transform3D)).basis.get_rotation_quaternion()
 	from = {r = [], p = inv * hip}; var glob := []; var par: Array = Rig.skel.parents
 	for i in sk.get_bone_count():
 		var pg: Quaternion = glob[int(par[i])] if int(par[i]) >= 0 else Quaternion(); var me: Quaternion = g.get(i, pg); glob.append(me); from.r.append(pg.inverse() * me)
-	blend = 1.0; ped.act = "up"; ped.act_t = Rig.length(clip) - 0.15; create_tween().tween_property(self, "blend", 0.0, 0.45).finished.connect(queue_free)
+	blend = 1.0; create_tween().tween_property(self, "blend", 0.0, 0.45).finished.connect(queue_free)

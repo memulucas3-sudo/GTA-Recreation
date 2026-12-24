@@ -144,12 +144,38 @@ def bus_shelter():
 def aboard(): M = Mesh(); [M.box((-0.33, -0.012, 0), (0.33, 0.012, 1.02), 0.004, PINE, R=rotm('x', s * 13), at=(0, s * 0.125, 0) if False else (0, s * 0.12, 0)) for s in (-1, 1)]; M.box((-0.3, -0.14, 0.3), (0.3, 0.14, 0.32), 0, IRON); r = rotm('x', -13); return Prop(M, 'loose', 9, 'wood', 60).sign('post0', (0, -0.136, 0.52), 0.56, 0.84, up=(0, sin(math.radians(13)), cos(math.radians(13))), var=4).sign('post4', (0, 0.136, 0.52), 0.56, 0.84, (-1, 0, 0), (0, -sin(math.radians(13)), cos(math.radians(13))), var=4)
 def chair(M, at, r, c=None):
     B = Mesh(); f = c or IRON; [rods(B, [(x * 0.2, y * 0.2, 0), (x * 0.17, y * 0.17, 0.44)] if y < 0 else [(x * 0.2, 0.25, 0), (x * 0.18, 0.18, 0.45), (x * 0.18, 0.25, 0.86)], 0.011, f, 5) for x in (-1, 1) for y in (-1, 1)]; [B.box((-0.2, y - 0.024, 0.44), (0.2, y + 0.024, 0.456), 0.004, TEAK) for y in np.linspace(-0.17, 0.17, 6)]; [B.box((-0.19, -0.008, -0.03), (0.19, 0.008, 0.03), 0.004, TEAK, R=rotm('x', -12), at=(0, y, z)) for y, z in ((0.212, 0.64), (0.232, 0.74), (0.25, 0.84))]; M.merge(B, rotm('z', r), at)
+def canopy(M, R_, zt, zr, c, n=8, nt=3, nr=3, sag=0.045, val=0.15, two=True, trim=None):
+    """Parasol cloth: panels stretched between n ribs, sagging a little in the middle, a hanging edge with a wavy hem, and its own underside"""
+    def P(a, k, u): r = R_ * k * (cos(pi / n) / cos((u - 0.5) * 2 * pi / n) * (1 - 0.05 * sin(pi * u) * k)); return np.array([r * cos(a), r * sin(a), zt - (zt - zr) * k ** 1.12 - sag * k * sin(pi * u)])
+    for i in range(n):
+        a0 = 2 * pi * i / n; da = 2 * pi / n; G = [[P(a0 + da * t / nt, k / nr, t / nt) for t in range(nt + 1)] for k in range(nr + 1)]
+        for off in ((0, 0.014) if two else (0,)):
+            pts = [tuple(p - np.array([0, 0, off])) for row in G for p in row]; w = nt + 1; F = []
+            for k in range(nr):
+                for t in range(nt): q = (k * w + t, (k + 1) * w + t, (k + 1) * w + t + 1, k * w + t + 1); q = q if k else (q[0], q[1], q[2]); F.append(q if off == 0 else q[::-1])
+            M.add(pts, F, True, c)
+        E = G[-1]; hem = [p - np.array([0, 0, val * (0.72 + 0.28 * abs(cos(pi * 1.5 * t / nt)))]) + np.array([cos(a0 + da * t / nt), sin(a0 + da * t / nt), 0]) * 0.012 for t, p in enumerate(E)]; v = [tuple(p) for p in E] + [tuple(p) for p in hem]; w = nt + 1
+        for sgn in (1, -1) if two else (1,): o = 0 if sgn > 0 else -0.008; vv = [(x + o * cos(a0 + da * (q % w) / nt), y + o * sin(a0 + da * (q % w) / nt), z) for q, (x, y, z) in enumerate(v)]; M.add(vv, [((t, w + t, w + t + 1, t + 1) if sgn > 0 else (t + 1, w + t + 1, w + t, t)) for t in range(nt)], True, trim or c)
+def bistro(M, at, r, seat, f=None):
+    """Bistro chair: bent tube frame, woven seat and back"""
+    B = Mesh(); f = f or IRON
+    for x in (-1, 1): rods(B, [(x * 0.20, -0.20, 0), (x * 0.185, -0.185, 0.445)], 0.0105, f, 6); rods(B, [(x * 0.205, 0.25, 0), (x * 0.185, 0.185, 0.44), (x * 0.175, 0.235, 0.74), (x * 0.12, 0.262, 0.865), (0, 0.27, 0.885)], 0.0105, f, 6)
+    for z, y0, y1 in ((0.435, -0.185, 0.185),): rods(B, [(-0.185, y0, z), (0.185, y0, z)], 0.0095, f, 6); rods(B, [(-0.185, y1, z), (0.185, y1, z)], 0.0095, f, 6); rods(B, [(-0.185, y0, z), (-0.185, y1, z)], 0.0095, f, 6); rods(B, [(0.185, y0, z), (0.185, y1, z)], 0.0095, f, 6)
+    loft(B, [lift(rr(0.375, 0.375, 0.06, 3), 0.438), lift(rr(0.40, 0.40, 0.07, 3), 0.448), lift(rr(0.39, 0.39, 0.07, 3), 0.462), lift(rr(0.30, 0.30, 0.06, 3), 0.456)], seat); B.add([(-0.165, 0.215, 0.60), (0.165, 0.215, 0.60), (0.15, 0.243, 0.80), (0.0, 0.252, 0.835), (-0.15, 0.243, 0.80)], [(0, 1, 2, 3, 4)], False, seat); B.add([(-0.165, 0.224, 0.60), (0.165, 0.224, 0.60), (0.15, 0.252, 0.80), (0.0, 0.261, 0.835), (-0.15, 0.252, 0.80)], [(4, 3, 2, 1, 0)], False, seat)
+    M.merge(B, rotm('z', r), at)
 @reg
 def cafe():
-    M = Mesh(); M.cyl(0.24, 0.03, 14, mat=IRON, bevel=0.008); M.cyl(0.03, 0.7, 8, mat=IRON); M.cyl(0.36, 0.025, 20, (0, 0, 0.72), mat=TEAK, bevel=0.006); M.lathe([(0.365, 0.722), (0.37, 0.735), (0.365, 0.746)], 20, mat=IRON, caps=False); chair(M, (-0.68, -0.05, 0), 84); chair(M, (0.66, 0.1, 0), -100); [M.lathe([(0.02, 0), (0.03, 0.005), (0.036, 0.06), (0.03, 0.06), (0.026, 0.012), (0, 0.01)], 8, at=(x, y, 0.746), mat=WHITE, caps=False) for x, y in ((-0.17, 0.05), (0.18, -0.06))]; M.lathe([(0.03, 0), (0.035, 0.08), (0.028, 0.09), (0.0, 0.09)], 8, at=(0.02, 0.14, 0.746), mat=Mat('#b8322a', 0.3), caps=False)
-    c = TINT(0.9, 'fabric'); rod(M, (0, 0, 0.74), (0, 0, 2.45), 0.02, GREYW); n = 8; R_ = 1.25; P = [(0, 0, 2.5)] + [(R_ * cos(a), R_ * sin(a), 2.08 + (0.05 if k % 2 else 0)) for k, a in enumerate(np.linspace(0, 2 * pi, n * 2, endpoint=False))] + [(R_ * cos(a), R_ * sin(a), 1.93 + (0.05 if k % 2 else 0)) for k, a in enumerate(np.linspace(0, 2 * pi, n * 2, endpoint=False))]; F = []; m = n * 2
-    for i in range(m): j = (i + 1) % m; F += [(0, 1 + i, 1 + j), (1 + i, 1 + m + i, 1 + m + j, 1 + j)]
-    M.add(P, F + [f[::-1] for f in F], False, c); M.sphere(0.035, 6, (0, 0, 2.53), mat=WHITE); return Prop(M, 'loose', 26, 'wood', 80, col=[[0, 0.4, 0, 0.9, 0.42, 0.4]])
+    M = Mesh(); cane = Mat('#a78d63', 0.78, 0, 'fabric', 0, 0.12); top = Mat('#b9b4a8', 0.32, 0, 'stone', 0, 0.06); c = TINT(0.92, 'fabric'); base = Mat('#6f6c66', 0.9, 0, 'concrete')
+    M.cyl(0.25, 0.045, 16, mat=base, bevel=0.012); M.cyl(0.034, 0.68, 10, (0, 0, 0.045), mat=IRON); M.lathe([(0.0, 0.715), (0.345, 0.715), (0.362, 0.722), (0.366, 0.735), (0.360, 0.747), (0.345, 0.752), (0.0, 0.752)], 24, mat=top, caps=False); M.lathe([(0.367, 0.724), (0.372, 0.735), (0.367, 0.746)], 24, mat=STEEL, caps=False)
+    bistro(M, (-0.70, -0.06, 0), 86, cane); bistro(M, (0.68, 0.12, 0), -101, cane)
+    for x, y in ((-0.17, 0.06), (0.18, -0.07)): M.lathe([(0, 0.0), (0.052, 0.002), (0.060, 0.010), (0.056, 0.012), (0, 0.006)], 12, at=(x, y, 0.752), mat=WHITE, caps=False); M.lathe([(0.0, 0.006), (0.020, 0.006), (0.030, 0.026), (0.034, 0.058), (0.031, 0.058), (0.027, 0.028), (0.0, 0.020)], 10, at=(x, y, 0.752), mat=WHITE, caps=False); M.lathe([(0.0, 0.046), (0.0305, 0.046)], 10, at=(x, y, 0.752), mat=Mat('#2a1710', 0.2), caps=False)
+    M.box((-0.05, 0.11, 0.752), (0.05, 0.17, 0.83), 0.006, Mat('#4a3a2c', 0.7, 0, 'grain')); M.box((0.02, -0.21, 0.752), (0.17, -0.10, 0.757), 0, Mat('#d9d4c6', 0.8), R=rotm('z', 14), at=(0, 0, 0))
+    rod(M, (0, 0, 0.70), (0, 0, 2.52), 0.019, GREYW); n = 8; R_ = 1.32; zt, zr = 2.50, 2.12; canopy(M, R_, zt, zr, c); M.lathe([(0.0, 2.565), (0.018, 2.556), (0.024, 2.535), (0.016, 2.516), (0.05, 2.500), (0.055, 2.492)], 10, mat=GREYW, caps=False)
+    for i in range(n): a = 2 * pi * i / n; q = R_ * cos(pi / n) / cos(pi / n); rod(M, (0.02 * cos(a), 0.02 * sin(a), zt - 0.035), (q * 0.985 * cos(a), q * 0.985 * sin(a), zr - 0.022), 0.0075, GREYW); m = 0.52; rod(M, (0.03 * cos(a), 0.03 * sin(a), 2.02), (q * m * cos(a), q * m * sin(a), zt - (zt - zr) * m ** 1.12 - 0.03), 0.006, GREYW)
+    M.cyl(0.036, 0.07, 10, (0, 0, 1.985), mat=GREYW)
+    Q = Mesh(); Q.cyl(0.25, 0.045, 8, mat=base); Q.cyl(0.03, 2.4, 5, (0, 0, 0.045), mat=GREYW); Q.cyl(0.366, 0.035, 10, (0, 0, 0.717), mat=top); canopy(Q, R_, zt, zr, c, 8, 1, 1, 0.0, 0.12)
+    for x, r in ((-0.70, 86), (0.68, -101)): B = Mesh(); B.box((-0.2, -0.2, 0.43), (0.2, 0.2, 0.462), 0, cane); B.box((-0.17, 0.21, 0.58), (0.17, 0.25, 0.86), 0, cane); [B.box((sx * 0.19 - 0.012, sy * 0.2 - 0.012, 0), (sx * 0.19 + 0.012, sy * 0.2 + 0.012, 0.44), 0, IRON) for sx in (-1, 1) for sy in (-1, 1)]; Q.merge(B, rotm('z', r), (x, -0.06 if x < 0 else 0.12, 0))
+    return Prop(M, 'loose', 26, 'wood', 90, low=Q, col=[[0, 0.4, 0, 0.9, 0.42, 0.4]])
 def fruit(M, x, y, z, w, d, c, r, n, seed):
     g = np.random.default_rng(seed); m = Mat(c, 0.35, 0, 'smooth', var=0.25); nx = max(1, int(w / (r * 1.95))); ny = max(1, int(d / (r * 1.95))); [M.lathe([(r * 0.98, 0), (r * 0.72, r * 0.7), (0, r)], 5, at=(x - w / 2 + (i + 0.5) * w / nx + g.normal(0, r * 0.15), y - d / 2 + (j + 0.5) * d / ny + g.normal(0, r * 0.15), z + g.uniform(0, r * 0.5)), mat=m, caps=False) for i in range(nx) for j in range(ny)]
 def openbox(M, w, d, h, mat, at=(0, 0, 0), t=0.012, R=None, slats=3):

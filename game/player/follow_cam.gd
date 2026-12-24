@@ -4,6 +4,8 @@ var yaw := 0.0; var pitch := -0.12; var dist := 3.4; var at := Vector3.ZERO; var
 func _ready() -> void: near = 0.08; far = 3200.0; fov = fov0; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; process_priority = 50
 func add_shake(k: float) -> void: shake = minf(shake + k, 1.4)
 func bump(n: float) -> void: kick += n
+var jab_ := Vector3.ZERO; var tight := 0.0
+func punch(d: Vector3, k: float) -> void: jab_ += d * 0.05 * k * shake_k; fov -= 1.6 * k
 func _process(dt: float) -> void:
 	if pl == null or cine: Vehicle.cam_pos = global_position; return
 	zoom = lerpf(zoom, float(Arms.INFO[pl.gun].get("zoom", 1.0)) if pl.aiming else 1.0, 1.0 - exp(-12.0 * dt))
@@ -19,6 +21,8 @@ func _process(dt: float) -> void:
 		base = pl.get_global_transform_interpolated().origin + pl.cam_lift(); h.y = 1.52 if not pl.crouch else 1.12
 		if pl.aiming: want = 1.75 if zoom < 1.5 else 0.45; sh = Vector3((0.66 if zoom < 1.5 else 0.30) * side, 0.14, 0); fv = 50.0 / zoom
 		elif pl.down: want = 4.4
+		elif pl.swing.size() or pl.guard: tight = 2.5; want = 2.75; sh = Vector3(0.42 * side, -0.06, 0)
+		elif tight > 0.0: tight -= dt; want = 2.95; sh = Vector3(0.36 * side, -0.03, 0)
 		else: sh = Vector3(0.24 * side, 0, 0); fv = fov0 + clampf(pl.vel().length() - 4.0, 0, 3) * 1.6
 	at = at.lerp(base + h, 1.0 - exp(-(26.0 if v or pl.aiming else 16.0) * dt)) if at.distance_to(base + h) < 6.0 else base + h
 	_sh = _sh.lerp(sh, 1.0 - exp(-11.0 * dt)); kick = lerpf(kick, 0.0, 1.0 - exp(-10.0 * dt)); var b := Basis.from_euler(Vector3(pitch + kick, yaw + PI, 0)); var piv := at + b * Vector3(_sh.x, _sh.y, 0); dist = lerpf(dist, want, 1.0 - exp(-7.0 * dt)); var back := b.z
@@ -31,6 +35,6 @@ func _process(dt: float) -> void:
 		if r.size(): lim = maxf(piv.distance_to(r.position) - 0.25, 0.35)
 		_d = lim if lim < _d else lerpf(_d, lim, 1.0 - exp(-5.0 * dt)); var g := Game.world.height((piv + back * _d).x, (piv + back * _d).z) + 0.25; var q := piv + back * _d; q.y = maxf(q.y, g); position = q
 	else: position = piv + back * dist
-	shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09 * shake_k; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
+	jab_ = jab_.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * dt)); position += jab_; shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09 * shake_k; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
 func aim_ray() -> Array: return [global_position, -global_basis.z]
 func flat() -> Basis: return Basis(Vector3.UP, yaw)

@@ -133,7 +133,7 @@ func unslump(v: Vehicle) -> void:
 	if not slumped.has(v): return
 	var e: Array = slumped[v]; slumped.erase(v)
 	if e[0]: _rig_back(e[0])
-	var p: Ped = Game.crowd.spawn(e[1], v.door_spot(0)); p.yaw = v.global_rotation.y; p.rotation.y = p.yaw; p.cash = randi_range(10, 90); p.rig.play("dragged", 0.0); p.rig.seek(0.6); p.die(v.global_basis.x * 1.6 + Vector3.UP * 0.4)
+	var p: Ped = Game.crowd.spawn(e[1], v.door_spot(0)); p.yaw = v.global_rotation.y; p.rotation.y = p.yaw; p.cash = randi_range(10, 90); var b := v.global_transform * Vector3(float(v.M.doors[0][0]) + 0.42 - 0.96, 0.0, v.seat(0).z); p.global_position = b; p.rig.play("jack_v", 0.0); p.rig.position = Vector3(0, 0.44, 0); p.rig.seek(1.2); p.die(v.global_basis.x * 1.6 + Vector3.UP * 0.4)
 func _rig_back(r: Rig) -> void:
 	if r.mod: r.mod.slump = 0.0; r.mod.lean = 0.0
 	if r.get_parent(): r.get_parent().remove_child(r)

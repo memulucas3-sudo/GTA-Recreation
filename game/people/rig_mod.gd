@@ -3,6 +3,17 @@ class_name RigMod extends SkeletonModifier3D
 ## its own facing no matter what the hips do, so aim stays steady while walking.
 var rig: Rig; var s2: Skeleton3D; var ap: AnimationPlayer; var root: Node3D; var clip := ""; var pace := 1.0; var w := 0.0; var want := 0.0; var fade := 0.18; var lock := true; var pitch := 0.0; var sweep := false; var kick := 0.0; var kick_up := 0.0
 var gaze := Vector3.INF; var gz := Vector2.ZERO; var talk := 0.0; var jaw := 0.0; var lean := 0.0; var steer := 0.0; var slump := 0.0; var twist := 0.0; var grip := Transform3D(); var ik := 0.0; var ik_on := false
+var jo := Vector3.ZERO; var jv := Vector3.ZERO; var jh := Vector3.ZERO; var jw := Vector3.ZERO
+## A blow goes through head and back like through a spring. d = direction of the blow as the body sees it (x left, z front), k = strength about 1; low = into the belly
+func jolt(d: Vector3, k := 1.0, low := false) -> void:
+	var r := Vector3(d.z, d.x * 0.9, -d.x * 0.7) * k
+	if low: jv += r * 5.0; jw += Vector3(-r.x * 6.0, r.y * 4.0, r.z * 4.0)
+	else: jw += r * 15.0; jv += r * 5.5
+## Keeps the pose of this moment where it is in the world and lets it melt into whatever plays next, even if the person is turned or moved in between
+var melt_t := 0.0; var melt_n := 1.0; var melt_r: Array[Quaternion] = []; var melt_x := Transform3D()
+func melt(secs := 0.4) -> void:
+	var s := rig.sk; melt_r.clear(); melt_t = secs; melt_n = secs; melt_x = s.global_transform * s.get_bone_global_pose(0)
+	for i in s.get_bone_count(): melt_r.append(s.get_bone_pose_rotation(i))
 const HOLDS := ["raimp", "raim", "rshoot", "tubep", "carry"]
 func build() -> void:
 	root = Node3D.new(); root.name = "Upper"; rig.add_child(root); s2 = Rig.skeleton(rig.female); s2.name = "Skel"; s2.visible = false; root.add_child(s2); ap = AnimationPlayer.new(); ap.add_animation_library("", Rig.lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; root.add_child(ap); ap.root_node = NodePath(".."); influence = 1.0
@@ -15,7 +26,14 @@ func pose(c: String, x: float, fd := 0.18, lk := true) -> void:
 	clip = c; pace = 0.0; fade = fd; lock = lk; want = 1.0; sweep = true; ap.seek((clampf(x, -1, 1) * 0.5 + 0.5) * ap.current_animation_length, false)
 func stop(fd := 0.2) -> void: want = 0.0; fade = fd
 func done() -> bool: return w < 0.01 or not ap.is_playing() or ap.current_animation_position >= ap.current_animation_length - 0.02
+func spring(dt: float) -> void:
+	if jo.length_squared() + jv.length_squared() + jh.length_squared() + jw.length_squared() > 1e-5:
+		var h := minf(dt, 0.033) * 0.5
+		for i in 2: jv += (-jo * 170.0 - jv * 11.0) * h; jo = (jo + jv * h).limit_length(0.62); jw += (-(jh - jo * 0.6) * 230.0 - jw * 11.0) * h; jh = (jh + jw * h).limit_length(0.95)
+	else: jo = Vector3.ZERO; jv = Vector3.ZERO; jh = Vector3.ZERO; jw = Vector3.ZERO
+	if melt_t > 0.0: melt_t -= dt; if melt_t <= 0.0: melt_r.clear()
 func step(dt: float) -> void:
+	spring(dt)
 	w = move_toward(w, want, dt / maxf(fade, 0.01))
 	if w > 0.0: ap.advance(dt * pace if not sweep else 0.0001)
 	elif clip != "": clip = ""
@@ -26,6 +44,10 @@ func step(dt: float) -> void:
 func _process_modification_with_delta(_d: float) -> void:
 	var s := get_skeleton()
 	if s == null: return
+	if melt_t > 0.0 and melt_r.size():
+		var u := melt_t / melt_n; var m := u * u * (3.0 - 2.0 * u); var x := s.global_transform.affine_inverse() * melt_x
+		s.set_bone_pose_position(0, s.get_bone_pose_position(0).lerp(x.origin, m)); s.set_bone_pose_rotation(0, s.get_bone_pose_rotation(0).slerp(x.basis.get_rotation_quaternion(), m))
+		for i in range(1, melt_r.size()): s.set_bone_pose_rotation(i, s.get_bone_pose_rotation(i).slerp(melt_r[i], m))
 	if w > 0.001 and s2:
 		var e := w * w * (3.0 - 2.0 * w)
 		for b: int in Rig.UPPER:
@@ -39,6 +61,10 @@ func _process_modification_with_delta(_d: float) -> void:
 	if slump > 0.01: s.set_bone_pose_rotation(1, Quaternion(Vector3.RIGHT, slump * 0.75) * s.get_bone_pose_rotation(1)); s.set_bone_pose_rotation(4, Quaternion(Vector3.RIGHT, slump * 0.8) * s.get_bone_pose_rotation(4))
 	if absf(lean) > 0.01: s.set_bone_pose_rotation(1, Quaternion(Vector3.FORWARD, lean) * s.get_bone_pose_rotation(1))
 	if absf(gz.x) + absf(gz.y) > 0.01: s.set_bone_pose_rotation(4, Quaternion(Vector3.UP, gz.x * 0.45) * Quaternion(Vector3.RIGHT, gz.y * 0.4) * s.get_bone_pose_rotation(4)); s.set_bone_pose_rotation(5, Quaternion(Vector3.UP, gz.x * 0.5) * Quaternion(Vector3.RIGHT, gz.y * 0.6) * s.get_bone_pose_rotation(5))
+	if jo.length_squared() + jh.length_squared() > 1e-5:
+		var a := jo.length(); var b := jh.length()
+		if a > 0.002: var q := Quaternion(jo / a, a / 3.0); for i in [1, 2, 3]: s.set_bone_pose_rotation(i, q * s.get_bone_pose_rotation(i))
+		if b > 0.002: var q := Quaternion(jh / b, b * 0.5); for i in [4, 5]: s.set_bone_pose_rotation(i, q * s.get_bone_pose_rotation(i))
 	if jaw > 0.01: s.set_bone_pose_rotation(6, Quaternion(Vector3.RIGHT, jaw * 0.30) * s.get_bone_pose_rotation(6))
 ## Puts the left hand on a long gun: `grip` is the left wrist relative to the right hand
 func _left_hand(s: Skeleton3D, k: float) -> void:

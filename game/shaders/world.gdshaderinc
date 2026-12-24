@@ -22,10 +22,13 @@ vec3 dyn_sparks(vec3 p, vec3 n) {
 vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); if (p.y < g_in.w && p.x > g_inb.x && p.z > g_inb.y && p.x < g_inb.z && p.z < g_inb.w) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
 #define DYN(a) EMISSION += (a) * dyn_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 // lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder: between two lamps the pavement keeps about half the light it has under them.
-global uniform vec4 g_tune;
-vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, g_tune.x) * g_tune.y; l.rgb *= vec3(1.10, 0.90, 0.66) * v / (m * (1.0 + g_tune.z * v)); return l; }
+vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }
 // the same light on something that stands there: n = its normal in the world, h = metres above the street
-vec3 lamp_on(vec4 L, vec3 n, float h) { return L.rgb * g_night * (0.74 + 0.26 * n.y) * exp(-max(h - 5.0, 0.0) * 0.15); }
+// The same light on a body: the map gets brighter towards the lamp, so its slope tells where the lamp stands. The side turned to it is lit, the other falls into shade
+vec3 lamp_on(vec4 L, vec2 xz, vec3 n) {
+	const float e = 1.6; float m = dot(L.rgb, vec3(0.35, 0.50, 0.15)) + 0.004; vec2 g = vec2(dot(street_light(xz + vec2(e, 0.0)).rgb, vec3(0.35, 0.50, 0.15)), dot(street_light(xz + vec2(0.0, e)).rgb, vec3(0.35, 0.50, 0.15))) + 0.004 - m;
+	vec3 d = normalize(vec3(g.x * 4.6 / m, 1.0, g.y * 4.6 / m)); return L.rgb * (0.34 + 0.92 * max(dot(n, d) * 0.85 + 0.15, 0.0));
+}
 mat3 frame(vec3 N, vec3 p, vec2 uv) {
 	vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 d1 = dFdx(uv), d2 = dFdy(uv);
 	vec3 a = cross(dp2, N), b = cross(N, dp1); vec3 T = a * d1.x + b * d2.x; vec3 B = a * d1.y + b * d2.y;

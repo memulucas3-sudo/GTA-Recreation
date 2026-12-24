@@ -15,7 +15,7 @@ void fragment() {
 	vec3 V = normalize(-VERTEX); ROUGHNESS = 0.5; SPECULAR = 0.0; AO = a; AO_LIGHT_AFFECT = 0.55; NORMAL = N; tang = T; occ = a * mix(0.25, 1.0, clamp(g * g, 0.0, 1.0)) * mix(0.35, 1.0, comb);
 	// sheen under the open sky and under street lamps: light from above, along the strand
 	vec3 h = normalize(up + V); float th = dot(T, h); float s1 = pow(max(1.0 - th * th, 0.0), 24.0) * comb * g * g; vec4 L = street_light(wp.xz); vec3 env = mix(g_zen.rgb, L.rgb * 1.2, g_night) * mix(0.6, 1.0, L.a);
-	EMISSION = alb * L.rgb * g_night * (0.45 + 0.55 * a) * (0.80 + 0.42 * (INV_VIEW_MATRIX * vec4(N, 0.0)).y) + (i_hair.rgb * 0.8 + 0.010) * env * s1 * 0.30 * occ; DYN(alb)
+	EMISSION = alb * lamp_on(L, wp.xz, (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz) * g_night * (0.45 + 0.55 * a) + (i_hair.rgb * 0.8 + 0.010) * env * s1 * 0.30 * occ; DYN(alb)
 }
 float strand(vec3 T, vec3 V, vec3 L, float p) { vec3 h = normalize(L + V); float d = dot(T, h); return smoothstep(-1.0, 0.0, d) * pow(max(1.0 - d * d, 0.0), p); }
 void light() {

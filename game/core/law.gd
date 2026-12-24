@@ -292,30 +292,41 @@ func _hunt(p: Ped, dt: float) -> void:
 	p.duck = 0.0; p.state = Ped.CHASE; p._steer(p.spot, 2.6, dt)
 static func fp_y(f: Object) -> float: return (f as Node3D).global_position.y
 func _brawler(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> void:
-	var cop: bool = p.team == "police"; p.hit_t -= dt
+	var cop: bool = p.team == "police"
 	if cop and f == Game.player:
 		if level >= 2 or Game.player.scary() or p.hp < p.hp0 * 0.7: _arms_for(p, p.look.seed); if p.gun: return
-		if l < 9.0 and p.age - p.last_said > 6.0: p.say("freeze")
+		if l < 9.0 and p.hushed() > 6.0: p.say("freeze")
 	if v:                                              # reach the door
 		var s := v.door_spot(0); var e := p.global_position.distance_to(s); p.state = Ped.CHASE
+		if p.team == "civ" and p.hushed() > 4.5: p.say("robbed", true)
 		if v.speed > 6.0 and l > 30.0 and not cop: _done(p); return
 		p._steer(s, 4.6 if e > 1.0 else 1.0, dt); return
 	if l > 45.0 and not cop: _done(p); return
-	var dy := absf(fp_y(f) - p.global_position.y)
-	if l > 1.25: p.state = Ped.CHASE; p._steer(p.global_position + d, clampf(1.2 + (l - 1.0) * 2.4, 1.4, 4.7 if not cop else 5.1), dt)
+	var dy := absf(fp_y(f) - p.global_position.y); var low := Brawl.lying(f as Node3D); p.circle -= dt
+	if low: d = Brawl.spot(f as Node3D, p.global_position) - p.global_position; d.y = 0.0; l = d.length()
+	var near := (1.12 if p.gun == "" else 1.45) if p.circle <= 0.0 else 2.4                     # those whose turn it isn't keep a few steps away
+	if low: near = 0.75
+	if l > near + 0.35: p.state = Ped.CHASE; p._steer(p.global_position + d, clampf(1.2 + (l - near) * 2.4, 1.4, 4.7 if not cop else 5.1), dt)
 	else:
-		p.state = Ped.FIGHT; p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt)); p.want = atan2(d.x, d.z)
+		var go := Vector3.ZERO; p.state = Ped.FIGHT; p.want = atan2(d.x, d.z)
+		if l < near - 0.35: go = d.normalized() * -0.95
+		elif p.circle > 0.0: go = Vector3(d.z, 0, -d.x).normalized() * (0.75 if p.look.seed % 2 else -0.75)
+		p.vel = p.vel.lerp(go, 1.0 - exp(-8.0 * dt))
 	if cop and f == Game.player and level <= 3 and not Game.player.scary(): return                        # they want to arrest, not to brawl
-	if p.swing != "" and p.hit_t <= 0.0:
-		var c := p.swing; p.swing = ""
-		if l < 1.75 and dy < 1.6 and p.state != Ped.DOWN and p.hurt_t <= 0.0:
-			var bat: bool = p.gun != ""; var n: float = (float(Game.arms.INFO[p.gun].dmg) * 0.55 if bat else float(Player.HURT.get(c, 9.0)) * 0.85) * (0.8 if f is Player else 1.0); var push := d.normalized() * (3.0 if not bat else 5.0)
-			f.damage(n, mid(f), push, p, "blunt")
-			if Game.audio: Game.audio.at("bat" if bat else "punch", mid(f))
-			if Game.fx: Game.fx.impact(mid(f) - d.normalized() * 0.2)
-	elif l < 1.45 and p.cd <= 0.0 and p.hurt_t <= 0.0:
-		p.cd = randf_range(0.75, 1.6) / clampf(p.skill, 0.6, 1.6); p.swing = "swing" if p.gun else ["jab", "cross", "hook", "jab", "uppercut"][randi() % 5]; p.hit_t = float(Player.HIT_AT[p.swing]); p.rig.upper().play(p.swing, 0.06, false, 1.0, true)
-		if Game.audio: Game.audio.at("whoosh", p.chest())
+	if p.cd > 0.0 or p.hurt_t > 0.0 or l > near + 0.55 or dy > 1.3 or f is Ped and f.state == Ped.DEAD: return
+	if f == Game.player:                                # never more than two at once
+		var n := 0
+		for q: Ped in Game.crowd.peds: if q != p and q.foe == f and q.striking: n += 1
+		if n >= (2 if p.skill > 1.1 else 1): p.cd = 0.3; p.circle = randf_range(0.7, 1.7); return
+	var c := ""
+	if low: c = "chop" if p.gun else ["punt", "stomp"][randi() % 2]; p.cd = randf_range(1.2, 2.0)
+	elif p.gun: c = "swing" if p.gun == "bat" else "club"; p.cd = randf_range(1.5, 2.6) / clampf(p.skill, 0.6, 1.6)
+	else:
+		if p.run_.is_empty(): p.run_ = Brawl.RUNS[randi() % Brawl.RUNS.size()].slice(0, 1 + randi() % 3)
+		c = p.run_.pop_front(); p.cd = 0.1 if p.run_.size() else randf_range(1.0, 2.1) / clampf(p.skill, 0.6, 1.6)
+		if p.run_.is_empty() and randf() < 0.4: p.circle = randf_range(1.0, 2.0)
+	if randf() < 0.25: p.say("angry")
+	p.strike(c, f)
 func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> void:
 	var I: Dictionary = Game.arms.INFO[p.gun]; var best: float = {"shotgun": 6.5, "smg": 9.0, "rifle": 15.0, "marksman": 28.0}.get(p.gun, 11.0); var m := p.rig.upper()
 	if p.reload_t > 0.0:
@@ -342,7 +353,7 @@ func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> 
 		return
 	m.pose(Arms.pose_of(p.gun), clampf(pitch / 0.96, -1, 1), 0.16); p.aim_acc += dt
 	if p.team == "police" and level <= 2 and f == Game.player and not Game.player.scary() and v == null and l < 14.0 and Game.player.since_hurt > 3.0 and heat < 2.2:      # held at gunpoint
-		if p.age - p.last_said > 5.0: p.say("freeze")
+		if p.hushed() > 5.0: p.say("freeze")
 		if l > 1.5: p.spot = p.global_position + d.normalized() * maxf(l - 1.2, 0.2); p.move_t = 1.5; p._steer(p.spot, 2.2, dt)
 		return
 	if p.cd <= 0.0 and p.aim_acc > 0.45 and p.hurt_t <= 0.0:

@@ -11,6 +11,11 @@ static func voice(look: Dictionary) -> String:
 		"gang": return "gangf" if f else ["ganga", "gangb"][s % 2]
 	if look.get("old", false): return "oldf" if f else "oldm"
 	return (["fa", "fb", "fc"] if f else ["ma", "mb", "mc"])[s / 7 % 3]
+## What the one you play mutters → [text, clip name]
+static func hero(kind: String, who: String) -> Array:
+	setup(); var L: Array = D.hero[kind]; var i := randi() % L.size()
+	if _last.get("hero" + kind, -1) == i: i = (i + 1) % L.size()
+	_last["hero" + kind] = i; return [L[i], "%s_hero_%s_%d" % [who, kind, i]]
 ## → [text, clip name]
 static func pick(kind: String, look: Dictionary, grp := "") -> Array:
 	setup(); var g := grp if grp else group(look); var L: Array = D.get(g, {}).get(kind, [])

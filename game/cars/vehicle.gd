@@ -32,7 +32,7 @@ var steer := 0.0; var speed := 0.0; var rpm := 0.0; var gear := 1; var load_ := 
 var mount: Array[Vector3] = []; var share := [0.25, 0.25, 0.25, 0.25]; var comp := [0.0, 0.0, 0.0, 0.0]; var spin := [0.0, 0.0]; var slide := [0.0, 0.0, 0.0, 0.0]; var hitp: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var hitn: Array[Vector3] = [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]; var tyre := [1.0, 1.0, 1.0, 1.0]
 var door := [0.0, 0.0, 0.0, 0.0]; var door_to := [0.0, 0.0, 0.0, 0.0]; var loose_door := [false, false, false, false]; var lid := [0.0, 0.0, 0.0, 0.0]; var lid_v := [0.0, 0.0]; var lid_to := [0.0, 0.0]; var loose_lid := [false, false]; var gone := 0; var glass := 0; var dents: Array[Vector4] = []; var hurt := [0.0, 0.0, 0.0, 0.0]
 var hp := 1000.0; var hp0 := 1000.0; var fire := 0.0; var burnt := 0.0; var dead := false; var dirt := 0.15; var paint := Color.WHITE; var paint2 := Color.WHITE
-var driver: Object; var riders := {}; var brain: Object; var owner_tag := ""; var locked := false; var engine := false; var lights := false; var blink := 0; var siren := false; var horn := 0.0; var still := 0.0; var last_hit := -99.0; var last_by: Object; var age := 0.0; var _last_v := Vector3.ZERO; var _acc := Vector3.ZERO; var _touch := 0.0; var _dirty := true; var _ray := PhysicsRayQueryParameters3D.new(); var wet := 1.0; var spot_i := -1; var tuned := {}; var _bits := -1; var _pitch := 0.0; var boost := 0.0
+var driver: Object; var riders := {}; var brain: Object; var owner_tag := ""; var locked := false; var engine := false; var lights := false; var blink := 0; var siren := false; var horn := 0.0; var alarm := 0.0; var still := 0.0; var last_hit := -99.0; var last_by: Object; var age := 0.0; var _last_v := Vector3.ZERO; var _acc := Vector3.ZERO; var _touch := 0.0; var _dirty := true; var _ray := PhysicsRayQueryParameters3D.new(); var wet := 1.0; var spot_i := -1; var tuned := {}; var _bits := -1; var _pitch := 0.0; var boost := 0.0
 
 static func kind_res(n: String) -> CarKind:
 	if not _kinds.has(n): _kinds[n] = load("res://art/cars/%s.res" % n)
@@ -72,7 +72,7 @@ func set_mode_(m: int, vel := Vector3.ZERO) -> void:
 	else: freeze = true; visible = false; process_mode = Node.PROCESS_MODE_DISABLED; live.erase(self); position = Vector3(0, -500, 0)
 func park() -> void: engine = false; hb = true; thr = 0.0; still = 0.3; linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; set_physics_process(true)      # settles on its springs, then falls asleep by itself
 func reset_damage() -> void:
-	hp = hp0; fire = 0; burnt = 0; dead = false; gone = 0; glass = 0; dents.clear(); hurt = [0.0, 0.0, 0.0, 0.0]; door = [0.0, 0.0, 0.0, 0.0]; door_to = [0.0, 0.0, 0.0, 0.0]; lid_to = [0.0, 0.0]; loose_door = [false, false, false, false]; lid = [0.0, 0.0, 0.0, 0.0]; loose_lid = [false, false]; tyre = [1.0, 1.0, 1.0, 1.0]; _dirty = true
+	hp = hp0; fire = 0; burnt = 0; dead = false; gone = 0; glass = 0; alarm = 0.0; dents.clear(); hurt = [0.0, 0.0, 0.0, 0.0]; door = [0.0, 0.0, 0.0, 0.0]; door_to = [0.0, 0.0, 0.0, 0.0]; lid_to = [0.0, 0.0]; loose_door = [false, false, false, false]; lid = [0.0, 0.0, 0.0, 0.0]; loose_lid = [false, false]; tyre = [1.0, 1.0, 1.0, 1.0]; _dirty = true
 	for i in 6: mi.set_instance_shader_parameter("i_d%d" % i, Vector4.ZERO)
 func label() -> String: return LABEL.get(id, id.capitalize())
 func seat(i := 0) -> Vector3: var s: Array = M.seat; var x: float = s[0]; var z := -float(s[2]); return Vector3(x if i % 2 == 0 else -x, s[1], z - (0.86 if i > 1 else 0.0)) if kind != "bike" else Vector3(0, s[1] + (0.06 if i else 0.0), z - 0.34 * i)
@@ -263,6 +263,9 @@ func _process(dt: float) -> void:
 		if hp < hp0 * 0.32 and Game.fx and cam_d < 90.0: Game.fx.engine_smoke(self, hp / hp0, dt)
 		if hp < hp0 * 0.12: fire += dt; hp -= hp0 * 0.017 * dt; if hp <= 0.0: explode()
 	elif fire > 0.0: fire -= dt; if Game.fx and cam_d < 120.0: Game.fx.wreck_fire(self, dt)
+	if alarm > 0.0:
+		alarm -= dt; blink = 3; if fmod(alarm, 0.8) > 0.4: horn = maxf(horn, 0.06)
+		if alarm <= 0.0 or dead or engine and driver and alarm < 9.0: alarm = 0.0; blink = 0
 	if horn > 0.0: horn -= dt
 	if cam_d > 85.0 and not _dirty: return
 	var u := speed if mode != PHYS or sleeping else linear_velocity.dot(global_basis.z); var r := mount[0].y; spin[0] = fmod(spin[0] + u / r * dt, TAU); if not (hb and mode == PHYS and absf(u) > 1.0): spin[1] = fmod(spin[1] + (u / mount[2].y + (absf(thr) * slip * 24.0 if T.dr != "f" else 0.0)) * dt, TAU)

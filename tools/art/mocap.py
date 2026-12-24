@@ -185,6 +185,31 @@ def hold(pose, sec=2.0, breathe=1.0, seed=0):
     n = int(sec * FPS) + 1; t = np.arange(n) / (n - 1) * 2 * np.pi; c = Clip(np.repeat(pose.G[None], n, 0), np.repeat(pose.P[None], n, 0)); L = c.local()
     for b, ax, a, ph in (('spine2', X, -0.9, 0), ('spine3', X, -1.1, 0.2), ('neck', X, 1.4, 0.3), ('head', Y, 1.6, 1.1), ('clav_l', Z_, 0.9, 0.4), ('clav_r', Z_, -0.9, 0.4)): L[:, BI[b]] = L[:, BI[b]] @ Rot.from_rotvec(np.outer(np.radians(a * breathe) * np.sin(t + ph) * (0.5 if b == 'head' else 1), ax)).as_matrix()
     d = Clip.of(L, c.P); d.loop = True; return d
+# ------------------------------------------------------------------ moving a figure by channels: everything flows, feet stay where they are put
+def ch(*k):
+    """A channel through (time, value) pairs: passes through every value and only comes to rest where it turns round"""
+    from scipy.interpolate import PchipInterpolator
+    t = np.array([a for a, _ in k], float); v = np.array([b for _, b in k], float)
+    if len(k) == 1: return lambda x: v[0]
+    f = PchipInterpolator(t, v, axis=0); return lambda x: f(min(max(x, t[0]), t[-1]))
+def ypr(e): return ry(e[0]) @ rx(e[1]) @ rz(e[2])                # turn (left +), bend forward +, tilt
+class Foot:
+    """Where a foot stands: start (x, z, turned out) and then steps (lift, set down, x, z, turn[, height])"""
+    def __init__(f, x, z, yaw=0.0, *steps): f.s, f.st = (x, z, yaw), steps
+    def __call__(f, t):
+        p = np.array(f.s, float); lift = 0.0; roll = 0.0
+        for q in f.st:
+            to = np.array(q[2:5], float)
+            if t >= q[1]: p = to; continue
+            if t > q[0]: u = (t - q[0]) / (q[1] - q[0]); e = u * u * (3 - 2 * u); p = p + (to - p) * e; lift = (q[5] if len(q) > 5 else 0.12) * np.sin(np.pi * u) ** 0.8; roll = -34 * np.sin(np.pi * min(u * 1.5, 1.0)) * (1 - u) + 14 * np.sin(np.pi * u) * u
+            break
+        return p, lift, roll
+def puppet(T, fn, loop_=False):
+    """fn(seconds) -> Pose, for every frame"""
+    q = [fn(i / FPS) for i in range(int(round(T * FPS)) + 1)]; c = Clip(np.array([a.G for a in q]), np.array([a.P for a in q])); c.loop = loop_; return c
+def phase(c):
+    """Rolls a walking loop so that it begins with the left foot striking the ground: every gait then changes into any other in step"""
+    d = np.array([np.sin(np.radians(c.dir)), 0, np.cos(np.radians(c.dir))]); Q = c.joints(); n = c.T - 1; f = ((Q[:n, BI['foot_l']] - Q[:n, BI['foot_r']]) @ d); k = int(np.argmax(gf(f, 1.0, mode='wrap'))); r = (np.arange(n + 1) + k) % n; e = c.copy(); e.G = c.G[r]; e.P = c.P[r]; return e
 def quats(c):
     q = Rot.from_matrix(c.local().reshape(-1, 3, 3)).as_quat().reshape(c.T, NB, 4); return align(q)
 def stick(clips, path, n=8, W=170, H=230, side=True, s=100):

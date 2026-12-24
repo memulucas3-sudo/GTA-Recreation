@@ -90,10 +90,6 @@ g_grime={
 "type": "sampler2D",
 "value": "res://art/tex/grime.png"
 }
-g_tune={
-"type": "vec4",
-"value": Vector4(1.45, 1.1, 0.8, 1)
-}
 g_night={
 "type": "float",
 "value": 0.0

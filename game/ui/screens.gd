@@ -153,7 +153,7 @@ func _settings(_d) -> void:
 	head.call("Graphics"); pick_.call("Quality", "quality", ["Low", "Medium", "High", "Ultra"]); slide.call("Brightness", "bright", 0.7, 1.7); slide.call("Sharpness (resolution)", "scale", 0.5, 1.0); pick_.call("Adjust sharpness by itself", "auto", ["Off", "On"]); slide.call("Traffic and crowds", "crowd", 0.4, 1.5); pick_.call("Frame rate limit", "fps", ["30", "60", "Unlimited"]); pick_.call("Show frame rate", "showfps", ["Off", "On"])
 	head.call("Sound"); slide.call("Effects", "sfx", 0, 1); slide.call("Radio", "music", 0, 1); slide.call("Voices", "voice", 0, 1); pick_.call("Subtitles", "subs", ["Off", "On", "Large"])
 	head.call("Controls"); slide.call("Camera speed", "sens", 0.3, 2.5); pick_.call("Invert up and down", "invert", ["Off", "On"]); pick_.call("Steering", "steer", ["Stick", "Buttons", "Tilt"]); slide.call("Button size", "btn", 0.75, 1.4); slide.call("Button visibility", "btna", 0.2, 1.0); pick_.call("Left-handed layout", "lefty", ["Off", "On"]); pick_.call("Aim assist", "assist", ["Off", "On"]); pick_.call("Vibration", "haptic", ["Off", "On"]); pick_.call("Camera shake", "shake", ["Off", "On"])
-	head.call("Game"); pick_.call("Difficulty", "hard", ["Easy", "Normal", "Hard"]); c.add_child(UI.btn("Credits", func(): show_("credits"), "heart"))
+	head.call("Game"); pick_.call("Difficulty", "hard", ["Easy", "Normal", "Hard"]); pick_.call("Blood", "blood", ["Off", "Normal", "Heavy"]); c.add_child(UI.btn("Credits", func(): show_("credits"), "heart"))
 func _save(_d) -> void: _slots(true)
 func _load(_d) -> void: _slots(false)
 func _slots(w: bool) -> void:

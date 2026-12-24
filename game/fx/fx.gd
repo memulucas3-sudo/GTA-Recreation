@@ -91,6 +91,9 @@ func _process(dt: float) -> void:
 	for i in range(growing.size() - 1, -1, -1):
 		var g: Array = growing[i]; g[2] += dt; var k: float = sqrt(minf(g[2] / 7.0, 1.0)); dm.set_instance_transform(g[0], (g[1] as Transform3D).scaled_local(Vector3(0.15 + 0.85 * k, 1, 0.15 + 0.85 * k)))
 		if k >= 1.0: growing.remove_at(i)
+	for i in range(late.size() - 1, -1, -1):
+		late[i][0] -= dt
+		if late[i][0] <= 0.0: var q: Array = late[i]; decal(q[1], q[2], q[3], q[4], Color(1, 1, 1, 0.92), INF, 0, q[5]); late.remove_at(i)
 	for i in range(jets.size() - 1, -1, -1):
 		_jet(jets[i], dt)
 		if jets[i][1] <= 0.0: jets.remove_at(i)
@@ -145,17 +148,51 @@ func impact(p: Vector3) -> void: emit(p, Vector3.ZERO, 0.16, 0.15, 0.55, 9, GLOW
 func thud(p: Vector3, s: float) -> void:
 	puff(p, Color(0.6, 0.55, 0.5, 0.3), 1.0)
 	if Game.audio: Game.audio.at("thud", p, clampf(s * 0.8 - 6.0, -6, 6))
-func blood(p: Vector3, d: Vector3) -> void:
-	if far(p, 50): return
-	var v := d.normalized()
-	for i in n_(5): emit(p, v * randf_range(0.5, 2.6) + rv(0.8), randf_range(0.3, 0.55), 0.10, randf_range(0.25, 0.5), 13, SMOKE, Color(0.36, 0.02, 0.016, 0.85), 1.0, 2.5, 5.0)
-	var h := Game.ray(p, p + v * 2.6, 1)
-	if h.size(): decal(h.position, h.normal, randf_range(0.35, 0.7), 6, Color(1, 1, 1, 0.9), INF, 0, 0.5)
-	h = Game.ray(p, p + Vector3(v.x * 0.6, -2.4, v.z * 0.6), 1)
-	if h.size(): decal(h.position, h.normal, randf_range(0.25, 0.6), 6, Color(1, 1, 1, 0.9), INF, 0, 0.4)
+func blood(p: Vector3, d: Vector3) -> void: gore(p, d, 0.8)
+## How much blood there is: 0 none, 1 normal, 1.7 heavy (settings)
+var gore_k := 1.0; var late := []; var pools := []
+const RED := Color(0.27, 0.010, 0.008, 0.92)
+## A wound opens: a burst in the direction of the blow, drops that fall and leave spots where they land, and a spatter on whatever stands behind
+func gore(p: Vector3, d: Vector3, k := 1.0) -> void:
+	k *= gore_k
+	if k <= 0.02 or far(p, 45): return
+	var v := d.normalized(); var s := sqrt(k); emit(p, v * 0.8, 0.15, 0.07 * s, 0.40 * s, 13, SMOKE, RED, 1.0, 3.0, 1.0)
+	for i in n_(2.0 * k): emit(p, v * randf_range(1.0, 2.6) * s + rv(0.7), randf_range(0.22, 0.42), 0.06, randf_range(0.16, 0.34) * s, 13, SMOKE, RED, 1.0, 2.2, 6.0)
+	for i in n_(7.0 * k): emit(p, (v + rv(0.6)).normalized() * randf_range(1.2, 4.4) * s, randf_range(0.30, 0.60), 0.026, 0.020, 15, SMOKE, RED, 1.0, 0.5, 10.0)
+	for i in mini(n_(2.5 * k), 7):
+		var w := (v + rv(0.6)).normalized() * randf_range(0.5, 2.6) * s; var h := Game.ray(p, p + Vector3(w.x, 0, w.z) * 0.42 + Vector3(0, -2.4, 0), 1)
+		if h.size(): late.append([0.25 + 0.05 * i, h.position, h.normal, randf_range(0.10, 0.30) * s, 13 if randf() < 0.7 else 6, 0.35])
+	var b := Game.ray(p, p + (v + rv(0.2)) * 2.6, 1)
+	if b.size() and b.normal.y < 0.7: decal(b.position, b.normal, randf_range(0.30, 0.62) * s, 6, Color(1, 1, 1, 0.92), INF, 0, 0.45); if k > 0.8: late.append([0.1, b.position + Vector3(0, -randf_range(0.1, 0.3), 0), b.normal, 0.35 * s, 13, 0.4])
+## Sweat and spit that fly off a head when it is struck
+func sweat(p: Vector3, d: Vector3, k := 1.0) -> void:
+	if far(p, 25): return
+	for i in n_(4.0 * k): emit(p, (d.normalized() + rv(0.7)).normalized() * randf_range(1.5, 4.0), randf_range(0.18, 0.36), 0.018, 0.012, 15, SMOKE, Color(0.86, 0.90, 0.95, 0.55), 1.0, 1.0, 9.0)
+## What a dragged body leaves behind
+func smear(p: Vector3, yaw: float) -> void:
+	if gore_k <= 0.0 or far(p, 45): return
+	var h := Game.ray(p + Vector3(0, 0.5, 0), p - Vector3(0, 0.8, 0), 1)
+	if h.size(): decal(h.position, h.normal, randf_range(0.26, 0.38), 14, Color(1, 1, 1, 0.85), _along(h.normal, yaw), 0.50, 0.30)
+## Turn of a decal on the ground that makes its length point along yaw
+func _along(n: Vector3, yaw: float) -> float:
+	var r := n.cross(Vector3.FORWARD if absf(n.z) < 0.8 else Vector3.RIGHT).normalized(); var f := r.cross(n); var d := Vector3(sin(yaw), 0, cos(yaw)); var x := d.cross(n).normalized() * -1.0; return atan2(x.dot(f), x.dot(r))
+func drip(p: Vector3) -> void:
+	if gore_k <= 0.0 or far(p, 35): return
+	var h := Game.ray(p, p - Vector3(0, 2.2, 0), 1)
+	if h.size(): decal(h.position, h.normal, randf_range(0.07, 0.17), 13, Color(1, 1, 1, 0.9), INF, 0, 0.35)
 func pool(p: Vector3) -> void:
+	if gore_k <= 0.0: return
 	var h := Game.ray(p + Vector3(0, 0.8, 0), p - Vector3(0, 1.5, 0), 1)
-	if h.size() and h.normal.y > 0.8: var i := decal(h.position, h.normal, randf_range(1.1, 1.6), 4 + randi() % 2, Color.WHITE, INF, 0, 0.18); growing.append([i, dm.get_instance_transform(i), 0.0])
+	if h.size() and h.normal.y > 0.8:
+		var w := randf_range(1.1, 1.6) * (0.75 + 0.35 * gore_k); var i := decal(h.position, h.normal, w, 4 + randi() % 2, Color.WHITE, INF, 0, 0.18); growing.append([i, dm.get_instance_transform(i), 0.0]); pools.append([h.position, w * 0.42]); if pools.size() > 12: pools.pop_front()
+## Somebody puts a foot down: soles that went through blood leave prints for a while. who = anything with metadata
+func sole(who: Object, p: Vector3, yaw: float, left_: bool) -> void:
+	if gore_k <= 0.0: return
+	for q in pools: if absf(p.y - q[0].y) < 0.4 and Vector2(p.x - q[0].x, p.z - q[0].z).length() < q[1]: who.set_meta("sole", 14); return
+	var n: int = who.get_meta("sole", 0)
+	if n <= 0: return
+	who.set_meta("sole", n - 1); var s := Vector3(cos(yaw), 0, -sin(yaw)) * (0.10 if left_ else -0.10); var h := Game.ray(p + s + Vector3(0, 0.4, 0), p + s - Vector3(0, 0.6, 0), 1)
+	if h.size(): decal(h.position, h.normal, 0.17, 15, Color(1, 1, 1, 0.95 * minf(n / 9.0, 1.0)), _along(h.normal, yaw), 0.32, 0.4)
 func splash(p: Vector3, k := 1.0) -> void:
 	for i in n_(14 * k): emit(p + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)) * k, rv(1.6) * k + Vector3(0, randf_range(2, 5) * sqrt(k), 0), randf_range(0.6, 1.1), 0.3 * k, 1.1 * k, 14, SMOKE, Color(0.86, 0.92, 0.95, 0.6), 1.0, 0.4, 9.0)
 	if Game.audio: Game.audio.at("splash", p)

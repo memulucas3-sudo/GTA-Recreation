@@ -5,13 +5,15 @@ signal died(p: Ped, by: Object)
 var rig: Rig; var look := {}; var state := WALK; var hp := 60.0; var hp0 := 60.0; var body: AnimatableBody3D; var cs: CollisionShape3D; var vel := Vector3.ZERO; var yaw := 0.0; var want := 0.0; var gait := 1.2; var walk_clip := "walk"; var idle_clip := "idle"; var age := 0.0
 var hang := Vector3.INF; var hang_r := 0.0; var hang_t := 0.0
 var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var tight := 0.0; var dodge := 0.0; var dodge_t := 0.0; var trail := PackedVector3Array(); var ti := 0; var trail_t := 0.0; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false; var floor_hp := 0.0; var post := Vector3.INF
+## mo = a whole-body clip that has the say (a blow, a reaction), mo_w = extra speed that carries a blow to its target; daze = out on the feet; lie_t = still on the ground
+var mo := ""; var mo_t := 0.0; var mo_w := 0.0; var mo_len := 0.0; var striking := false; var mark: Node3D; var daze := 0.0; var dazed_at := -99.0; var poise := 0.0; var lie_t := 0.0; var lame := false; var gutshot := false; var hurt_at := -99.0; var run_: Array = []; var drip_at := Vector3.INF; var circle := 0.0
 func _init() -> void:
 	body = AnimatableBody3D.new(); body.sync_to_physics = false; body.collision_layer = 4; body.collision_mask = 0; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.74; cs.shape = c; cs.position.y = 0.88; body.add_child(cs); add_child(body); body.set_meta("ped", self)
 func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk)
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; cs.disabled = false; rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -22,12 +24,14 @@ func sit(b: Transform3D) -> void:
 func chat(o: Ped, clip: String) -> void:
 	state = TALK; act = clip; var d := o.global_position - global_position; yaw = atan2(d.x, d.z); want = yaw; rotation.y = yaw; rig.play(clip, 0.0); wary = 30.0
 func dead() -> bool: return state == DEAD
+func hurting() -> bool: return lame or hp < hp0 * 0.35
 func busy() -> bool: return state in [DOWN, DEAD, RIDE, SCENE]
 func chest() -> Vector3: return global_position + Vector3(0, 1.25 if state != COWER and not _low else (0.6 if state == COWER else 0.85), 0)
 func say(kind: String, force := false) -> void:
 	var now := Time.get_ticks_msec() * 0.001; if now - last_said < 2.5 and not force: return
 	last_said = now
 	tell(Lines.pick(kind, look))
+func hushed() -> float: return Time.get_ticks_msec() * 0.001 - last_said
 ## Say one particular line: [text, clip name]
 func tell(q: Array, secs := 0.0) -> float:
 	if q[0] == "": return 0.0
@@ -99,12 +103,9 @@ func _shove(d: Vector3) -> void:
 func _physics_process(dt: float) -> void:
 	age += dt; think -= dt; cd -= dt; hurt_t -= dt; speak -= dt; wary -= dt; var P = Game.player
 	if state == DEAD or state == RIDE: return
-	if state == DOWN:
-		if ragd == null and act == "": act = "up"; act_t = Rig.length("up_back") - 0.2; rig.play("up_back", 0.1, 1.0, true)
-		elif act == "up":
-			act_t -= dt
-			if act_t <= 0.0: act = ""; state = STAND; Game.crowd.recovered(self)
-		return
+	if state == DOWN: _down(dt); return
+	poise -= dt; daze -= dt
+	if mo != "" and state != SCENE: _motion(dt); return
 	if state == SIT:
 		if think <= 0.0: think = 0.3; _think()
 		return
@@ -114,6 +115,57 @@ func _physics_process(dt: float) -> void:
 	elif act_t > 0.0:
 		act_t -= dt
 		if act_t <= 0.0: _finish()
+# ------------------------------------------------------------------ whole-body moves: blows, reactions, lying on the ground
+func perform(c: String, secs := 0.0, fade := 0.07) -> void: mo = c; mo_t = 0.0; mo_len = secs if secs > 0.0 else Rig.length(c); striking = false; rig.play(c, fade, 1.0, true)
+## Throws a blow at somebody; it lands when the clip says so, if they are still there
+func strike(c: String, at: Node3D) -> void:
+	var d := Brawl.spot(at, global_position) - global_position; d.y = 0.0; want = atan2(d.x, d.z); perform(c); striking = true; mark = at; mo_w = Brawl.warp(c, d.length()); vel = Vector3.ZERO; rig.upper().stop(0.06)
+	if Game.audio: Game.audio.at("whoosh", chest(), 1.0 if gun != "" else -2.0, 0.8 if gun != "" else randf_range(0.95, 1.15))
+func _motion(dt: float) -> void:
+	if rig.stop_t > 0.0: return
+	var t1 := mo_t + dt; var h := Rig.hit_at(mo) if striking else 99.0; var d := rig.way_step(mo, mo_t, t1, yaw)
+	if striking and mo_t < h: d += Vector3(sin(yaw), 0, cos(yaw)) * mo_w * dt; yaw = lerp_angle(yaw, want, 1.0 - exp(-14.0 * dt))
+	else: want = yaw
+	if d.length_squared() > 1e-8:
+		_shove(d); gt -= dt
+		if gt <= 0.0: gt = 0.07; _ground()
+	vel = Vector3.ZERO; global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * dt)); rotation.y = yaw
+	if striking and mo_t < h and t1 >= h: _connect()
+	mo_t = t1
+	if mo_t < mo_len - 0.04: return
+	striking = false; mo = ""
+	if daze > 0.3: perform("stun", daze, 0.25); daze = mo_len          # out on the feet
+func _connect() -> void:
+	if not is_instance_valid(mark) or Brawl.lying(mark) != (Brawl.zone(mo) == "floor"): return
+	var d := Brawl.spot(mark, global_position) - global_position; var f := Vector3(sin(yaw), 0, cos(yaw)); var y := absf(d.y); d.y = 0.0; var l := d.length()
+	if y > 1.3 or l > Rig.reach(mo) + 0.45 or l > 0.3 and d.normalized().dot(f) < 0.3: return
+	Brawl.land(self, mark, mo, f, float(Game.arms.INFO[gun].dmg) * 0.55 if gun != "" else float(Brawl.BLOW[mo][0]) * 0.85 * clampf(skill, 0.7, 1.3))
+func guarded(_n: float, _c: String, _by: Object) -> void: pass
+## Lying there: holding the wound, dragging yourself away, or getting back up
+func _down(dt: float) -> void:
+	if ragd != null: return                                        # still falling
+	match act:
+		"lie", "crawl":
+			lie_t -= dt
+			if act == "crawl":
+				var P: Node3D = foe if foe is Node3D and is_instance_valid(foe) else Game.player; var w := global_position - P.global_position; want = atan2(w.x, w.z); yaw = rotate_toward(yaw, want, 0.7 * dt); rotation.y = yaw; _shove(Vector3(sin(yaw), 0, cos(yaw)) * 0.40 * dt); gt -= dt
+				if gt <= 0.0: gt = 0.12; _ground()
+				global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-10.0 * dt))
+				if Game.fx and rig.wounds.size() and (drip_at == Vector3.INF or drip_at.distance_to(global_position) > 0.34): drip_at = global_position; Game.fx.smear(global_position, yaw)
+			if speak <= 0.0 and randf() < dt * 0.35: say("beg" if act == "crawl" or Game.player.global_position.distance_to(global_position) < 3.0 else "moan")
+			if lie_t <= 0.0: _rise()
+		"up":
+			act_t -= dt
+			if act_t <= 0.0: act = ""; state = STAND; Game.crowd.recovered(self)
+		_: act = "up"; act_t = Rig.length("up_back") - 0.2; rig.play("up_back", 0.1, 1.0, true)
+func _rise() -> void:
+	var c := "up_front" if act == "crawl" else "up_back"; var h := rig.bone("pelvis").origin; var d := rig.bone("head").origin - h; rig.upper().melt(0.5); Ragdoll.lay(self, c, h, d); act = "up"; act_t = Rig.length(c) - 0.15
+## What a fallen person does once the body has come to rest: the clip to melt into
+func down_clip(back: bool) -> String:
+	var k := hp / hp0; var q := 1.0 if team == "civ" else 0.5
+	if back and (k < 0.75 or randf() < 0.4): act = "lie"; lie_t = randf_range(1.1, 2.4) * (1.7 - k) * q; return "lie_hurt"
+	if not back and k < 0.5 and (team == "civ" or randf() < 0.4): act = "crawl"; lie_t = randf_range(3.0, 6.0) * q; drip_at = Vector3.INF; return "crawl"
+	var c := "up_back" if back else "up_front"; act = "up"; act_t = Rig.length(c) - 0.15; return c
 func _finish() -> void:
 	var c := on_done; on_done = Callable()
 	if c.is_valid(): c.call()
@@ -134,7 +186,7 @@ func _move(dt: float) -> void:
 				if hang_t <= 0.0: act = ""; roam(hang, hang_r)
 		FLEE:
 			if pi < path.size():
-				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1), dt) < 0.9: pi += 1
+				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1) if not (hurting() or gutshot) else 1.25, dt) < 0.9: pi += 1
 			else: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * dt))
 		GOTO:
 			if pi < path.size():
@@ -198,37 +250,74 @@ func _flee_from(at: Vector3) -> void:
 	a = cur; b = cur
 func _combat(_dt: float) -> void: if Game.law: Game.law.fighter(self, _dt)
 # ------------------------------------------------------------------ getting hurt
-## head = 2.6x. by = who did it; push = velocity given to the body when it goes down
-func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bullet") -> void:
+## head = 2.6x, arms and legs less. by = who did it; push = velocity given to the body when it goes down; blow = the clip of a blow with fist, boot or bar
+func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bullet", blow := "") -> void:
 	if state == DEAD or state == RIDE and how != "blast": return
-	var k := 1.0
-	if how == "bullet" and at.y > global_position.y + 1.5: k = 2.6
+	var k := 1.0; var part := ""
+	if how == "bullet" and dist < 70.0:
+		part = rig.wound_at(at, randf_range(0.028, 0.045), 1)
+		if part in ["head", "jaw", "neck"]: k = 2.6
+		elif part.get_slice("_", 0) in ["uarm", "farm", "hand", "calf", "foot"]: k = 0.65
+	elif how == "bullet" and at.y > global_position.y + 1.5: k = 2.6
 	if armor > 0.0: var c := minf(armor, n * k * 0.7); armor -= c; n = maxf(n * k - c, 1.0); k = 1.0
-	hp = maxf(hp - n * k, floor_hp)
-	if Game.fx and how in ["bullet", "blade"]: Game.fx.blood(at, push)
-	rig.fx(0.0, clampf(1.0 - hp / hp0, 0.0, 0.85), 1.0 if how == "blast" or how == "fire" else 0.0)
+	hp = maxf(hp - n * k, floor_hp); hurt_at = age
+	if how == "bullet" and Game.fx:
+		Game.fx.gore(at, push, 2.4 if k > 2.0 else 1.1)
+		if k > 2.0 and hp <= 0.0 and Game.audio: Game.audio.at("gore", at, 0.0)
+	elif Brawl.has(blow):
+		var bat: bool = Brawl.BLOW[blow][4] == "bat"
+		if Brawl.zone(blow) != "gut" and (hp < hp0 * 0.78 or bat): rig.wound("head", Vector3(randf_range(-0.045, 0.045), randf_range(0.02, 0.13), 0.085), randf_range(0.035, 0.055) * (1.35 if bat else 1.0), 0, 3.0)
+	elif how in ["car", "blast"]: for i in 3: rig.wound(["head", "spine2", "spine3", "thigh_l", "thigh_r", "farm_l", "calf_r"][randi() % 7], Vector3(randf_range(-0.05, 0.05), randf_range(-0.08, 0.10), randf_range(-0.09, 0.09)), randf_range(0.05, 0.10), 0, 2.0)
+	rig.fx(0.0, clampf(0.60 - hp / hp0, 0.0, 0.40), 1.0 if how == "blast" or how == "fire" else 0.0)
 	if by == Game.player and Game.law: Game.law.crime("assault" if hp > 0 else "kill", global_position, self)
 	if by == Game.player and Game.hud and how in ["bullet", "blunt", "blade", "blast"]: Game.hud.hitmark(hp <= 0.0)
-	if hp <= 0.0: die(push, by)
-	else:
-		if how in ["car", "blast"] or push.length() > 5.0: knock(push)
-		else:
-			hurt_t = 0.35; rig.upper().play(["hit_f", "hit_l", "hit_b"][randi() % 3] if (push.dot(Vector3(sin(yaw), 0, cos(yaw))) < 0) else "hit_b", 0.06, false, 1.0, true); say("pain"); act_t = 0.4
-		if team == "civ" and by: _react(by)
+	var l := Basis(Vector3.UP, -yaw) * Vector3(push.x, 0, push.z).normalized() if push.length() > 0.05 else Vector3(0, 0, -1)
+	if hp <= 0.0: die(push * (1.5 if blow != "" else 1.0), by)
+	elif state == DOWN:
+		rig.upper().jolt(l, 0.7); lie_t += 0.7; say("pain")
+		if ragd is Ragdoll: ragd.kick(at, push * 1.2)
+	elif how in ["car", "blast"] or blow == "" and push.length() > 5.0: knock(push)
+	elif state != RIDE and state != SCENE:
+		say("pain"); hurt_t = 0.35
+		if blow != "": _reel(blow, push, l)
+		elif how == "bullet": _shot(part, push, l, n * k)
+		else: rig.upper().jolt(l, 0.6)
+	if hp > 0.0 and team == "civ" and by: _react(by)
 	if by and hp > 0 and team != "civ":
 		foe = by
 		if state in [STAND, WALK, TALK, WAIT, GOTO]: state = CHASE
+## A blow: heavier ones and tired bodies go down, the rest throws you off your feet for a few steps
+func _reel(c: String, push: Vector3, l: Vector3) -> void:
+	var w := Brawl.weight(c); var gut := Brawl.zone(c) == "gut"; var k := hp / hp0; rig.upper().jolt(l, 0.6 + 0.45 * w, gut); var tough := skill > 1.15 or hp0 > 90.0
+	if daze > 0.0 and w > 0 or w == 2 and randf() < (0.75 if k < 0.45 else 0.20) * (0.6 if tough else 1.0): knock(push * 1.35 + Vector3.UP * (1.7 if c == "uppercut" else 0.7)); return
+	if poise > 0.0 and w < 2: return
+	if tough and w < 2 and randf() < 0.35: return                       # shrugs it off
+	var q: String = "hit_b" if l.z > 0.5 else ("hit_g" if gut else ["hit_r", "hit_f", "hit_l"][int(Brawl.BLOW[c][2]) + 1])
+	if w == 2 and l.z < 0.5 and randf() < 0.55: q = "stagger"
+	perform(q, minf(Rig.length(q), 0.38) if w == 0 else 0.0, 0.06); poise = 0.5 if tough else 0.12; hurt_t = mo_len
+	if not gut and w > 0 and k < 0.45 and age - dazed_at > 9.0 and randf() < 0.6: dazed_at = age; daze = mo_len + 2.4
+## A bullet: legs give way, hands let go, and a hit in the belly is something you hold on to
+func _shot(part: String, push: Vector3, l: Vector3, n: float) -> void:
+	var b := part.get_slice("_", 0); rig.upper().jolt(l, clampf(0.5 + n * 0.02, 0.5, 1.4), b in ["spine1", "spine2", "pelvis"])
+	if b in ["thigh", "calf", "foot"]:
+		lame = true
+		if randf() < 0.55: knock(push * 0.5); return
+	elif b in ["farm", "hand", "uarm"] and gun != "" and floor_hp <= 0.0 and randf() < 0.45: drop_gun(); say("pain", true)
+	elif b in ["spine1", "spine2", "pelvis"] and randf() < 0.5: gutshot = true
+	if n > 45.0 and randf() < 0.5: knock(push * 1.1); return
+	if poise > 0.0: return
+	perform("hit_b" if l.z > 0.3 else ("hit_g" if gutshot and randf() < 0.6 else "hit_f"), 0.42 if n < 30.0 else 0.0, 0.05); poise = 0.7; hurt_t = mo_len
 func _react(by: Object) -> void:
 	if state == DOWN: foe = by; return
 	if brave > 0.72 and by == Game.player and Game.player.gun_out() == false: foe = by; state = CHASE; say("angry", true)
 	else: scare((by as Node3D).global_position if by is Node3D else global_position, 1.3)
 func knock(push: Vector3) -> void:
 	if state == DEAD: return
-	state = DOWN; act = ""; vel = Vector3.ZERO; ragd = Game.crowd.ragdoll(self, push) if Game.crowd else null
-	if ragd == null: act = "up"; act_t = Rig.length("up_back") - 0.2; rig.play("up_back", 0.1, 1.0, true)
+	state = DOWN; act = ""; mo = ""; striking = false; daze = 0.0; vel = Vector3.ZERO; ragd = Game.crowd.ragdoll(self, push) if Game.crowd else null
+	if ragd == null: rig.transform = Transform3D()
 func die(push: Vector3, by: Object = null) -> void:
 	if state == DEAD: return
-	state = DEAD; hp = 0; vel = Vector3.ZERO; cs.set_deferred("disabled", true); say("die", true); drop_gun()
+	state = DEAD; hp = 0; mo = ""; striking = false; vel = Vector3.ZERO; cs.set_deferred("disabled", true); say("die", true); drop_gun()
 	if rig.mod: rig.mod.stop(0.1); rig.mod.gaze = Vector3.INF
 	ragd = Game.crowd.ragdoll(self, push) if Game.crowd else null
 	if ragd == null: rig.play("lie_back", 0.35)
@@ -247,17 +336,19 @@ func drop_gun() -> void:
 func _process(dt: float) -> void:
 	if state == DEAD and ragd == null and age > 1.0 and rig.done(): return
 	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.set_lod(0 if d < 11.0 else (1 if d < 30.0 else 2))
-	if state not in [DOWN, DEAD, RIDE, SCENE, SIT]:
+	if state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
 		var v := Vector2(vel.x, vel.z).length()
 		if state == COWER: rig.play("cower", 0.3)
 		elif state == SURRENDER: rig.play("handsup", 0.25)
+		elif state == FIGHT and v > 0.22: var q := Basis(Vector3.UP, -yaw) * vel; rig.stride(("left" if q.x > 0.0 else "right") if absf(q.x) > absf(q.z) else ("back" if q.z < 0.0 else walk_clip), v, 0.2); rig.upper().play("fight" if gun == "" else "bat_ready", 0.2, false)
 		elif v > 3.6: rig.stride("run" if v < 5.0 else "sprint", v)
 		elif v > 2.0: rig.stride("jog", v)
-		elif v > 0.25: rig.stride("walk_hurt" if hp < hp0 * 0.35 else (walk_clip if act != "phone" else "walk_phone"), v, 0.3)
+		elif v > 0.25: rig.stride("gutwalk" if gutshot else ("walk_hurt" if hurting() else (walk_clip if act != "phone" else "walk_phone")), v, 0.3)
 		elif state == TALK and act: rig.play(act, 0.35)
-		elif state in [FIGHT] and gun == "": rig.play("fight", 0.2)
+		elif state == FIGHT: rig.play("fight" if gun == "" else ("bat_ready" if gun == "bat" else "fight"), 0.2)
 		elif not (state == STAND and act): rig.play(idle_clip, 0.35)
 		else: rig.play(act, 0.35)
+		if rig.mod and rig.mod.clip in ["fight", "bat_ready"] and not (state == FIGHT and v > 0.22): rig.mod.stop(0.2)
 		if duck > 0.0 and v < 0.25 and state in [SHOOT, CHASE]: rig.play("crouch", 0.22)
 	var low := duck > 0.0 and state == SHOOT and vel.length_squared() < 0.1
 	if low != _low: _low = low; (cs.shape as CapsuleShape3D).height = 1.2 if low else 1.74; cs.position.y = 0.61 if low else 0.88

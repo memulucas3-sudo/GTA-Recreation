@@ -86,15 +86,61 @@ def fire_l():
     for i in range(170): q = T(0.03); place(x, filt(rng(i + 300).standard_normal(len(q)), 1300, None) * np.exp(-q / r.uniform(0.001, 0.006)), r.uniform(0, d - 0.05), r.exponential(0.35))
     return norm(loop(x, 0.5), 0.8)
 # ---------------------------------------------------------------- hits
-def punchy(seed, f=150, slap=1.0): t = T(0.26); n = noise(0.26, seed); return norm(sat(sweep(t, f, 52, 0.022) * env(t, 0.001, 0.05) * 1.6 + filt(n, 350, 2600) * env(t, 0.0006, 0.014) * 1.7 * slap + filt(n, 90, 500) * env(t, 0.002, 0.045) * 1.1, 1.9), 0.85)
+def smack(seed, s=0.34, thump=(150, 50), tk=0.075, lowk=1.7, slap=1.5, cloth=0.8, tock=None, hard=2.4, wet=0.10):
+    """A blow into a body: the crack of skin in two or three tiny impacts, the thump underneath, cloth, and a little of the street around it"""
+    t = T(s); r = rng(seed); n = len(t); x = np.zeros(n)
+    for k in range(3): place(x, filt(noise(0.05, seed + k), 900, 5200) * np.exp(-T(0.05) / r.uniform(0.004, 0.009)), 0.0 + k * r.uniform(0.0025, 0.0055), slap * (1.0, 0.7, 0.45)[k])
+    x += filt(noise(s, seed + 5), 420, 1900) * env(t, 0.0008, 0.021) * slap * 1.1 + filt(noise(s, seed + 6), 130, 620) * env(t, 0.002, 0.055) * cloth * 1.6
+    x += sweep(t, thump[0], thump[1], 0.024) * env(t, 0.0015, tk) * lowk + sweep(t, thump[0] * 0.52, thump[1] * 0.8, 0.05) * env(t, 0.004, tk * 1.5) * lowk * 0.5
+    if tock: x += modal(t, tock, [0.045, 0.030, 0.018, 0.010][:len(tock)], [1.3, 0.9, 0.6, 0.4][:len(tock)], seed)
+    x = sat(x, hard); return norm(tail(room(x, 0.22, wet, 4200, seed)[:n], 0.05), 0.9)
+def snap(seed, m=8, dur=0.11, lo=900, hi=4600):
+    """Something in there gives way: a handful of dry cracks close together"""
+    x = np.zeros(int(0.34 * SR)); r = rng(seed); at = np.sort(r.uniform(0, dur, m)) ** 1.15
+    for k in range(m): f = r.uniform(lo, hi); t = T(0.03); place(x, modal(t, [f, f * 1.7, f * 2.6], [r.uniform(0.002, 0.007), 0.003, 0.0016], [1, 0.7, 0.4], seed + k) + filt(noise(0.03, seed + 40 + k), 700, 6500) * np.exp(-t / 0.0022) * 1.3, at[k] if at[k] < 0.29 else 0.1, r.uniform(0.35, 1.0))
+    return x
+def squelch(seed, s=0.32):
+    t = T(s); r = rng(seed); x = np.zeros(len(t)); a = 0.5 + 0.5 * filt(noise(s, seed + 1), None, 55) * 9; x += filt(noise(s, seed), 380, 2600) * env(t, 0.012, 0.075) * np.clip(a, 0, 2)
+    for k in range(9): d = r.uniform(0.010, 0.028); b = T(d); f0 = r.uniform(260, 700); place(x, np.sin(2 * pi * np.cumsum(f0 + (f0 * r.uniform(0.6, 1.8)) * b / d) / SR) * np.sin(pi * b / d) ** 0.7, r.uniform(0.0, 0.17), r.uniform(0.25, 0.7))
+    return x
 @reg()
-def punch_0(): return punchy(51)
+def punch_0(): return smack(51)
 @reg()
-def punch_1(): return punchy(52, 170, 1.3)
+def punch_1(): return smack(52, thump=(172, 58), slap=1.9, tk=0.062)
 @reg()
-def punch_2(): return punchy(53, 135, 0.8)
+def punch_2(): return smack(53, thump=(138, 48), slap=1.2, cloth=1.2)
 @reg()
-def bat(): t = T(0.4); return norm(punchy(54, 180, 1.2)[:0] if False else modal(t, [410, 980, 1610, 2480], [0.05, 0.034, 0.02, 0.012], [1, 0.8, 0.5, 0.35], 5) + filt(noise(0.4, 55), 300, 4000) * np.exp(-t / 0.012) * 1.8 + sweep(t, 160, 60, 0.03) * env(t, 0.001, 0.06) * 1.2, 0.85)
+def punch_3(): return smack(54, thump=(160, 54), slap=2.2, lowk=1.4, tk=0.055)
+@reg()
+def kick_0(): return smack(55, 0.42, (118, 40), 0.115, 2.4, 0.75, 1.5)
+@reg()
+def kick_1(): return smack(56, 0.42, (108, 42), 0.125, 2.3, 0.6, 1.8)
+@reg()
+def kick_2(): return smack(57, 0.42, (128, 44), 0.10, 2.2, 0.95, 1.3)
+@reg()
+def crunch_0(): x = smack(251, 0.38, (140, 46), 0.09, 1.9, 1.3); place(x, snap(252), 0.002, 0.9); return norm(sat(x, 1.5), 0.9)
+@reg()
+def crunch_1(): x = smack(253, 0.38, (130, 44), 0.10, 2.0, 1.0); place(x, snap(254, 11, 0.13, 700, 3600), 0.003, 1.0); return norm(sat(x, 1.5), 0.9)
+@reg()
+def crunch_2(): x = smack(255, 0.38, (150, 50), 0.08, 1.8, 1.5); place(x, snap(256, 6, 0.06, 1100, 5200), 0.001, 0.9); return norm(sat(x, 1.5), 0.9)
+@reg()
+def gore_0(): x = squelch(261); place(x, snap(262, 5, 0.05), 0.0, 0.5); return norm(sat(x, 1.6), 0.8)
+@reg()
+def gore_1(): x = squelch(263); place(x, snap(264, 7, 0.08), 0.004, 0.4); return norm(sat(x, 1.6), 0.8)
+def fall_(seed, at, k):
+    x = np.zeros(int(0.62 * SR)); r = rng(seed)
+    for i, (a, g) in enumerate(zip(at, k)): place(x, smack(seed + i, 0.30, (r.uniform(92, 122), r.uniform(38, 46)), 0.085, 2.2, 0.35, 1.7, wet=0.06), a, g)
+    t = T(0.62); return norm(tail(x + filt(noise(0.62, seed + 9), 700, 3600) * np.exp(-((t - 0.10) / 0.10) ** 2) * 0.10, 0.08), 0.85)
+@reg()
+def drop_0(): return fall_(271, (0.0, 0.085, 0.17), (1.0, 0.8, 0.5))
+@reg()
+def drop_1(): return fall_(281, (0.0, 0.055, 0.21), (0.8, 1.0, 0.45))
+@reg()
+def bat_0(): x = smack(291, 0.42, (150, 52), 0.09, 1.7, 1.6, tock=[415, 985, 1640, 2510]); place(x, snap(292, 5, 0.05), 0.002, 0.45); return norm(sat(x, 1.4), 0.9)
+@reg()
+def bat_1(): x = smack(293, 0.42, (138, 46), 0.10, 1.9, 1.3, tock=[390, 930, 1540, 2390]); place(x, snap(294, 8, 0.09), 0.002, 0.6); return norm(sat(x, 1.4), 0.9)
+@reg()
+def bat_2(): x = smack(295, 0.42, (160, 54), 0.08, 1.6, 1.9, tock=[440, 1040, 1710, 2620]); return norm(sat(x, 1.4), 0.9)
 @reg()
 def thud(): t = T(0.4); return norm(sweep(t, 110, 42, 0.04) * env(t, 0.002, 0.09) * 1.8 + filt(noise(0.4, 56), 60, 700) * env(t, 0.002, 0.05), 0.85)
 @reg()

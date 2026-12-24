@@ -86,7 +86,18 @@ D[10] = rgba([0.0, 0.0, 0.0], np.clip(1 - R, 0, 1) ** 1.2 * 0.75)               
 D[11] = rgba(np.dstack([0.30 + 0.1 * nz(noise(9, 71, 4, n))] * 3), np.clip(1 - R / rad(72, 8, 0.12), 0, 1) ** 0.6 * 0.9)      # rubble dust
 def ft(cx, cy, s, a): c, q = np.cos(a), np.sin(a); u = (x - cx) * c + (y - cy) * q; v = -(x - cx) * q + (y - cy) * c; return (np.hypot(u / 0.16, (v + 0.10) / 0.30) < 1) | (np.hypot(u / 0.13, (v - 0.30) / 0.14) < 1)
 D[12] = rgba([0.05, 0.04, 0.035], gf(ft(0, 0, 1, 0).astype(float), 1.5) * 0.7)
-for k in (13, 14, 15): D[k] = rgba([0, 0, 0], np.zeros((n, n)))
+def drops(sd):
+    """A few round drops that fell straight down: one bigger with a crown of specks, some smaller"""
+    g = np.random.default_rng(sd); d = np.zeros((n, n))
+    for cx, cy, r in [(-.10, .06, .30), (.48, -.36, .15), (-.52, -.44, .11), (.30, .58, .12), (-.62, .40, .07), (.70, .22, .06)]:
+        a = np.arctan2(y - cy, x - cx); e = r * (1 + .05 * np.cos(a * 9 + cx * 9) + .04 * np.cos(a * 14 + 2)); d = np.maximum(d, np.clip((1 - np.hypot(x - cx, y - cy) / e) * 9, 0, 1))
+        for i in range(5): b = g.uniform(0, 6.28); q = r * g.uniform(1.15, 1.6); d = np.maximum(d, np.clip((1 - np.hypot(x - cx - q * np.cos(b), y - cy - q * np.sin(b)) / (r * g.uniform(.05, .13))) * 5, 0, 1))
+    return d
+f = drops(61); D[13] = rgba(np.dstack([0.15 + 0.06 * gf(1 - f, 3), 0.010 * np.ones((n, n)), 0.008 * np.ones((n, n))]), f * 0.95)
+g_ = np.random.default_rng(62); sm_ = np.zeros((n, n))                       # drawn out along v by something heavy
+for i in range(34): cx = g_.normal() * .30; w = g_.uniform(.02, .10); a0, a1 = sorted(g_.uniform(-1.05, 1.05, 2)); a1 = max(a1, a0 + .5); sm_ = np.maximum(sm_, np.exp(-((x - cx - .03 * np.sin(y * 4 + i)) / w) ** 2) * np.clip((y - a0) * 6, 0, 1) * np.clip((a1 - y) * 6, 0, 1) * g_.uniform(.35, 1))
+sm_ *= 0.55 + 0.45 * nz(noise(26, 63, 3, n)); D[14] = rgba([0.17, 0.010, 0.008], np.clip(sm_ * 1.15, 0, 1) * 0.88 * np.clip((1 - np.abs(x)) * 5, 0, 1))
+pr = gf(ft(0, 0, 1, 0).astype(float), 1.2) * np.clip(0.35 + 1.2 * nz(noise(16, 64, 4, n)), 0, 1) * (0.55 + 0.45 * (np.cos(y * 34) > -0.4)); D[15] = rgba([0.17, 0.010, 0.008], pr * 0.9)
 o = np.zeros((n * 4, n * 4, 4))
 for k, c in D.items(): o[(k // 4) * n:(k // 4 + 1) * n, (k % 4) * n:(k % 4 + 1) * n] = c
 im = Image.fromarray((np.clip(o, 0, 1) * 255 + 0.5).astype('u1'), 'RGBA'); im.save(OUT + 'fxd.png'); P = Image.new('RGB', (1536, 1024), (120, 120, 118)); P.paste(Image.open(OUT + 'fx.png').resize((768, 768)), (0, 0)); P.paste(im.resize((768, 768)), (768, 0), im.resize((768, 768))); P.save('/tmp/claude-0/s/204506615364/scratchpad/fxt.png')

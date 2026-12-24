@@ -85,7 +85,8 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 	p.start_walk(i)
 func recovered(p: Ped) -> void:
 	if p.team != "civ": p.state = Ped.CHASE if p.foe else Ped.STAND; return
-	if p.foe and p.brave > 0.72: p.state = Ped.CHASE; return
+	if p.foe and p.brave > 0.55 and not p.hurting(): p.state = Ped.CHASE; return
+	if p.age - p.hurt_at < 14.0: p.fear = 0.0; p.brave = maxf(p.brave, 0.25); p.scare(Game.player.global_position, 1.2); return          # gets away as well as the legs allow
 	var i := nav.near_walk(p.global_position)
 	if i >= 0: p.act = ""; p.start_walk(i)
 ## Cars against people, whoever drives
