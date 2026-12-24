@@ -159,3 +159,14 @@ func blast(c: Vector3, rad: float, power: float) -> void:
 		if d < rad: smash(bodies[id], ((p - c).normalized() + Vector3.UP * 0.7) * power * (1.0 - d / rad) / clampf(float(L[3].meta.mass) / 90.0, 0.5, 6.0))
 	for l in loose:
 		if is_instance_valid(l): var d := l.global_position.distance_to(c); if d < rad: l.apply_central_impulse(((l.global_position - c).normalized() + Vector3.UP * 0.7) * power * (1.0 - d / rad) * l.mass * 0.6)
+## All standing props of one kind near a point, as transforms
+func find(kind: String, c: Vector3, r: float) -> Array[Transform3D]:
+	var o: Array[Transform3D] = []
+	for k in world.cells:
+		var ce: CityWorld.Cell = world.cells[k]; var i: int = Array(ce.data.kinds).find(kind)
+		if i < 0 or CityWorld.cdist(k, c) > r: continue
+		var b: PackedFloat32Array = ce.data.bufs[i]
+		for j in b.size() / 16:
+			var d := Vector2(b[j * 16 + 3] - c.x, b[j * 16 + 11] - c.z)
+			if d.length_squared() < r * r: var t := xf_of(b, j); if t.basis.x.length_squared() > 0.01: o.append(t)
+	return o

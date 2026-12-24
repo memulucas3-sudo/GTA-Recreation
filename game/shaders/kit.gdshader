@@ -22,5 +22,5 @@ void fragment() {
 		} else if (flag > 4.5 && flag < 5.5) em = base * mix(0.12, 5.0, g_night);
 		else em = base * mix(0.9, 3.2, g_night);
 	}
-	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.5; AO = ao * B.w * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.3; EMISSION = em;
+	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.5; AO = ao * B.w * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.3; EMISSION = em; DYN(alb)
 }

@@ -5,7 +5,19 @@ global uniform float g_night;
 global uniform float g_wet;
 global uniform float g_clock;
 global uniform vec4 g_wind;
+global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; global uniform vec4 g_l1c;      // two passing lights: position + reach, colour
+global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
 const float WORLD = 3072.0;
+vec3 spark_light(vec4 l, vec3 c, vec3 p, vec3 n) { vec3 d = l.xyz - p; float q = dot(d, d); float a = max(1.0 - q / (l.w * l.w), 0.0); return c * a * a * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(q + 0.01), 0.0)); }
+vec3 dyn_light(vec3 p, vec3 n) {
+	vec3 c = vec3(0.0); if (g_l0.w > 0.0) c += spark_light(g_l0, g_l0c.rgb, p, n); if (g_l1.w > 0.0) c += spark_light(g_l1, g_l1c.rgb, p, n);
+	if (g_spotd.w > 0.0) {
+		vec3 d = p - g_spot.xyz; float z = dot(d, g_spotd.xyz);
+		if (z > 0.1 && z < 70.0) { vec2 r = normalize(vec2(g_spotd.z, -g_spotd.x) + 1e-5); float x = dot(d.xz, r); float y = d.y - g_spotd.y * z; float w = 0.16 + z * 0.30, h = 0.14 + z * 0.115; float a = (x - g_spot.w) / w, b = (x + g_spot.w) / w; float e = (y + 0.035 * z) / h; float k = exp(-a * a * 1.7) + exp(-b * b * 1.7); k *= exp(-e * e * (e > 0.0 ? 2.6 : 1.1)) * (1.0 - smoothstep(38.0, 70.0, z)) / (1.0 + z * z * 0.006); c += vec3(1.0, 0.93, 0.80) * k * g_spotd.w * (0.38 + 0.62 * max(dot(n, -normalize(d)), 0.0)); }
+	}
+	return c;
+}
+#define DYN(a) EMISSION += (a) * dyn_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(l.r, max(l.g, l.b)); l.rgb *= smoothstep(0.0, 1.15, m) * 0.95; return l; }
 mat3 frame(vec3 N, vec3 p, vec2 uv) {
 	vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 d1 = dFdx(uv), d2 = dFdy(uv);

@@ -59,7 +59,7 @@ def tail(S, at, d0, L, cnt, r, spread, uv, segs=7, width=0.02, grav=1.2, sway=0.
         for j in range(segs):
             t = (j + 1) / segs; b = sm(0, 0.45, t) * spread * (1 - 0.45 * t); d = nz(d + np.array([0, -grav, 0]) / segs * 1.6 + np.array([np.sin(t * 6 + a) * curl, 0, np.cos(t * 6 + a) * curl])); p = p + d * l / segs; q, _ = S.push(p + e * b * 0.0, 0.020); p = q; pts.append(p + e * b)
         X = np.array(pts); T = nz(np.gradient(X, axis=0)); out = nz(np.array([e[0], 0.0, e[2] - 0.35 + 0.0]) + e * 0.6); side = nz(np.cross(T, out)); t = np.linspace(0, 1, segs + 1); w = width / 2 * (0.55 + 0.6 * np.sin(np.minimum(t * 1.4, 1) * pi_ * 0.7)) * (1 - 0.55 * t ** 2); a0, a1 = X - side * w[:, None], X + side * w[:, None]; sh = r.uniform(0.7, 1.1); fl = r.random() < 0.5; u0, u1 = (uv[0], uv[1]) if fl else (uv[1], uv[0])
-        for q, u, s_ in ((a0, u0, -1), (a1, u1, 1)): Vs.append(q); Ns.append(nz(out + side * s_ * 0.4)); Us.append(np.column_stack([np.full(segs + 1, u), 0.004 + 0.992 * t])); Cs.append(np.column_stack([np.full((segs + 1, 3), sh / 1.25), 0.6 + 0.4 * sm(0, 0.3, t)]))
+        for q, u, s_ in ((a0, u0, -1), (a1, u1, 1)): Vs.append(q); Ns.append(nz(out + side * s_ * 0.4)); Us.append(np.column_stack([np.full(segs + 1, u), 0.10 + 0.896 * t])); Cs.append(np.column_stack([np.full((segs + 1, 3), sh / 1.25), 0.6 + 0.4 * sm(0, 0.3, t)]))
         for j in range(segs): a, b = o + j, o + segs + 1 + j; Fs += [(a, b, b + 1), (a, b + 1, a + 1)]
         o += 2 * (segs + 1)
     return np.vstack(Vs), np.vstack(Ns), np.vstack(Us), np.vstack(Cs), np.array(Fs)
@@ -75,6 +75,9 @@ def cat(L):
     o = 0; F = []
     for l in L: F.append(l[4] + o); o += len(l[0])
     return tuple(np.vstack([l[i] for l in L]) for i in range(4)) + (np.vstack(F),)
+def on_scalp(S, at, lift=0.0):
+    """Point of the scalp in a direction from the head's centre"""
+    d = nz(np.array(at, float)); X = S.V[np.unique(S.SF)] - S.c; k = nz(X) @ d; m = k > np.partition(k, -12)[-12]; return d * ((X[m] @ d).mean() + lift)
 STYLE = {}
 def style(sex, **k):
     def d(f): STYLE[f.__name__] = (f, sex, k); return f
@@ -142,10 +145,10 @@ def wisps(S, q, r, n=8, L=0.075, seed=9, z=(0.02, 0.09)):
     return grow(S, P, N, np.full(len(P), L) * r.uniform(0.6, 1.2, len(P)), st, np.full(len(P), 0.008), (5, 3)[q], np.full(len(P), 0.012), WISP, r, puff=0.3, twist=0.3, taper=0.7, ao0=0.8)
 @style(0, hair_h=0.058, peak=0.6)
 def pony(S, q, r):
-    at = (0, 0.040, -0.118); c = np.array(at) + S.c; return cat([cap(S, field(0.006, 0.005, 0.005, 0.009), pole(at), (300, 110)[q], edge=0.02), pulled(S, q, r, at, (180, 60)[q]), tail(S, c + [0, 0.004, -0.004], (0, 0.30, -1.0), 0.27, (30, 10)[q], r, 0.017, LOCK, (7, 4)[q], 0.030 * (1, 1.6)[q], 1.75), tail(S, c + [0, 0.004, -0.004], (0, 0.30, -1.0), 0.22, (8, 4)[q], r, 0.006, DENSE, (6, 3)[q], 0.026, 1.75), ball(c, (0.017, 0.017, 0.013), DENSE, 8, 5, shade=0.5), wisps(S, q, r, 7)])
+    at = on_scalp(S, (0, 0.040, -0.118), 0.007); c = np.array(at) + S.c; return cat([cap(S, field(0.006, 0.005, 0.005, 0.009), pole(at), (300, 110)[q], edge=0.02), pulled(S, q, r, at, (180, 60)[q]), tail(S, c + nz(at) * 0.010, (0, 0.18, -1.0), 0.27, (34, 12)[q], r, 0.019, LOCK, (7, 5)[q], 0.030 * (1, 1.6)[q], 2.1, tie=0.017), tail(S, c + nz(at) * 0.006, (0, 0.18, -1.0), 0.24, (12, 6)[q], r, 0.011, DENSE, (6, 4)[q], 0.026, 2.1, tie=0.013), ball(c - nz(at) * 0.004, (0.020, 0.020, 0.015), DENSE, 9, 6, shade=0.55), ball(c + nz(at) * 0.011, (0.0135, 0.0135, 0.008), CURL, 9, 5, shade=0.10, bump=0.02), wisps(S, q, r, 7)])
 @style(0, hair_h=0.056, peak=0.4)
 def bun(S, q, r):
-    at = (0, 0.078, -0.092); c = np.array(at) + S.c + np.array([0, 0.014, -0.014]); a = tail(S, c + [0, 0.02, -0.01], (0, 0.5, -0.6), 0.10, (12, 4)[q], r, 0.012, WISP, (4, 2)[q], 0.02, 1.0); return cat([cap(S, field(0.006, 0.005, 0.005, 0.009), pole(at), (300, 110)[q], edge=0.02), pulled(S, q, r, at, (170, 60)[q], seed=10), ball(c, (0.036, 0.033, 0.033), DENSE, (14, 9)[q], (9, 6)[q], 3, 0.22), wisps(S, q, r, 6, 0.06)] + ([a] if q == 0 else []))
+    at = on_scalp(S, (0, 0.078, -0.092), 0.005); c = np.array(at) + S.c + nz(at) * 0.018; a = tail(S, c + [0, 0.02, -0.01], (0, 0.5, -0.6), 0.10, (12, 4)[q], r, 0.012, WISP, (4, 2)[q], 0.02, 1.0); return cat([cap(S, field(0.006, 0.005, 0.005, 0.009), pole(at), (300, 110)[q], edge=0.02), pulled(S, q, r, at, (170, 60)[q], seed=10), ball(c, (0.036, 0.033, 0.033), DENSE, (14, 9)[q], (9, 6)[q], 3, 0.22), wisps(S, q, r, 6, 0.06)] + ([a] if q == 0 else []))
 def curtain(S, q, r, L, px, flare, n, seed, off, uv=LOCK, wd=0.026, jit=0.06, puff=0.4, inward=0.0, drop=1.0):
     P, N, h = S.roots(n, seed); X = P - S.c; y = (P[:, 1] - P[:, 1].min()) / np.ptp(P[:, 1]); y1 = S.c[1] - L; J = r.normal(0, jit, (len(P), 3)); ln = np.maximum(P[:, 1] - y1, 0.03) + 0.035 * y; ln *= r.uniform(0.9, 1.04, len(P))
     ear_y = -0.030
@@ -177,7 +180,7 @@ def hair_part(n):
         P, N, U, C, F = f(S, q, np.random.default_rng(zlib.crc32(n.encode()))); w = np.zeros((len(P), len(H.BONES))); b = sm(nk + 0.03, nk - 0.10, P[:, 1]) * 0.75; w[:, BI['head']] = 1 - b; w[:, BI['spine3']] = b; L.append(dict(hair=rows(P, N, U, HAIR, KHAIR, w, F, C)))
     th = dict(afro=0.044, puff=0.056, curls=0.024, waves=0.026).get(n, 0.013); P, N, U, C, F = cap(S, field(th * 1.05, th * 0.8, th * 0.9, th * 1.15), vpar(5), 60, shade=0.85)
     if n in ('bob', 'long', 'waves', 'pony'):
-        l = dict(bob=0.12, long=0.27, waves=0.19, pony=0.22)[n]; g = tail(S, S.c + ([0, 0.04, -0.12] if n == 'pony' else [0, 0.0, -0.075]), (0, 0.3 if n == 'pony' else -0.4, -1), l, 5, np.random.default_rng(1), 0.02 if n == 'pony' else 0.055, LOCK, 3, 0.05 if n == 'pony' else 0.10, 1.4); P, N, U, C, F = cat([(P, N, U, C, F), g])
+        l = dict(bob=0.12, long=0.27, waves=0.19, pony=0.22)[n]; g = tail(S, S.c + (on_scalp(S, (0, 0.04, -0.118), 0.004) if n == 'pony' else np.array([0, 0.0, -0.075])), (0, 0.3 if n == 'pony' else -0.4, -1), l, 5, np.random.default_rng(1), 0.02 if n == 'pony' else 0.055, LOCK, 3, 0.05 if n == 'pony' else 0.10, 1.4); P, N, U, C, F = cat([(P, N, U, C, F), g])
     w = np.tile(W, (len(P), 1)); L.append(dict(hair=rows(P, N, U, HAIR, KHAIR, w, F, C))); return L, dict(kind='hair', sex=sex, tex='hairtex')
 if __name__ == '__main__':
     import time

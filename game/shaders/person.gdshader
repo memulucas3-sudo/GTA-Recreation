@@ -14,5 +14,5 @@ void fragment() {
 	else { alb = A.rgb * vc; em += alb * 1.5 * max(g_night, 0.15); }
 	alb = mix(alb, alb * vec3(0.30, 0.03, 0.02) + vec3(0.05, 0.0, 0.0), i_fx.y * smoothstep(0.42, 0.62, texture(g_noise, rest.xy * 1.7 + rest.z).r)); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.5, i_fx.x);
 	vec4 L = street_light(wp.xz); em += alb * L.rgb * g_night * (0.55 + 0.45 * a) * (0.62 + 0.5 * clamp((INV_VIEW_MATRIX * vec4(N, 0.0)).y, 0.0, 1.0)); em += alb * i_fx.w;
-	NORMAL = N; ALBEDO = alb; ROUGHNESS = r; SPECULAR = sp; AO = a * mix(0.6, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = em;
+	NORMAL = N; ALBEDO = alb; ROUGHNESS = r; SPECULAR = sp; AO = a * mix(0.6, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = em; DYN(alb)
 }

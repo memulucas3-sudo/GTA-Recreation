@@ -21,5 +21,5 @@ void fragment() {
 	AO = B.w * mix(0.5, 1.0, L.a); AO_LIGHT_AFFECT = 0.15;
 	vec3 lamp = L.rgb * g_night; vec3 e = alb * lamp * (0.75 + 0.5 * B.w) * 0.72;
 	if (wet > 0.05) { vec3 Vw = (INV_VIEW_MATRIX * vec4(V, 0.0)).xyz; float fr = pow(1.0 - clamp(dot(-V, NORMAL), 0.0, 1.0), 4.0); vec2 d = normalize(Vw.xz + 1e-4); vec3 r = street_light(wp.xz + d * 5.0).rgb * 0.6 + street_light(wp.xz + d * 11.0).rgb * 0.4; e += r * g_night * (0.02 + 0.4 * fr) * mix(0.12, 0.6, pud) * wet * hard; }
-	EMISSION = e;
+	EMISSION = e; DYN(alb)
 }

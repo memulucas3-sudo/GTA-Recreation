@@ -31,7 +31,7 @@ process/size_limit=0
 detect_3d/compress_to=0
 '''
 # name: (mode 0 lossless / 2 vram, high quality, mips, fix alpha border)
-S = dict(signs=(2, 1, 1, 0), marks=(2, 1, 1, 0), chainlink=(2, 1, 1, 0), noise=(2, 1, 1, 0), lamp=(2, 1, 0, 0), sat=(2, 0, 1, 0), map=(2, 1, 1, 0), grass=(2, 0, 0, 0), leaf_a=(2, 1, 1, 0), leaf_b=(2, 1, 1, 0), tree_a=(2, 1, 1, 0), tree_b=(2, 1, 1, 0), shore=(0, 0, 0, 0), street_env=(2, 1, 1, 0))
+S = dict(signs=(2, 1, 1, 0), marks=(2, 1, 1, 0), chainlink=(2, 1, 1, 0), noise=(2, 1, 1, 0), lamp=(2, 1, 0, 0), sat=(2, 0, 1, 0), map=(2, 1, 1, 0), grass=(2, 0, 0, 0), leaf_a=(2, 1, 1, 0), leaf_b=(2, 1, 1, 0), tree_a=(2, 1, 1, 0), tree_b=(2, 1, 1, 0), shore=(0, 0, 0, 0), street_env=(2, 1, 1, 0), fx=(2, 1, 1, 0), fxd=(2, 1, 1, 0))
 b = lambda v: 'true' if v else 'false'
 if __name__ == '__main__':
     for n, (m, h, mi, fx) in S.items():

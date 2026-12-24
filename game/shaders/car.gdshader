@@ -31,5 +31,5 @@ void fragment() {
 	if (coat > 0.01) { vec3 e = street_env(Rw, wp, L.a, 0.5); vec3 lmp = street_light(wp.xz + Rw.xz * 7.0).rgb * g_night; e += lmp * smoothstep(0.1, 0.6, Rw.y) * 1.4; em += e * coat * (0.045 + 0.70 * fr) * line * mix(0.6, 1.0, ao); }
 	if (m > 0.5) { vec3 e = street_env(Rw, wp, L.a, r * 6.0) + street_light(wp.xz + Rw.xz * 5.0).rgb * g_night * 0.8 * max(Rw.y, 0.0); em += alb * e * 0.85 * ao; }
 	float wet = g_wet * smoothstep(0.0, 0.6, Nw.y); r = mix(r, r * 0.6, wet); em += alb * L.rgb * g_night * 0.8 * (0.5 + 0.5 * ao) * (1.0 - m);
-	NORMAL = N; ALBEDO = alb * (1.0 - 0.6 * m); ROUGHNESS = r; METALLIC = m * 0.5; SPECULAR = pnt ? 0.22 : 0.4; AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em;
+	NORMAL = N; ALBEDO = alb * (1.0 - 0.6 * m); ROUGHNESS = r; METALLIC = m * 0.5; SPECULAR = pnt ? 0.22 : 0.4; AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
 }

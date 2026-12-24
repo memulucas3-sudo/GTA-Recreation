@@ -4,7 +4,7 @@ from PIL import Image
 R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); D = R + '/build/people/'; O = R + '/game/art/tex/'; T = open(O + 'kit_a.png.import').read()
 def meta(p): d = open(p, 'rb').read(); return json.loads(d[8:8 + struct.unpack('<I', d[4:8])[0]])['meta']
 def main():
-    use = {os.path.basename(p)[:-4]: (meta(p).get('tex') or os.path.basename(p)[:-4]) for p in sorted(glob.glob(D + '*.bin'))}; names = sorted(set(use.values())); n = len(names); cols = 8; rows = -(-n // 8); assert n <= 64, n
+    use = {os.path.basename(p)[:-4]: (meta(p).get('tex') or os.path.basename(p)[:-4]) for p in sorted(glob.glob(D + '*.bin')) if not p.endswith('anims.bin')}; names = sorted(set(use.values())); n = len(names); cols = 8; rows = -(-n // 8); assert n <= 64, n
     for suf in 'ab':
         im = Image.new('RGBA', (512 * cols, 512 * rows), (128, 128, 255, 255))
         for i, k in enumerate(names): im.paste(Image.open(f'{D}{k}_{suf}.png').convert('RGBA'), (512 * (i % cols), 512 * (i // cols)))

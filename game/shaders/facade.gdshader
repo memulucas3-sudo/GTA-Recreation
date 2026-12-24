@@ -39,5 +39,5 @@ void fragment() {
 		float lum = shop ? 0.95 : mix(0.22, 0.95, h11(r * 57.0 + 3.0)); em += c * c * warm * glow * on * g_night * glass * lum * 1.5; alb = mix(alb, vec3(0.012, 0.016, 0.018), glass); rough = mix(rough, 0.05, glass); n = normalize(mix(n, normalize(N + Rv * nm.x * 0.25 + Uv * nm.y * 0.25), glass));
 	}
 	ALBEDO = alb; NORMAL = n; ROUGHNESS = mix(rough, rough * 0.75, g_wet); SPECULAR = mix(0.35, 0.9, glass); METALLIC = 0.0; AO = B.w * sky; AO_LIGHT_AFFECT = 0.2;
-	EMISSION = em + alb * L.rgb * g_night * 1.0 * exp(-max(metres - 3.0, 0.0) * 0.16);
+	EMISSION = em + alb * L.rgb * g_night * 1.0 * exp(-max(metres - 3.0, 0.0) * 0.16); DYN(alb)
 }

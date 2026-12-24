@@ -12,6 +12,10 @@ boot_splash/bg_color=Color(0.043, 0.063, 0.078, 1)
 boot_splash/show_image=false
 run/delta_smoothing=true
 
+[autoload]
+
+Game="*res://core/game.gd"
+
 [debug]
 
 gdscript/warnings/enable=false
@@ -97,6 +101,30 @@ g_clock={
 g_wind={
 "type": "vec4",
 "value": Vector4(1, 0.3, 0.5, 0)
+}
+g_l0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_l0c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_l1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_l1c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_spot={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_spotd={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 g_player={
 "type": "vec4",

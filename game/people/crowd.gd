@@ -1,0 +1,114 @@
+class_name Crowd extends Node3D
+## People on the pavements: who is out depends on district and hour. Also ragdolls, run-overs, tempers and gossip.
+var world: CityWorld; var nav: Nav; var peds: Array[Ped] = []; var pool: Array[Ped] = []; var dolls: Array[Ragdoll] = []; var target := 20; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var _t := 0.0; var _h := 0.0; var max_dolls := 4; var enabled := true; var benches := {}; var corpses: Array[Ped] = []
+const BUSY := {"downtown": 1.25, "midtown": 1.0, "oldquay": 1.15, "beach": 1.3, "northside": 0.75, "industrial": 0.4, "port": 0.35, "suburb": 0.55, "": 0.12}
+func setup(w: CityWorld, n: Nav) -> void: world = w; nav = n
+func get_ped() -> Ped:
+	if pool.size(): return pool.pop_back()
+	var p := Ped.new(); add_child(p); return p
+func spawn(lk: Dictionary, at: Vector3, st := Ped.STAND) -> Ped: var p := get_ped(); p.setup(lk, at, st); peds.append(p); return p
+func remove(p: Ped) -> void:
+	for d in dolls.duplicate(): if d.ped == p: d.clear_bodies(); d.queue_free(); dolls.erase(d)
+	peds.erase(p); corpses.erase(p); p.retire()
+	if not pool.has(p): pool.append(p)
+func _physics_process(dt: float) -> void:
+	if world == null: return
+	_t -= dt; _h -= dt; var hz := []
+	for p in peds: if p.state != Ped.DEAD and p.state != Ped.RIDE: hz.append([p.global_position, p.vel, 0.3])
+	if Game.player and Game.player.on_foot(): hz.append([Game.player.global_position, Game.player.vel(), 0.35])
+	if Game.traffic: Game.traffic.hazards = hz
+	_run_over()
+	for d in dolls.duplicate(): if not is_instance_valid(d) or (not d.live and d.parts.is_empty()): dolls.erase(d)
+	if _t <= 0.0 and enabled: _t = 0.25; _populate()
+func _populate() -> void:
+	for i in range(peds.size() - 1, -1, -1):
+		var p := peds[i]
+		if p.keep: continue
+		var d := p.global_position.distance_to(center); var lim := 92.0 + center_v.length()
+		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (p.state == Ped.DEAD and d > 45.0 and not _seen(p.global_position)): remove(p)
+	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
+	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
+	if world.sky and world.sky.rain > 0.3: tod *= 0.6
+	var n := int(target * density * tod * float(BUSY[dist])); var have := 0
+	for p in peds: if not p.keep and p.state != Ped.DEAD: have += 1
+	if have >= n: return
+	var fast := center_v.length() > 8.0; var ids := nav.walks_in(center + center_v * 1.6, 24.0 if not fast else 45.0, 82.0)
+	if ids.is_empty(): return
+	for t in 3:
+		var i := ids[randi() % ids.size()]; var q := nav.g.walk[i]
+		if q.distance_to(center) < 70.0 and _seen(q) and Game.time > 3.0: continue
+		if not world.has_ground(q): continue
+		_scene_at(i, q, dist, h)
+		if peds.size() >= n: return
+func _seen(p: Vector3) -> bool: var c := get_viewport().get_camera_3d(); return c != null and c.is_position_in_frustum(p + Vector3.UP) and c.global_position.distance_to(p) < 75.0
+## One walker, a pair chatting, somebody on the phone, a jogger, a person on a bench...
+func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
+	var r := randf(); var night := h < 6.0 or h > 21.0
+	if r < 0.14:
+		var bn := world.props.find("bench", center, 60.0) if world.props else []
+		for b: Transform3D in bn:
+			var k := Vector3i(b.origin)
+			if benches.has(k) and is_instance_valid(benches[k]) and benches[k].state == Ped.SIT and benches[k].visible: continue
+			if b.origin.distance_to(center) < 30.0 and _seen(b.origin): continue
+			var p := spawn(Looks.random(randi(), dist), b.origin); p.sit(b); benches[k] = p; return
+	if r < 0.30:
+		var a := spawn(Looks.random(randi(), dist), q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(Looks.random(randi(), dist), q + o); a.chat(b, ["talk_c", "talk", "talk_b"][randi() % 3]); b.chat(a, "listen"); return
+	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var p := spawn(Looks.random(randi(), dist, -1, "jog" if jog else ""), q); p.off = randf_range(-0.9, 0.9)
+	if jog: p.gait = randf_range(2.6, 3.0)
+	elif r < 0.40: p.act = ["phone", "text", "smoke", "idle_b"][randi() % 4]; p.state = Ped.STAND; p.wary = 20.0; return
+	elif r < 0.52: p.act = "phone"
+	elif night and dist in ["beach", "oldquay"] and r < 0.60: p.walk_clip = "walk_drunk"; p.gait = 0.65
+	p.start_walk(i)
+func recovered(p: Ped) -> void:
+	if p.team != "civ": p.state = Ped.CHASE if p.foe else Ped.STAND; return
+	if p.foe and p.brave > 0.72: p.state = Ped.CHASE; return
+	var i := nav.near_walk(p.global_position)
+	if i >= 0: p.act = ""; p.start_walk(i)
+## Cars against people, whoever drives
+func _run_over() -> void:
+	for v in Vehicle.live:
+		var vel := v.linear_velocity if v.mode == Vehicle.PHYS else v.global_basis.z * v.speed; var s := vel.length()
+		if s < 2.6 or v.cam_d > 110.0: continue
+		var h := v.half(); var inv := v.global_transform.affine_inverse()
+		for p in peds:
+			if p.state in [Ped.DEAD, Ped.RIDE, Ped.DOWN] or p.global_position.distance_squared_to(v.global_position) > 90.0: continue
+			var q := inv * p.global_position; if absf(q.x) < h.x + 0.2 and absf(q.z - v.mid_z()) < h.y + 0.25 and absf(q.y) < 1.6: hit_by(v, p, vel, s)
+		var P = Game.player
+		if P and P.on_foot() and not P.down: var q: Vector3 = inv * P.global_position; if absf(q.x) < h.x + 0.2 and absf(q.z - v.mid_z()) < h.y + 0.25 and q.y > -1.0 and q.y < float(v.M.H) * 0.6: P.run_over(v, vel, s)
+func hit_by(v: Vehicle, p: Ped, vel: Vector3, s: float) -> void:
+	var by: Object = v.driver if v.driver else null; var push := vel * 0.75 + Vector3.UP * clampf(1.4 + s * 0.2, 1.5, 6.5) + v.global_basis.x * randf_range(-1.5, 1.5)
+	if Game.fx: Game.fx.thud(p.chest(), s)
+	p.damage(s * s * 0.34 if v.kind != "bike" else s * s * 0.2, p.chest(), push, by, "car")
+	if p.state != Ped.DEAD and p.state != Ped.DOWN: p.knock(push)
+	if v.mode == Vehicle.PHYS: v.linear_velocity *= 0.97 if v.mass > 1000 else 0.8
+	if v.brain is RoadCar: v.brain.shock = 3.0
+func ragdoll(p, push: Vector3) -> Ragdoll:
+	if p.global_position.distance_to(center) > 60.0: return null
+	if dolls.size() >= max_dolls: var o := dolls[0]; if is_instance_valid(o) and o.live: o._settle()
+	var d := Ragdoll.new(); d.on_rest = _rested; d.start(p, p.rig, p.vel if p is Ped else p.vel(), push); dolls.append(d); return d
+func _rested(d: Ragdoll) -> void:
+	dolls.erase(d)
+	if d.parts.is_empty(): return
+	if d.ped.state == Ped.DEAD: d.bake()
+	else: d.rise()
+	d.ped.ragd = null
+func on_death(p: Ped, by: Object) -> void:
+	corpses.append(p)
+	if corpses.size() > 8: var o := corpses[0]; if not o.keep and not _seen(o.global_position): remove(o)
+	if p.cash > 0 and by == Game.player and Game.arms: Game.arms.drop_cash(p.global_position, p.cash)
+	alarm(p.global_position, 22.0, 1.2)
+## Frighten everyone around a point
+func alarm(at: Vector3, r: float, k := 1.0) -> void: for p in peds: if p.team == "civ" and not p.busy() and not (p.keep and p.state == Ped.SCENE) and p.global_position.distance_to(at) < r: p.scare(at, k)
+func road_rage(c: RoadCar, dv: float) -> void:
+	var v := c.v
+	if v.kind in ["bus", "bike", "police"] or v.dead or dv < 2.0 or c.mood > 0.42: return
+	if c.mood > 0.24: c.panic = 8.0; return
+	get_tree().create_timer(1.0).timeout.connect(_confront.bind(c))
+func _confront(c: RoadCar) -> void:
+	if not is_instance_valid(c.v) or c.v.brain != c or c.v.linear_velocity.length() > 3.0 or c.v.dead: return
+	var p := bail(c); p.brave = 1.0; p.foe = Game.player; p.state = Ped.CHASE; p.say("angry", true)
+## The driver of an AI car gets out
+func bail(c: RoadCar) -> Ped:
+	var v := c.v; var p := spawn(c.look, v.door_spot(0)); p.yaw = v.global_rotation.y; p.want = p.yaw; v.set_door(0, 1.0)
+	if Game.traffic: Game.traffic.abandon(c)
+	return p

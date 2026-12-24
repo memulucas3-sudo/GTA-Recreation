@@ -232,8 +232,13 @@ def gun_hands(q, pitch, reach=0.50, drop=-0.045, two=True, x=-0.01):
     d = rx(-pitch) @ Z_; u = rx(-pitch) @ Y; e = q.Q()[BI['head']] + [0, 0.045, 0.03]; w = e + d * reach + u * drop + X * x; q.arm('r', w, (0.55, -1, 0.0), d, u, GRIP)
     if two: q.arm('l', w + d * 0.012 + X * 0.045 - u * 0.036, (0.7, -1, 0.05), d * 0.75 - X * 0.62 + u * 0.05, u * 0.9 + X * 0.1, dict(index1=52, index2=50, grip1=56, grip2=56, thumb=10))
     return q
-def rifle_hands(q, pitch, back_=0.17):
-    d = rx(-pitch) @ Z_; u = rx(-pitch) @ Y; Q = q.Q(); e = Q[BI['head']] + [0, 0.045, 0.03]; w = e + d * back_ - u * 0.115 - X * 0.055; q.arm('r', w, (0.95, -0.75, -0.2), d, u, GRIP); q.arm('l', w + d * 0.295 + u * 0.022 + X * 0.035, (0.6, -1, 0.1), d * 0.80 - X * 0.45 + u * 0.35, -X * 0.25 + d * 0.65 - u * 0.05, dict(index1=44, index2=40, grip1=46, grip2=44, thumb=8)); return q
+def cup(q, at, d, u, handle=False):
+    """Left palm at a point of a long gun: from below round the fore-end, or round an upright handle"""
+    f = nz(d * 0.80 - X * 0.60) if handle else nz(-X * 0.80 + d * 0.45 + u * 0.30); t = u if handle else nz(d * 0.85 + X * 0.35); t = nz(t - f * (t @ f)); n = np.cross(f, t); return q.arm('l', at - f * 0.080 - n * 0.026, (0.55, -1, 0.0), f, t, dict(index1=46, index2=44, grip1=52, grip2=50, thumb=12))
+def rifle_hands(q, pitch, back_=0.165):
+    d = rx(-pitch) @ Z_; u = rx(-pitch) @ Y; q.body(head=rx(8 - pitch * 0.85) @ rz(-13)); e = q.Q()[BI['head']] + [0, 0.045, 0.03]; w = e + d * back_ - u * 0.140 - X * 0.098; q.arm('r', w, (0.95, -0.75, -0.2), d, u, GRIP); return cup(q, w + d * 0.37 + X * 0.026, d, u)
+def tube_hands(q, pitch, back_=0.10):
+    d = rx(-pitch) @ Z_; u = rx(-pitch) @ Y; e = q.Q()[BI['head']] + [0, 0.045, 0.03]; w = e + d * back_ - u * 0.215 - X * 0.190; q.arm('r', w, (0.9, -0.9, -0.2), d, u, GRIP); return cup(q, w + d * 0.33 + X * 0.026, d, u, True)
 @anim
 def aim(): return hold(gun_hands(stance(0), 0), 1.6, 0.6)
 @anim
@@ -244,6 +249,8 @@ def aimp():
     return keys([(0.25 * i, gun_hands(stance(p), p)) for i, p in enumerate((-55, -27.5, 0, 27.5, 55))], lin=True)
 @anim
 def raimp(): return keys([(0.25 * i, rifle_hands(stance(p, -38), p)) for i, p in enumerate((-55, -27.5, 0, 27.5, 55))], lin=True)
+@anim
+def tubep(): return keys([(0.25 * i, tube_hands(stance(p, -30), p)) for i, p in enumerate((-55, -27.5, 0, 27.5, 55))], lin=True)
 @anim
 def carry():
     """Long gun held low across the body while moving"""
@@ -301,6 +308,10 @@ def get_in():
     d = feet(at(-40, (0.66, F + 0.86, -0.02), 26, -10), (0.86, 0.04), (0.42, 0.34), -40, 0.076, 0.20); hang(d, 'r'); d.arm('l', [0.80, F + 1.05, 0.52], (0.8, -0.8, 0), (0, 0.2, 1), (0, 1, 0), GRIP); e = feet(at(-14, (0.22, F + 0.52, 0.0), 14, -4), (0.74, 0.36), (-0.02, 0.62), -10, 0.076, 0.17); hang(e, 'r'); e.arm('l', [0.62, F + 0.95, 0.46], (0.8, -0.8, 0), (0.1, 0.2, 1), (0, 1, 0), GRIP); f = o.copy(); f.leg('l', [0.40, -0.18, 0.56], (0.3, 1, 0.3), pitch=10); f.arm('l', [0.56, 0.32, 0.34], (0.8, -0.6, 0), (0.6, 0, 0.7), (0, 1, 0), GRIP); g = o.copy(); g.arm('l', [0.40, 0.26, 0.36], (0.8, -0.8, 0), (0.6, 0, 0.7), (0, 1, 0), GRIP); return keys([(0, a), (0.22, b), (0.50, c), (0.82, d), (1.15, e), (1.45, f), (1.75, g), (2.05, o)])
 @anim
 def get_out(): c = get_in(); d = Clip(c.G[::-1].copy(), c.P[::-1].copy()); d.meta['pace'] = 1.25; return d
+@anim
+def get_in_r(): return mirror(get_in())
+@anim
+def get_out_r(): c = mirror(get_in()); d = Clip(c.G[::-1].copy(), c.P[::-1].copy()); d.meta['pace'] = 1.25; return d
 @anim
 def yank():
     """Dragging a driver out: played by the one outside; the victim uses `dragged`."""
