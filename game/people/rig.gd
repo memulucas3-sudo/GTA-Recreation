@@ -16,7 +16,7 @@ static func skeleton(fem: bool) -> Skeleton3D:
 	for i in n.size():
 		var pa := int(skel.parents[i]); var o := Vector3(P[i][0], P[i][1], P[i][2])
 		if pa >= 0: s.set_bone_parent(i, pa); o -= Vector3(P[pa][0], P[pa][1], P[pa][2])
-		s.set_bone_rest(i, Transform3D(Basis(), o))
+		s.set_bone_rest(i, Transform3D(Basis.from_scale(Vector3.ONE * ((1.05 if fem else 1.07) if i == 5 else 1.0)), o))          # heads a touch larger than life: from behind the shoulder they looked small
 	s.reset_bone_poses(); s.motion_scale = P[0][1] / skel.m[0][1]; return s
 static var _skins := {}
 static func skin(fem: bool) -> Skin:

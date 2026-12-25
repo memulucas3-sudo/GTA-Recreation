@@ -161,44 +161,56 @@ def sample(F, x, z):
     i = u.astype(int); j = v.astype(int); fu = u - i; fv = v - j
     return (F[j, i] * (1 - fu) + F[j, i + 1] * fu) * (1 - fv) + (F[j + 1, i] * (1 - fu) + F[j + 1, i + 1] * fu) * fv
 samp_p, samp_h, samp_w = [], [], []
-fixed = {}
-for e in edges:                                         # grade the country roads, then cut them into the hills
-    if e['cls'] != 'rural': continue
-    P = e['pts']; h = sample(H, P[:, 0], P[:, 1]); n = len(h)
-    h = np.maximum(h, 2.2)
-    for _ in range(3):
-        h2 = ndi.gaussian_filter1d(h, 5, mode='nearest'); h2[0], h2[-1] = h[0], h[-1]; h = h2
-    e['grade'] = h
-for _ in range(40):                                     # make shared junction heights agree and limit slope
-    acc = {}
-    for e in edges:
-        if 'grade' in e:
-            acc.setdefault(e['a'], []).append(e['grade'][0]); acc.setdefault(e['b'], []).append(e['grade'][-1])
-    for e in edges:
-        if 'grade' not in e: continue
-        h = e['grade']
-        for idx, nd in ((0, e['a']), (-1, e['b'])):
-            tgt = float(hcity(*nodes[nd])) if isinstance(nd, tuple) else float(np.mean(acc[nd]))
-            h[idx] = tgt
-        for i in range(1, len(h) - 1): h[i] = 0.5 * h[i] + 0.25 * (h[i - 1] + h[i + 1])
-        lim = 8.0 * 0.115
-        for i in range(1, len(h)): h[i] = np.clip(h[i], h[i - 1] - lim, h[i - 1] + lim)
-        for i in range(len(h) - 2, -1, -1): h[i] = np.clip(h[i], h[i + 1] - lim, h[i + 1] + lim)
+# Country roads are graded as one network: the natural height wherever possible, but nowhere steeper than SLOPE, at every junction the same height
+# for all roads that meet there, and exactly the height of the streets as soon as they reach the town.
+SLOPE = 0.12
+def grade_roads(E, slope=SLOPE):
+    G = []; acc = {}
+    for e in E:
+        P = e['pts']; h = np.maximum(sample(H, P[:, 0], P[:, 1]), 2.2); d = np.linalg.norm(np.diff(P, axis=0), axis=1)
+        for _ in range(3): h2 = ndi.gaussian_filter1d(h, 5, mode='nearest'); h2[0], h2[-1] = h[0], h[-1]; h = h2
+        fx = np.array([zone.buffer(5).contains(sg.Point(q)) for q in P]) | np.array([isinstance(e['a'], tuple)] + [False] * (len(P) - 2) + [isinstance(e['b'], tuple)]); h = np.where(fx, hcity(P[:, 0], P[:, 1]), h); G.append((e, h, d * slope, fx))
+        for nd, q in ((e['a'], 0), (e['b'], -1)): acc.setdefault(nd, []).append(h[q])
+    node = {n: float(np.mean(v)) for n, v in acc.items()}
+    def sweep(X, N, sg_):                                 # sg_ = 1: lowest cone over the data, -1: highest cone under it
+        f = np.minimum if sg_ > 0 else np.maximum; X = [x.copy() for x in X]; N = dict(N)
+        for _ in range(40):
+            ch = 0.0
+            for (e, _, l, _), x in zip(G, X):
+                x[0] = f(x[0], N[e['a']]); x[-1] = f(x[-1], N[e['b']])
+                for q in range(1, len(x)): x[q] = f(x[q], x[q - 1] + sg_ * l[q - 1])
+                for q in range(len(x) - 2, -1, -1): x[q] = f(x[q], x[q + 1] + sg_ * l[q])
+                for nd, v in ((e['a'], x[0]), (e['b'], x[-1])): ch = max(ch, abs(N[nd] - f(N[nd], v))); N[nd] = float(f(N[nd], v))
+            if ch < 1e-6: break
+        return X, N
+    big = 1e6; tn = {n for n in node if isinstance(n, tuple)}
+    up, nu = sweep([np.where(fx, h, big) for _, h, _, fx in G], {n: v if n in tn else big for n, v in node.items()}, 1); lo, nl = sweep([np.where(fx, h, -big) for _, h, _, fx in G], {n: v if n in tn else -big for n, v in node.items()}, -1)
+    D = [np.clip(h, l, u) for (_, h, _, _), l, u in zip(G, lo, up)]; ND = {n: float(np.clip(v, nl[n], nu[n])) for n, v in node.items()}
+    A, NA = sweep(D, ND, 1); B, NB = sweep(D, ND, -1); X = [(a + b_) / 2 for a, b_ in zip(A, B)]; N = {n: (NA[n] + NB[n]) / 2 for n in ND}
+    for _ in range(70):
+        nb = {}
+        for (e, _, _, fx), x in zip(G, X):
+            x[0], x[-1] = N[e['a']], N[e['b']]; nb.setdefault(e['a'], []).append(x[1]); nb.setdefault(e['b'], []).append(x[-2]); y = x.copy(); y[1:-1] = 0.5 * x[1:-1] + 0.25 * (x[:-2] + x[2:]); x[:] = np.where(fx, x, y)
+        N = {n: v if n in tn else 0.5 * v + 0.5 * float(np.mean(nb[n])) for n, v in N.items()}
+    A, NA = sweep(X, N, 1); B, NB = sweep(X, N, -1); X = [(a + b_) / 2 for a, b_ in zip(A, B)]; N = {n: (NA[n] + NB[n]) / 2 for n in N}
+    for (e, h, l, _), x in zip(G, X): x[0], x[-1] = N[e['a']], N[e['b']]; e['grade'] = x; print('  %-16s climbs %5.1f to %5.1f m, steepest %4.1f %%, off the natural ground by up to %.0f m' % (e['name'], x[0], x[-1], 100 * slope * np.abs(np.diff(x) / l).max(), np.abs(x - h).max()))
+grade_roads([e for e in edges if e['cls'] == 'rural'])
 for e in edges:
     if 'grade' in e:
         Q = resample(np.column_stack([e['pts'], e['grade']]), 1.5); samp_p.append(Q[:, :2]); samp_h.append(Q[:, 2])
 SP = np.vstack(samp_p); SH = np.hstack(samp_h); tree = cKDTree(SP)
-dist, idx = tree.query(np.stack([GX.ravel(), GZ.ravel()], -1), k=6, distance_upper_bound=60)
+dist, idx = tree.query(np.stack([GX.ravel(), GZ.ravel()], -1), k=6, distance_upper_bound=175)
 ok = np.isfinite(dist); w = np.where(ok, 1 / np.maximum(dist, 0.5) ** 2, 0); hh = np.where(ok, SH[np.minimum(idx, len(SH) - 1)], 0)
 near = np.where(w.sum(1) > 0, (w * hh).sum(1) / np.maximum(w.sum(1), 1e-9), 0).reshape(H.shape); dd = np.where(np.isfinite(dist[:, 0]), dist[:, 0], 1e3).reshape(H.shape)
-b = 1 - smooth(8.5, 34, dd); b = np.where(zone_m, 0, b); H = H * (1 - b) + near * b
+# the deeper the cut, the wider its sides
+b = 1 - smooth(8.5, 34 + 2.1 * np.minimum(np.abs(near - H), 60), dd); b = np.where(zone_m, 0, b); H = H * (1 - b) + near * b
 # flat pads for landmarks out of town
 def pad(x, z, r, h=None, soft=26):
     global H
-    d = np.hypot(GX - x, GZ - z); t = 1 - smooth(r, r + soft, d); hv = float(sample(H, x, z)) if h is None else h; H = H * (1 - t) + hv * t; return hv
+    d = np.hypot(GX - x, GZ - z); t = (1 - smooth(r, r + soft, d)) * smooth(9, 24, dd); hv = float(sample(H, x, z)) if h is None else h; H = H * (1 - t) + hv * t; return hv
 PADS = {}
 PADS['lookout'] = (392, -1345, pad(392, -1345, 20, float(sample(H, *nodes['LOOK']))))
-PADS['farm'] = (-520, -950, pad(-520, -950, 34, float(sample(H, *nodes['FARM']))))
+PADS['farm'] = (-520, -950, pad(-520, -950, 34, float(sample(H, *nodes['FARM'])), 48))
 PADS['quarry'] = (1265, -1010, pad(1265, -1010, 46, float(sample(H, *nodes['QUARRY']))))
 PADS['light'] = (1412, 938, pad(1412, 938, 20, float(sample(H, *nodes['HEAD']))))
 def height(x, z): return sample(H, x, z)

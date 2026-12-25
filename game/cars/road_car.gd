@@ -1,7 +1,7 @@
 class_name RoadCar extends RefCounted
 ## The mind of one AI car. On the road it slides along its lane; after a bump the same mind steers the simulated car back.
 var v: Vehicle; var tr: Traffic; var lane := -1; var turn := -1; var path := PackedVector3Array(); var cum := PackedFloat32Array(); var s := 0.0; var seg := 0; var nxt := []; var spd := 0.0; var acc := 0.0; var pers := 1.0; var lat := 0.0; var rear := Vector3.ZERO; var dir := Vector3.FORWARD; var key := -1
-var think_t := 0.0; var wait := 0.0; var shock := 0.0; var calm := 0.0; var claim := -1; var look := {}; var rider: Rig; var panic := 0.0; var stuck := 0.0; var back_ := 0.0; var honk := 0.0; var mood := 0.0; var chase: Object = null; var goal := Vector3.INF; var hold := false; var born := 0.0; var keep := false; var fare: Object = null; var gone_mad := false; var limit := 99.0; var hp := 55.0
+var think_t := 0.0; var wait := 0.0; var shock := 0.0; var calm := 0.0; var claim := -1; var look := {}; var rider: Rig; var panic := 0.0; var stuck := 0.0; var back_ := 0.0; var honk := 0.0; var mood := 0.0; var chase: Object = null; var goal := Vector3.INF; var hold := false; var born := 0.0; var keep := false; var fare: Object = null; var gone_mad := false; var limit := 99.0; var hp := 55.0; var pull := 0.0; var side := 0.0
 func _init(t: Traffic, veh: Vehicle, l: int, at: float) -> void: tr = t; v = veh; v.brain = self; pers = randf_range(0.86, 1.14); mood = randf(); think_t = randf() * 0.15; enter_lane(l, at); snap()
 func enter_lane(l: int, at := 0.0) -> void: _leave(); lane = l; turn = -1; path = tr.nav.lane_path(l); cum = Nav.cumulate(path); s = at; seg = 0; _seek(); key = l; tr.on.get_or_add(key, []).append(self); pick()
 func enter_turn() -> void:
@@ -48,15 +48,27 @@ func road_step(dt: float) -> void:
 		else: enter_turn()
 	while seg < path.size() - 2 and cum[seg + 1] < s: seg += 1
 	var a := path[seg]; var b := path[mini(seg + 1, path.size() - 1)]; var f := a.lerp(b, clampf((s - cum[seg]) / maxf(cum[mini(seg + 1, path.size() - 1)] - cum[seg], 0.01), 0, 1))
-	var pd := (b - a).normalized(); if absf(lat) > 0.005: lat = move_toward(lat, 0.0, dt * minf(1.5, 0.3 + spd * 0.12)); f += Vector3.UP.cross(pd) * lat
+	var pd := (b - a).normalized(); if absf(lat) > 0.005 or side != 0.0: lat = move_toward(lat, side, dt * minf(1.5, 0.05 + spd * 0.2 if side != 0.0 else 0.3 + spd * 0.12)); f += Vector3.UP.cross(pd) * lat
 	if spd > 0.02 or v._pitch != 0.0: _pose(f)
 	v.steer = clampf(lerpf(v.steer, dir.signed_angle_to((at(s + 2.0) + Vector3.UP.cross(pd) * lat - rear).normalized(), Vector3.UP) * 1.6, 0.25), -0.6, 0.6); v.speed = spd; v._pitch = lerpf(v._pitch, clampf(-acc * 0.0055, -0.035, 0.03), 1.0 - exp(-5.0 * dt)); v.vis.rotation.x = v._pitch; v.brk = 1.0 if acc < -0.8 or spd < 0.3 else 0.0; v.rpm = 0.2 + fmod(spd * 0.045, 0.55); v.load_ = clampf(acc * 0.4, 0, 1)
 	if absf(v._pitch) < 0.0005 and spd < 0.02: v._pitch = 0.0
+## Somebody with a siren wants to get past: over to the side of the road and wait. Returns the speed still allowed (99 = nobody near)
+func _siren() -> float:
+	var p := v.global_position; var x := Vector3.UP.cross(dir); var r := 99.0
+	for o: Vehicle in tr.sirens:
+		var d := o.global_position - p; var z := d.dot(dir)
+		if o == v or absf(d.y) > 4.0 or z < -65.0 or z > 42.0 or absf(d.dot(x)) > 11.0: continue
+		if -signf(z) * o.global_basis.z.dot(dir) * o.speed > 1.0 or absf(z) < 8.0: r = minf(r, 3.5 if absf(z) > 34.0 else 0.0)
+	return r
+const SIDE := [[-0.3, -0.6], [-0.3, -0.6], [-0.35], [-0.5], [-1.5], [-0.3, -1.2], [-1.4]]          # room to the right, per kind of road and lane
 ## Decides acceleration. Runs about 8 times a second.
 func think(dt: float) -> void:
 	honk -= dt; panic -= dt; var L := cum[cum.size() - 1]; var left := L - s; var nav := tr.nav; var v0 := minf(nav.speed(lane) * pers * tr.pace * (1.7 if panic > 0 or gone_mad else 1.0), limit); var turny: float = [99.0, 5.6, 7.0, 3.6][nxt[1]] if nxt.size() else 0.0; if turn >= 0: v0 = minf(v0, turny * (1.4 if panic > 0 else 1.0) if turny < 90 else 12.0)
 	elif turny < 90.0: v0 = minf(v0, sqrt(turny * turny + 4.6 * maxf(left - 1.0, 0.0)))
-	v.blink = 0 if shock <= 0.0 else 3
+	v.blink = 0 if shock <= 0.0 else 3; pull -= dt; side = 0.0
+	if tr.sirens.size() and turn < 0 and chase == null and not gone_mad:
+		var w := _siren(); if w < 90.0: pull = 1.5; v0 = minf(v0, maxf(w, 0.05))
+	if pull > 0.0 and turn < 0: var c_: Array = SIDE[nav.g.lane_info[lane * 8 + 5]]; side = c_[mini(nav.g.lane_info[lane * 8 + 1], c_.size() - 1)]
 	if nxt.size() and (turn >= 0 or left < 32.0) and nxt[1] in [1, 2]: v.blink = 2 if nxt[1] == 1 else 1
 	var gap := 1e9; var lv := 0.0
 	for c: RoadCar in tr.on.get(key, []):
@@ -107,6 +119,12 @@ func change() -> void:
 func wake() -> void: if v.mode == Vehicle.ROAD: v.vis.rotation.x = 0.0; v.engine = true; v.set_mode_(Vehicle.PHYS, dir * spd); calm = 0.0; stuck = 0.0; v.world = tr.world
 func bumped(dv: float, by_player: bool) -> void: shock = clampf(1.0 + dv * 0.35, 1.0, 5.0); calm = 0.0; honk = 0.0; if by_player: tr.offended(self, dv)
 ## Steering a simulated car (called by Vehicle every physics tick)
+## Driving where the ground is not solid
+func glide(car: Vehicle, dt: float) -> void:
+	var R: Racer = chase if chase is Racer else (chase.get("R") if chase else null)
+	if R and R.path.size() > 2 and not R.hold and not R.done: R.slide(car, dt)
+	elif chase == null and path.size() > 1: spd = car.going.length(); calm = 0.0; car.held = false; rear = car.global_position + car.global_basis.z * car.mount[2].z; car.set_mode_(Vehicle.ROAD); car.thr = 0.0
+	else: car.going = Vector3.ZERO; car.speed = 0.0
 func drive(car: Vehicle, dt: float) -> void:
 	if chase and chase.has_method("chase_drive"): chase.chase_drive(self, car, dt); return
 	shock -= dt; spd = maxf(car.speed, 0.0); var p := car.global_position + car.global_basis.z * car.mount[0].z
@@ -117,8 +135,8 @@ func drive(car: Vehicle, dt: float) -> void:
 	if s >= L - 0.4 and nxt.size():
 		if turn < 0: enter_turn()
 		else: enter_lane(nxt[0], 0.0)
-	var t := car.global_transform.affine_inverse() * at(s + 4.5 + spd * 0.55); var want := clampf(atan2(t.x, t.z) * 2.1, -1, 1)
-	if shock > 0.0 and panic <= 0.0: car.thr = 0.0; car.brk = 0.8; car.st = 0.0; car.blink = 3; return
+	var want := car.steer_to(at(s + 4.0 + spd * 0.45))
+	if shock > 0.0 and panic <= 0.0: car.thr = 0.0; car.brk = 0.8 if tr.sirens.is_empty() else 0.12; car.st = 0.0; car.blink = 3; return
 	if back_ > 0.0: back_ -= dt; car.thr = -0.7; car.brk = 0.0; car.st = -want; return
 	car.st = want; car.hb = false
 	if acc > 0.0: car.thr = clampf(acc * 0.34 + 0.12, 0, 1); car.brk = 0.0

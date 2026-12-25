@@ -3,6 +3,8 @@ class_name Lines
 static var D := {}; static var _last := {}
 static func setup() -> void: if D.is_empty(): D = JSON.parse_string(FileAccess.get_file_as_string("res://people/lines.json"))
 static func group(look: Dictionary) -> String: return {"cop": "cop", "gang": "gang"}.get(look.get("kind", ""), "civ")
+## Who lends the cries to a voice of the story
+static func cries(look: Dictionary) -> String: var v := voice(look); return {"tully": "mb", "abena": "fb", "tallya": "ganga", "tallyb": "gangb", "crow": "gangb", "pell": "oldm", "nadia": "fc", "haran": "copf", "mama": "oldf"}.get(v, v)
 static func voice(look: Dictionary) -> String:
 	if look.has("voice"): return look.voice
 	var s: int = absi(int(look.get("seed", 0))); var f: bool = int(look.get("sex", 1)) == 0

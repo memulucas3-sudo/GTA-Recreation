@@ -74,6 +74,7 @@ def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None):
     for V, I in pieces(poly):
         m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; y = (H(x, z) if hfn is None else hfn(x, z)) + lift; P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1), I)
         if walk: o.collide(P, I)
+SKIRT = []                                                      # outer edges of the built-up ground; solid where they stand high enough (see city_export)
 @late
 def vwall(P, y0fn, y1fn, layer, shade=1.0, coll=True):
     """Vertical strip along polyline P facing its right-hand side."""
@@ -82,7 +83,7 @@ def vwall(P, y0fn, y1fn, layer, shade=1.0, coll=True):
         for p, q in zip(C_, C_[1:]):
             d = (b - a) / max(L_, 1e-6); N = (-d[1], 0, d[0]); o = cell(*(p + q) / 2); k = 1 / GM[GL[layer]]; ya, yb, yc, yd = y0fn(*p), y0fn(*q), y1fn(*q), y1fn(*p); l = np.hypot(*(q - p))
             o.ground.quad((p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1]), N, [(0, (yd - ya) * k), (l * k, (yc - yb) * k), (l * k, 0), (0, 0)], (GL[layer], 0), (shade, shade, shade, 1))
-            if coll: o.collide([(p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1])], [(0, 1, 2), (0, 2, 3)])
+            if coll: o.solid([(p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1])], N)
 @late
 def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0, rep=False):
     """Oriented decal centred at c, long axis d; subdivided so it hugs the terrain."""
@@ -118,9 +119,9 @@ for b in blocks:
                 l = np.hypot(*(c - a))
                 if l < 1e-3: continue
                 m = (a + c) / 2; d = (c - a) / l; out = m + np.array([-d[1], d[0]]) * 0.25
-                if is_road(*out): vwall([a, c], lambda x, z: float(H(x, z)) - 0.12, lambda x, z: float(H(x, z)) + CURB, 'granite', 1.0, True)
+                if is_road(*out): vwall([a, c], lambda x, z: float(H(x, z)) - 0.12, lambda x, z: float(H(x, z)) + CURB, 'granite', 1.0, False)
                 elif not land.contains(sg.Point(m + np.array([-d[1], d[0]]) * 2.0)): vwall([a, c], lambda x, z: -7.0, lambda x, z: float(H(x, z)) + CURB, 'plaza', 0.62)
-                else: vwall([a, c], lambda x, z: float(H(x, z)) - 1.8, lambda x, z: float(H(x, z)) + CURB, 'concrete', 0.8)
+                else: vwall([a, c], lambda x, z: float(H(x, z)) - 1.8, lambda x, z: float(H(x, z)) + CURB, 'concrete', 0.8, False); SKIRT.append((a, c))
     rim_ = p.difference(p.buffer(-0.32)); ground(rim_, 'granite', CURB, b['ang']); inner = p.buffer(-sw, join_style='mitre'); walk = p.buffer(-0.32).difference(inner); ground(walk, {'oldquay': 'plaza', 'downtown': 'sidewalk', 'beach': 'plaza'}.get(b['dist'], 'sidewalk'), CURB, b['ang'], 0.94 if b['dist'] in ('industrial', 'port') else 1.0); b['inner'] = inner; b['used'] = []
 print('ground', round(time.time() - t0, 1), 's', flush=True)
 # ============================================================ node trims / signals / markings

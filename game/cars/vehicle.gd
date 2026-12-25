@@ -4,22 +4,22 @@ class_name Vehicle extends RigidBody3D
 signal crashed(v: Vehicle, dv: float, at: Vector3, other: Object)
 signal wrecked(v: Vehicle)
 enum {OFF, ROAD, PHYS}
-## a: launch acceleration, vp: speed where power becomes the limit, top: m/s, mu: grip, br: braking, cg: centre of gravity height, hz: suspension frequency, dr: driven axle, hp: strength
+## a: launch acceleration, vp: speed where power becomes the limit, top: m/s, mu: grip, pk: slip angle where the tyres hold best, br: braking, cg: centre of gravity height, hz: suspension frequency, dr: driven axle, hp: strength
 const TUNE := {
-	"car": {a = 4.6, vp = 13.0, top = 47.0, mu = 1.02, br = 9.5, cg = 0.5, hz = 1.3, dr = "f", hp = 1000.0, st = 34.0},
-	"taxi": {a = 4.6, vp = 13.0, top = 48.0, mu = 1.02, br = 9.5, cg = 0.5, hz = 1.28, dr = "f", hp = 1100.0, st = 35.0},
-	"police": {a = 6.2, vp = 16.0, top = 59.0, mu = 1.16, br = 11.0, cg = 0.46, hz = 1.5, dr = "r", hp = 1300.0, st = 35.0},
-	"sport": {a = 6.8, vp = 17.0, top = 66.0, mu = 1.18, br = 11.5, cg = 0.38, hz = 1.7, dr = "r", hp = 950.0, st = 34.0},
-	"super": {a = 9.0, vp = 20.0, top = 79.0, mu = 1.34, br = 13.0, cg = 0.33, hz = 1.95, dr = "a", hp = 900.0, st = 33.0},
-	"muscle": {a = 7.4, vp = 15.5, top = 61.0, mu = 1.0, br = 9.0, cg = 0.5, hz = 1.28, dr = "r", hp = 1150.0, st = 35.0},
-	"suv": {a = 4.4, vp = 13.0, top = 49.0, mu = 1.0, br = 9.0, cg = 0.66, hz = 1.3, dr = "a", hp = 1300.0, st = 34.0},
-	"truck": {a = 4.3, vp = 12.0, top = 46.0, mu = 0.98, br = 8.6, cg = 0.62, hz = 1.4, dr = "a", hp = 1350.0, st = 34.0},
-	"tow": {a = 4.0, vp = 11.0, top = 42.0, mu = 0.98, br = 8.4, cg = 0.64, hz = 1.4, dr = "r", hp = 1600.0, st = 36.0},
-	"van": {a = 3.5, vp = 11.0, top = 41.0, mu = 0.95, br = 8.2, cg = 0.68, hz = 1.35, dr = "f", hp = 1250.0, st = 36.0},
-	"ambulance": {a = 4.6, vp = 13.0, top = 48.0, mu = 1.0, br = 9.0, cg = 0.66, hz = 1.4, dr = "r", hp = 1500.0, st = 36.0},
-	"bus": {a = 2.3, vp = 9.0, top = 30.0, mu = 0.95, br = 7.0, cg = 0.85, hz = 1.25, dr = "r", hp = 2600.0, st = 42.0},
-	"bigtruck": {a = 2.6, vp = 9.0, top = 33.0, mu = 0.95, br = 7.2, cg = 0.9, hz = 1.3, dr = "r", hp = 2200.0, st = 40.0},
-	"bike": {a = 7.8, vp = 18.0, top = 61.0, mu = 1.15, br = 9.5, cg = 0.42, hz = 1.9, dr = "r", hp = 500.0, st = 32.0}}
+	"car": {a = 4.6, vp = 13.0, top = 47.0, mu = 0.90, br = 9.0, cg = 0.52, hz = 1.18, dr = "f", hp = 1000.0, st = 34.0, pk = 0.14},
+	"taxi": {a = 4.6, vp = 13.0, top = 48.0, mu = 0.90, br = 9.0, cg = 0.52, hz = 1.12, dr = "f", hp = 1100.0, st = 35.0, pk = 0.145},
+	"police": {a = 6.2, vp = 16.0, top = 59.0, mu = 1.02, br = 10.6, cg = 0.48, hz = 1.36, dr = "r", hp = 1300.0, st = 35.0, pk = 0.125},
+	"sport": {a = 6.8, vp = 17.0, top = 66.0, mu = 1.08, br = 11.2, cg = 0.40, hz = 1.55, dr = "r", hp = 950.0, st = 34.0, pk = 0.115},
+	"super": {a = 9.0, vp = 20.0, top = 79.0, mu = 1.24, br = 12.8, cg = 0.34, hz = 1.8, dr = "a", hp = 900.0, st = 33.0, pk = 0.10},
+	"muscle": {a = 8.6, vp = 14.0, top = 61.0, mu = 0.92, br = 8.8, cg = 0.52, hz = 1.16, dr = "r", hp = 1150.0, st = 36.0, pk = 0.15},
+	"suv": {a = 4.4, vp = 13.0, top = 49.0, mu = 0.87, br = 8.6, cg = 0.70, hz = 1.2, dr = "a", hp = 1300.0, st = 34.0, pk = 0.15},
+	"truck": {a = 4.3, vp = 12.0, top = 46.0, mu = 0.86, br = 8.4, cg = 0.66, hz = 1.28, dr = "a", hp = 1350.0, st = 34.0, pk = 0.15},
+	"tow": {a = 4.0, vp = 11.0, top = 42.0, mu = 0.86, br = 8.2, cg = 0.68, hz = 1.28, dr = "r", hp = 1600.0, st = 36.0, pk = 0.15},
+	"van": {a = 3.5, vp = 11.0, top = 41.0, mu = 0.83, br = 8.0, cg = 0.74, hz = 1.22, dr = "f", hp = 1250.0, st = 36.0, pk = 0.155},
+	"ambulance": {a = 4.6, vp = 13.0, top = 48.0, mu = 0.88, br = 8.8, cg = 0.72, hz = 1.28, dr = "r", hp = 1500.0, st = 36.0, pk = 0.15},
+	"bus": {a = 2.3, vp = 9.0, top = 30.0, mu = 0.80, br = 6.8, cg = 0.92, hz = 1.1, dr = "r", hp = 2600.0, st = 42.0, pk = 0.15},
+	"bigtruck": {a = 2.6, vp = 9.0, top = 33.0, mu = 0.80, br = 7.0, cg = 0.95, hz = 1.15, dr = "r", hp = 2200.0, st = 40.0, pk = 0.15},
+	"bike": {a = 7.8, vp = 18.0, top = 61.0, mu = 0.95, br = 9.5, cg = 0.42, hz = 1.9, dr = "r", hp = 500.0, st = 32.0}}
 const ONLY := {"pipkin": {a = 4.0, top = 42.0, st = 37.0}, "courier": {a = 3.8}}
 const LABEL := {"corvane": "Corvane", "taxi": "Corvane Cab", "police": "Corvane Interceptor", "pipkin": "Pipkin", "vantro": "Vantro GT", "serrano": "Serrano", "highmoor": "Highmoor", "drover": "Drover", "towline": "Calloway Tow", "haulette": "Haulette", "courier": "Pilot Courier", "ambulance": "Maren Medical", "brawler": "Brawler", "bus": "Maren Transit", "hauler": "Fathom Hauler", "pell": "Pell Hauler", "kestrel": "Kestrel"}
 const PRICE := {"corvane": 14500, "taxi": 12000, "police": 21000, "pipkin": 8200, "vantro": 46000, "serrano": 118000, "highmoor": 27500, "drover": 19800, "towline": 24000, "haulette": 15500, "courier": 15000, "ambulance": 26000, "brawler": 33500, "bus": 38000, "hauler": 31000, "pell": 31000, "kestrel": 11800}
@@ -81,42 +81,74 @@ func door_spot(i := 0) -> Vector3: var d: Array = M.doors[0]; var sx := 1.0 if i
 func half() -> Vector2: return Vector2(M.W, (float(M.L[0]) - float(M.get("L2", M.L)[1])) * 0.5)
 func mid_z() -> float: return (float(M.L[0]) + float(M.get("L2", M.L)[1])) * 0.5
 # ------------------------------------------------------------------ driving
+## Grip over slip angle: builds up with the angle, peaks at `p` (radians) and then lets go little by little
+static func _bite(a: float, p: float) -> float: return sin(1.52 * atan(1.67 * a / p))
+var held := false; var going := Vector3.ZERO; var dazed := 0.0; var shift_t := 0.0; var soft := [0.0, 0.0, 0.0, 0.0]; var spun := 0.0
 func _physics_process(dt: float) -> void:
 	if mode != PHYS: return
-	if sleeping: set_physics_process(false); return
+	var manned := driver != null or brain != null; if can_sleep == manned: can_sleep = not manned          # the engine puts whatever stands still for half a second to sleep: not with somebody at the wheel
+	if sleeping:
+		if not manned: set_physics_process(false); return
+		sleeping = false
 	if on_ground == 0 and linear_velocity.length_squared() < 4.0 and Engine.get_physics_frames() % 20 == 0:      # squeezed through the road by something: back up
 		var up_ := Game.ray(global_position + Vector3(0, 2.6, 0), global_position, 1)
 		if up_.size() and up_.normal.y > 0.7 and up_.position.y > global_position.y + 0.3: global_position.y = up_.position.y + 0.25; linear_velocity = Vector3.ZERO; reset_physics_interpolation()
+	if world and not world.has_ground(global_position + linear_velocity * 0.3):          # streets are only solid near the player: beyond that a car runs on rails, or waits
+		if not held: held = true; freeze = true; going = linear_velocity
+		if brain and brain.has_method("glide"): brain.glide(self, dt)
+		return
+	if held: held = false; freeze = false; linear_velocity = going; angular_velocity = Vector3.ZERO; _last_v = going; age = 0.0; reset_physics_interpolation()
 	if brain and brain.has_method("drive"): brain.drive(self, dt)
-	var b := global_basis; var up := b.y; var fwd := b.z; var v := linear_velocity; var com := global_transform * center_of_mass; var g := 13.5; var w2 := pow(TAU * float(T.hz), 2.0); var damp := 2.0 * 0.42 * TAU * float(T.hz); speed = v.dot(fwd); var av := absf(speed); var space := get_world_3d().direct_space_state
+	var b := global_basis; var up := b.y; var fwd := b.z; var v := linear_velocity; var com := global_transform * center_of_mass; var g := 13.5; var om := TAU * float(T.hz); var w2 := om * om; var space := get_world_3d().direct_space_state
+	speed = v.dot(fwd); var av := absf(speed); var bike := kind == "bike"; var mine := driver is Player; dazed = maxf(dazed - dt, 0.0); shift_t = maxf(shift_t - dt, 0.0)
 	_acc = _acc.lerp((v - _last_v) / dt, 0.25); _last_v = v
-	# steering: fast enough to be fun, narrower with speed, helps catch slides
-	var lim := deg_to_rad(lerpf(float(T.st), 6.5, pow(clampf(av / 46.0, 0.0, 1.0), 0.55))); var want := st * lim
-	if av > 6.0 and on_ground > 1: var drift := clampf(atan2(v.dot(b.x), maxf(av, 1.0)), -0.6, 0.6) * signf(speed); want = clampf(want + drift * (0.55 if hb else 0.38), -0.62, 0.62)
-	steer = move_toward(steer, want, dt * (2.9 if signf(want - steer) == -signf(steer) else 1.9) * (1.0 if av < 25.0 else 0.75))
+	var mu0: float = float(T.mu) * (1.0 + float(tuned.get("tyres", 0)) * 0.06) * (lerpf(1.0, 0.80, clampf(wet, 0, 1)) if world and world.sky and world.sky.wet > 0.2 else 1.0) * lerpf(1.0, 0.5, clampf(dazed * 2.0, 0.0, 1.0)); var pk: float = T.get("pk", 0.135); var span := mount[0].z - mount[2].z
+	# steering: the wheels turn as far as the tyres can use at this speed, take a moment to get there, and are led into a slide by themselves
+	var most := minf(deg_to_rad(float(T.st)), atan(span * float(T.mu) * g * 0.94 / maxf(av * av, 1.0)) + (0.045 + (0.13 if hb else 0.0) if not bike else 0.004)); var beta := clampf(atan2(v.dot(b.x), maxf(av, 1.0)), -0.9, 0.9) * signf(speed); var want := st * absf(st) ** 0.25 * most
+	if av > 5.0 and on_ground > 1 and not bike: want = clampf(want + beta * lerpf(0.30, 0.85, smoothstep(0.10, 0.42, absf(beta))), -0.66, 0.66)
+	most_ = most; steer = move_toward(steer, want, dt * (most + absf(beta) * 0.8) / lerpf(0.17, 0.30, clampf(av / 40.0, 0.0, 1.0)) * (1.6 if signf(want - steer) == -signf(steer) else 1.0))
 	var gas := thr if engine and not dead else 0.0; var stop := brk
 	if gas < 0.0 and speed > 1.2: stop = maxf(stop, -gas); gas = 0.0
 	elif gas > 0.0 and speed < -1.2: stop = maxf(stop, gas); gas = 0.0
-	var top: float = float(T.top) * (1.0 + float(tuned.get("engine", 0)) * 0.05) + boost * 12.0; var a0: float = float(T.a) * (1.0 + float(tuned.get("engine", 0)) * 0.12 + boost * 0.8); var hk := clampf(hp / hp0 * 1.6, 0.45, 1.0); var acc := minf(a0, a0 * float(T.vp) / maxf(av, 0.5)) * gas * hk
+	var tune_: float = float(tuned.get("engine", 0)); var top: float = float(T.top) * (1.0 + tune_ * 0.05) + boost * 12.0; var a0: float = float(T.a) * (1.0 + tune_ * 0.12 + boost * 0.8); var acc := minf(a0, a0 * float(T.vp) / maxf(av, 0.5)) * gas * clampf(hp / hp0 * 1.6, 0.45, 1.0) * (0.15 if shift_t > 0.0 else 1.0)
 	if gas < 0.0: acc = 0.0 if speed < -11.0 else a0 * 0.62 * gas
-	var drag := a0 * float(T.vp) / pow(top, 3.0); _gears(dt, av, gas, top); on_ground = 0; slip = 0.0; var mu0: float = float(T.mu) * (1.0 + float(tuned.get("tyres", 0)) * 0.06) * lerpf(1.0, 0.84, clampf(wet, 0, 1) if world and world.sky and world.sky.wet > 0.2 else 0.0); var hold := absf(gas) < 0.04 and av < 1.4; var bike := kind == "bike"; var sum_n := Vector3.ZERO
+	var drag := a0 * float(T.vp) / pow(top, 3.0); _gears(dt, av, gas, top); on_ground = 0; slip = 0.0; spun = 0.0; var hold := absf(gas) < 0.04 and av < 1.4; var look_ := Engine.get_physics_frames() % 6 == 0 and Game.audio != null and cam_d < 90.0
 	for i in 4:
-		var m := mount[i]; var R := m.y; var o := global_transform * (m + Vector3(0, 0.30, 0)); _ray.from = o; _ray.to = o - up * (0.30 + R + 0.13); _ray.exclude = [get_rid()]; var h := space.intersect_ray(_ray); var ms: float = mass * share[i]; var last: float = comp[i]
-		if h.is_empty(): comp[i] = move_toward(last, -0.13, dt * 2.5); slide[i] = 0.0; continue
-		on_ground += 1; var c := 0.30 + R - o.distance_to(h.position); c = clampf(c, last - 5.0 * dt, last + 3.2 * dt) if last > -0.129 else c; c = minf(c, 0.24); comp[i] = c; var n: Vector3 = h.normal; var cv := clampf((c - last) / dt, -2.6, 2.6); var N := ms * (g * maxf(up.y, 0.0) + w2 * c + damp * cv + (w2 * 7.0 * (c - 0.12) if c > 0.12 else 0.0)); N = clampf(N, 0.0, ms * g * 5.0); sum_n += n; hitp[i] = h.position; hitn[i] = n
-		apply_force(n * N, h.position - global_position)
-		var front := i < 2; var wf := fwd.rotated(up, steer) if front else fwd; wf = (wf - n * wf.dot(n)).normalized(); var ws := n.cross(wf); var vc := v + angular_velocity.cross(h.position - com); var vl := vc.dot(ws); var vf := vc.dot(wf); var cap: float = mu0 * (0.45 + 0.55 * tyre[i]) * minf(N, ms * g * 2.2); var ang := atan2(absf(vl), absf(vf) + 1.2); var lat := cap * (1.0 - 0.34 * smoothstep(0.16, 0.62, ang)); var fx := 0.0; var lock := hb and not front
-		if lock: lat *= 0.50; fx = -clampf(vf * ms / dt, -cap * 0.62, cap * 0.62)
+		var m := mount[i]; var R := m.y; var front := i < 2; var ms: float = mass * share[i]; var last: float = comp[i]; var hp_ := Vector3.ZERO; var n := Vector3.UP; var c := -9.0
+		for j in ([0, 1, -1] if mine and not bike else [0]):                       # the tyre is round: it feels the kerb before its middle gets there
+			var o := global_transform * (m + Vector3(0, 0.30, 0.62 * R * j)); _ray.from = o; _ray.to = o - up * (0.30 + R + 0.13); _ray.exclude = [get_rid()]; var h := space.intersect_ray(_ray)
+			if h.is_empty() or h.normal.dot(up) < 0.25: continue
+			var cj := 0.30 + R - o.distance_to(h.position) - (0.215 * R if j != 0 else 0.0)
+			if cj > c: c = cj; hp_ = h.position; n = h.normal
+		if c < -0.13: comp[i] = move_toward(last, -0.13, dt * 2.5); slide[i] = 0.0; continue
+		on_ground += 1
+		if look_: soft[i] = 1.0 if Game.audio.surface(hp_) == "grass" else 0.0
+		var so: float = soft[i]
+		if so > 0.0 and av > 2.0: c += sin(hp_.x * 5.1 + i) * sin(hp_.z * 4.3 + i * 2.0) * 0.022 * minf(av * 0.12, 1.0)
+		c = minf(clampf(c, last - 5.0 * dt, last + 3.6 * dt) if last > -0.129 else c, 0.24); comp[i] = c; var cv := clampf((c - last) / dt, -2.6, 2.6)
+		var N := clampf(ms * (g * maxf(up.y, 0.0) + w2 * c + 2.0 * om * (0.34 if cv > 0.0 else 0.50) * cv + (w2 * 7.0 * (c - 0.12) if c > 0.12 else 0.0)), 0.0, ms * g * 5.0); hitp[i] = hp_; hitn[i] = n
+		apply_force(n * N, hp_ - global_position)
+		var wf := fwd.rotated(up, steer) if front else fwd; wf = (wf - n * wf.dot(n)).normalized(); var ws := n.cross(wf); var vc := v + angular_velocity.cross(hp_ - com); var vl := vc.dot(ws); var vf := vc.dot(wf); var Nm := minf(N, ms * g * 2.2)
+		var cap: float = mu0 * (0.45 + 0.55 * tyre[i]) * Nm * clampf(1.10 - 0.10 * N / (ms * g), 0.85, 1.08) * (1.0 - 0.30 * so) * (1.0 if front else 1.04); var fx := 0.0; var fy := 0.0; var over := 0.0; var lock := hb and not front
+		if lock:                                                                    # a standing wheel just rubs, against whatever way it is dragged
+			var vm := sqrt(vl * vl + vf * vf); var F := minf(cap * (0.62 if av > 2.0 else 0.95), vm * ms / dt * 0.5) / maxf(vm, 0.01); fx = -vf * F; fy = -vl * F if not bike else clampf(-vl * ms / dt * 0.5, -cap * 0.75, cap * 0.75); slide[i] = clampf(vm * 0.16 - 0.3, 0.0, 1.0)
 		else:
-			var drv: float = 0.5 if (T.dr == "a") else (1.0 if (T.dr == "f") == front else 0.0); fx = acc * mass * drv * 0.5 - signf(vf) * minf(stop * float(T.br) * ms * (1.12 if front else 0.88), absf(vf) * ms / dt) - vf * ms * 0.012 - (signf(vf) * ms * 0.7 * (1.0 - tyre[i]) if av > 1.0 else 0.0)
+			var drv: float = 0.5 if T.dr == "a" else (1.0 if (T.dr == "f") == front else 0.0)
+			fx = acc * mass * drv * 0.5 - signf(vf) * minf(stop * float(T.br) * ms * (1.14 if front else 0.84), absf(vf) * ms / dt * 0.8) - vf * ms * (0.010 + 0.05 * so) - (signf(vf) * ms * (0.7 * (1.0 - tyre[i]) + 0.5 * so) if av > 1.0 else 0.0)
+			if absf(gas) < 0.05 and engine and av > 1.5: fx -= signf(vf) * mass * drv * 0.5 * (0.25 + 0.95 * rpm)          # foot off: the engine holds back
 			if hold: fx = -clampf(vf * ms / dt * 0.6, -cap * 0.7, cap * 0.7)
-		var fy := clampf(-vl * ms / dt * 0.52, -lat, lat); var f2 := sqrt(fx * fx + fy * fy); var over := f2 / maxf(cap, 1.0)
-		if over > 1.0: fx = clampf(fx, -cap, cap); var rest := sqrt(maxf(cap * cap - fx * fx, 0.0)); fy = clampf(fy, -maxf(rest, cap * 0.35), maxf(rest, cap * 0.35))
-		slide[i] = clampf(maxf(absf(vl) - 1.8, (absf(vf) if lock and av > 3.0 else 0.0)) * 0.22 + maxf(over - 1.15, 0.0) * (0.9 if absf(gas) > 0.8 and av < 14.0 else 0.0), 0.0, 1.0); slip = maxf(slip, slide[i])
-		apply_force(wf * fx + ws * fy, h.position + up * (float(T.cg) * (float(T.get("rl", 0.12)) if not bike else 1.0)) - global_position)
+			var push := absf(fx) / maxf(cap, 1.0); fx = clampf(fx, -cap, cap) if not bike else clampf(fx, -cap * 0.8, cap * 0.8)
+			if bike: fy = clampf(-vl * ms / dt * 0.5, -cap, cap)
+			else:
+				var ang := atan2(absf(vl), absf(vf) + 0.5); var lat := cap * _bite(ang, pk * (1.0 if front else 0.92)); lat = minf(lat, sqrt(maxf(cap * cap - fx * fx, cap * cap * (0.30 if push > 1.0 else 0.50)))); fy = -signf(vl) * minf(lat, absf(vl) * ms / dt * 0.5)
+				over = maxf(ang / pk - 1.35, 0.0) * 0.45 * clampf(absf(vl) * 0.6, 0.0, 1.0)
+			if push > 1.02 and drv > 0.0 and gas != 0.0 and not bike: spun = maxf(spun, minf((push - 1.0) * 3.0, 1.0)); over = maxf(over, minf((push - 1.0) * 2.4, 0.8) * (1.0 if av < 16.0 else 0.4))
+			elif stop > 0.9 and av > 9.0 and push > 0.9: over = maxf(over, 0.22)
+			slide[i] = clampf(over, 0.0, 1.0)
+		slip = maxf(slip, slide[i]); apply_force(wf * fx + ws * fy, hp_ + up * (float(T.cg) * (float(T.get("rl", 0.05)) if not bike else 1.0)) - global_position)
 	if not bike:                                                 # anti-roll keeps the lean soft but shallow
 		for ax in 2:
-			var i := ax * 2; var d: float = (comp[i] - comp[i + 1]) * mass * w2 * 0.05
+			var i := ax * 2; var d: float = (comp[i] - comp[i + 1]) * mass * w2 * float(T.get("ar", 0.05))
 			if comp[i] > -0.12 or comp[i + 1] > -0.12: apply_force(up * d, b * mount[i]); apply_force(-up * d, b * mount[i + 1])
 	apply_central_force(-v * v.length() * drag * mass); var over_top := av - top; if over_top > 0.0 and gas > 0.0: apply_central_force(-fwd * signf(speed) * over_top * mass)
 	if on_ground == 0:
@@ -124,20 +156,29 @@ func _physics_process(dt: float) -> void:
 	else:
 		if air > 0.45 and v.y < -4.0 and Game.fx: Game.fx.dust(hitp[2], 1.0)
 		air = 0.0; apply_central_force(-up * mass * minf(av * av * 0.0016, 3.0))     # a little downforce
+		if not bike: apply_torque(-up * angular_velocity.dot(up) * inertia.y * lerpf(0.25, 1.9, smoothstep(0.35, 0.95, absf(beta)) * (1.0 - 0.6 * absf(st))))      # a spin dies down instead of going round for ever
 	if bike: _balance(dt, b, av)
 	if av > 3.0: _props(dt, v)
 	still = still + dt if v.length_squared() < 0.02 and angular_velocity.length_squared() < 0.02 and absf(thr) < 0.05 else 0.0
-	if still > 0.8 and (driver == null or brain == null): linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; if driver == null: sleeping = true; set_physics_process(false)
+	if still > 0.8:
+		linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; if driver == null and brain == null: sleeping = true; set_physics_process(false)          # a car with somebody thinking in it stays awake
 	if global_position.y < -14.0: hp = 0.0
 	if world and global_position.y + 0.9 < 0.0 and world.height(global_position.x, global_position.z) < -0.6: _drown(dt)
+## Steering input that takes the car through a point: the circle that touches the rear axle and runs through it
+var most_ := 0.5
+func steer_to(p: Vector3) -> float:
+	var q := global_transform.affine_inverse() * p; var z := q.z - mount[2].z
+	if z < 0.5: return signf(q.x) if q.x != 0.0 else 1.0
+	var w := atan((mount[0].z - mount[2].z) * 2.0 * q.x / (q.x * q.x + z * z)) * 1.12; return signf(w) * pow(clampf(absf(w) / maxf(most_, 0.01), 0.0, 1.0), 0.8)
 func _drown(dt: float) -> void:
 	engine = false; apply_central_force(Vector3(0, mass * 9.5, 0) - linear_velocity * mass * 1.6); apply_torque(-angular_velocity * inertia.x * 1.5); if not dead: hp = maxf(hp - 160.0 * dt, 1.0)
 func _balance(dt: float, b: Basis, av: float) -> void:
 	if driver == null and brain == null: return
+	var out_ := atan2(linear_velocity.dot(b.x), maxf(av, 1.0)); if av > 2.0 and absf(out_) > 0.12: apply_torque(b.y * (clampf(out_ - signf(out_) * 0.12, -0.8, 0.8) * 26.0 - angular_velocity.dot(b.y) * 5.0) * inertia.y)          # a sliding back wheel swings out, it does not come round
 	var roll := asin(clampf(b.x.y, -1, 1)); apply_torque(b.z * (-roll * 130.0 - angular_velocity.dot(b.z) * 17.0) * inertia.z); lean = lerpf(lean, clampf(-steer * av * av / 13.5 / maxf(mount[0].z - mount[2].z, 1.0), -0.72, 0.72), 1.0 - exp(-7.0 * dt)); vis.rotation.z = lean
 func _gears(dt: float, av: float, gas: float, top: float) -> void:
-	const R := [0.0, 0.17, 0.32, 0.5, 0.72, 1.0]; var k := av / top
-	if gear < 5 and k > R[gear] * 0.96: gear += 1; load_ = 0.0
+	const R := [0.0, 0.17, 0.32, 0.5, 0.72, 1.0]; var k := av / top; gear = clampi(gear, 1, 5)
+	if gear < 5 and k > R[gear] * 0.96: gear += 1; load_ = 0.0; shift_t = (0.10 if kind in ["sport", "super", "police", "bike"] else (0.30 if kind in ["bus", "bigtruck"] else 0.16)) if gas > 0.3 else 0.0
 	elif gear > 1 and k < R[gear - 1] * 0.72: gear -= 1
 	var lo: float = R[gear - 1] * 0.62; var r: float = 0.18 + 0.82 * clampf((k - lo) / (R[gear] - lo), 0.0, 1.05); if absf(gas) > 0.6 and av < 6.0: r = maxf(r, 0.45 + 0.3 * absf(gas) * (0.5 + slip))
 	if hb and absf(gas) > 0.3: r = maxf(r, 0.8)
@@ -174,8 +215,12 @@ func _integrate_forces(s: PhysicsDirectBodyState3D) -> void:
 var scrape := 0.0                       # seconds of metal still dragging along something
 func _bang(dv: float, at: Vector3, other: Object) -> void:
 	if mode != PHYS: return
+	if dv > 3.5: dazed = maxf(dazed, clampf(dv * 0.045, 0.15, 0.75))           # knocked sideways: the tyres scrabble for a moment
 	last_hit = Time.get_ticks_msec() * 0.001; hit(dv, _surface(global_transform.affine_inverse() * at), other); crashed.emit(self, dv, at, other)
 	if Game.fx: Game.fx.crash(at, dv, linear_velocity)
+	if dv > 1.6 and lod == 0:                                                       # whoever sits inside is thrown towards the blow
+		var d := global_basis.inverse() * (at - global_position); d.y = 0.0; d = d.normalized()
+		for q in riders.values(): if is_instance_valid(q) and q.get("rig"): q.rig.upper().jolt(d, clampf(dv * 0.11, 0.2, 1.3))
 	if dv > 3.2 and Game.rooms: Game.rooms.shake(at, 1.3, linear_velocity + (at - global_position).normalized() * 3.0, driver)
 func hit(dv: float, lp: Vector3, other: Object) -> void:
 	if dead: return

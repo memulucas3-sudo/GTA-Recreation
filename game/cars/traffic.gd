@@ -29,7 +29,13 @@ func give(v: Vehicle) -> void:
 	for r in v.riders.values(): if is_instance_valid(r) and r.has_method("left_behind"): r.left_behind()
 	v.riders.clear(); v.set_mode_(Vehicle.OFF); if not pool.has(v): pool.append(v)
 func _process(_dt: float) -> void: if fk.size(): _draw_parked()
+## Cars with a siren that are on their way somewhere; everybody else makes room
+var sirens: Array[Vehicle] = []; var sir_t := 0.0
 func _physics_process(dt: float) -> void:
+	sir_t -= dt
+	if sir_t <= 0.0:
+		sir_t = 0.2; sirens.clear()
+		for v in Vehicle.live: if v.siren and not v.dead and absf(v.speed) > 2.5: sirens.append(v)
 	if world == null or not enabled: return
 	time += dt; clock = world.sky.clock if world.sky else time; _t -= dt; _pt -= dt
 	var phys: Array[Vehicle] = []
@@ -114,9 +120,9 @@ func _unseat(c: RoadCar) -> void: if c.rider: c.rider.get_parent().remove_child(
 func abandon(c: RoadCar) -> void:
 	c.free_road(); _unseat(c); cars.erase(c); c.v.brain = null; c.v.engine = c.v.engine and not c.v.dead; c.v.thr = 0; c.v.brk = 0; c.v.hb = true; c.v.blink = 0; if c.v.mode == Vehicle.ROAD: c.v.set_mode_(Vehicle.PHYS, c.dir * c.spd)
 	parked[-c.v.get_instance_id()] = c.v
-func _crash(v: Vehicle, dv: float, _at: Vector3, other: Object) -> void:
+func _crash(v: Vehicle, dv: float, at: Vector3, other: Object) -> void:
 	if v.brain is RoadCar: v.brain.bumped(dv, other is Vehicle and other.driver != null and other.driver == Game.player)
-	if Game.player and v.driver == Game.player and Game.player.has_method("car_hit"): Game.player.car_hit(dv, other)
+	if Game.player and v.driver == Game.player and Game.player.has_method("car_hit"): Game.player.car_hit(dv, other, at)
 ## An AI driver was hit by the player: shrug it off, step out angry, or panic
 func offended(c: RoadCar, dv: float) -> void: if Game.crowd and Game.crowd.has_method("road_rage"): Game.crowd.road_rage(c, dv)
 ## A bullet found the person at the wheel. Badly hurt: they slump on the horn and the car rolls out.

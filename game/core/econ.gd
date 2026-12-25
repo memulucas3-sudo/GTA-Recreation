@@ -89,7 +89,7 @@ func _physics_process(dt: float) -> void:
 	if gone > 0.25: _hours(gone); if last_h < 6.0 and h >= 6.0 or (h < last_h and (h >= 6.0 or last_h < 6.0)): _day()
 	if gone > 0.25: last_h = h
 func _hours(n: float) -> void:
-	for b in own: if BIZ.has(b): var o: Dictionary = own[b]; o.till = minf(float(o.till) + daily(b) / 24.0 * n * rng.randf_range(0.8, 1.2), daily(b) * 4.0)
+	for b in own: if BIZ.has(b) and not (Game.rooms and Game.rooms.past.closed(b)): var o: Dictionary = own[b]; o.till = minf(float(o.till) + daily(b) / 24.0 * n * rng.randf_range(0.8, 1.2), daily(b) * 4.0)
 func daily(b: String) -> float:
 	var o: Dictionary = own.get(b, {lv = 1, mood = 1.0}); var k: float = o.mood; for e in news: if e.g == "biz": k *= e.k
 	return BIZ[b][1] * (1.0 + 0.45 * (float(o.lv) - 1.0)) * k

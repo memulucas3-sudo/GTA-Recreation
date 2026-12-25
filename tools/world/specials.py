@@ -44,7 +44,7 @@ def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
     for x in (-W / 2, W / 2 - t): S.box((x, 0, 0), (x + t, Dp, Hh), wl)
     rise = 3.4; LP = []
     for s in (-1, 1):
-        A = [(s * (W / 2 + 0.5), -0.5, Hh - 0.1), (s * (W / 2 + 0.5), Dp + 0.5, Hh - 0.1), (0, Dp + 0.5, Hh + rise), (0, -0.5, Hh + rise)]; M.add(A, [(0, 1, 2, 3), (3, 2, 1, 0)], False, Mat('#6b7273', 0.55, 0, 'corrugated')); o.collide([S.w(*p) for p in A], [(0, 1, 2), (0, 2, 3)])
+        A = [(s * (W / 2 + 0.5), -0.5, Hh - 0.1), (s * (W / 2 + 0.5), Dp + 0.5, Hh - 0.1), (0, Dp + 0.5, Hh + rise), (0, -0.5, Hh + rise)]; M.add(A, [(0, 1, 2, 3), (3, 2, 1, 0)], False, Mat('#6b7273', 0.55, 0, 'corrugated')); o.solid([S.w(*p) for p in A], (0, 1, 0))
     for yy in (0.1, Dp - 0.1): M.add([(-W / 2, yy, Hh), (W / 2, yy, Hh), (0, yy, Hh + rise)], [(0, 1, 2), (2, 1, 0)], False, wl)
     n = 7
     for i in range(n):
@@ -97,6 +97,7 @@ def construction(o, poly, y, ang):
     for f in range(fl + 1):
         z = f * fh
         if f: x1 = W / 2 if f < 4 else 2.0; S.box((-W / 2, -Dp / 2, z - 0.25), (x1, Dp / 2 - 3.2, z), CO, 0.01); S.box((-W / 2 + 3.0, Dp / 2 - 3.2, z - 0.25), (x1, Dp / 2, z), CO, 0.01)
+        if f == fl: S.box((-W / 2 + 1.4, Dp / 2 - 1.3, z - 0.25), (-W / 2 + 3.0, Dp / 2, z), CO, 0.01)          # landing at the head of the last flight
         if f < fl:
             for i in range(nx + 1):
                 for j in range(ny + 1):

@@ -7,7 +7,7 @@ global uniform vec4 g_sky; global uniform vec4 g_zen;
 uniform sampler2DArray ta : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
 uniform sampler2D goods : source_color, filter_linear_mipmap_anisotropic, repeat_disable;      // wares, books, signs and screens of the walk-in shops
-uniform float power = 2.3;
+uniform float power = 2.3; uniform float lamps = 1.0;             // lamps: 0 = switched off, their panels are just grey
 varying vec3 wp; varying vec3 lit; varying float sky; varying flat vec3 al0; varying flat vec4 k; varying flat float gd;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float c = floor(UV2.x + 0.5); gd = step(63.5, c); c -= gd * 64.0; k.w = step(31.5, c); c -= k.w * 32.0; k.z = step(15.5, c); k.x = c - k.z * 16.0; float q = floor(UV2.y); k.y = clamp((UV2.y - q) * 16.0 / 15.0, 0.06, 1.0);
@@ -19,5 +19,5 @@ void fragment() {
 	vec3 alb = own * min(A.rgb * 2.0, vec3(1.9)); vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz; vec3 V = normalize(-VERTEX); float relief = clamp(1.0 + dot(M - N, up + V * 0.5) * 1.3, 0.4, 1.7) * mix(1.0, B.w, 0.8); float r = clamp(k.y * B.z * 2.0, 0.05, 1.0);
 	vec3 day = mix(g_sky.rgb, g_zen.rgb, 0.45) * sky * 0.62; float fr = 0.04 + 0.5 * pow(1.0 - clamp(dot(M, V), 0.0, 1.0), 4.0); float gl = (1.0 - r) * (1.0 - r);
 	ALBEDO = alb * (1.0 - k.z * 0.4); ROUGHNESS = r; METALLIC = 0.0; SPECULAR = 0.4; NORMAL = M; vec3 all_ = lit * relief + day * B.w;
-	EMISSION = k.w > 0.5 ? (k.z > 0.5 ? mix(g_sky.rgb, g_zen.rgb, 0.35) * al0 * 1.5 : own * mix(2.6, 1.7, gd)) : ALBEDO * all_ + all_ * (fr * gl * 0.55 + k.z * alb * (0.25 + 0.5 * pow(clamp(dot(M, normalize(up + V)), 0.0, 1.0), 12.0))) + alb * dyn_sparks(wp, (INV_VIEW_MATRIX * vec4(M, 0.0)).xyz);
+	EMISSION = k.w > 0.5 ? (k.z > 0.5 ? mix(g_sky.rgb, g_zen.rgb, 0.35) * al0 * 1.5 : own * (mix(2.6, 1.7, gd) * lamps + (1.0 - lamps) * (lit * 0.8 + day))) : ALBEDO * all_ + all_ * (fr * gl * 0.55 + k.z * alb * (0.25 + 0.5 * pow(clamp(dot(M, normalize(up + V)), 0.0, 1.0), 12.0))) + alb * dyn_sparks(wp, (INV_VIEW_MATRIX * vec4(M, 0.0)).xyz);
 }

@@ -99,7 +99,7 @@ func start_of(id: String) -> Vector3:
 		"m4": return Vector3(-1056.5, 3.4, 184)
 		"m5": return Game.nav.poi("biz", Vector3(-606, 0, -209)).pos
 		"m6": return Game.nav.poi("radio", Vector3(-448, 0, 353)).pos
-		"m7": return Vector3(378, 157.3, -1331)
+		"m7": return Vector3(378, Game.world.height(378, -1331), -1331)
 	return Vector3.INF
 func next_id() -> String: return LIST[stage][0] if stage < LIST.size() else ""
 func _offer(id: String) -> void:
@@ -133,12 +133,27 @@ func _hub() -> void:
 	var near := P.global_position.distance_to(G(0, 4)) < 70.0 and run == null and not in_scene and stage >= 1
 	if near and not met.get("hub", false):
 		met.hub = true
-		for n in HUB: var h: Array = HUB[n]; var o := put(n, G(h[0].x, h[0].y), h[1], h[2]); _chatty(o, n)
+		for n in HUB: if not _sore(n): var h: Array = HUB[n]; var o := put(n, G(h[0].x, h[0].y), h[1], h[2]); _chatty(o, n)
 	elif met.get("hub", false) and (not near and P.global_position.distance_to(G(0, 4)) > 85.0 or run != null): met.hub = false; if run == null: for n in HUB: gone(n)
-	var s := next_id(); var q := start_of("m6"); var rn := stage >= 3 and s != "m6" and run == null and P.global_position.distance_to(q) < 60.0
+	var s := next_id(); var q := start_of("m6"); var rn: bool = stage >= 3 and s != "m6" and run == null and P.global_position.distance_to(q) < 60.0 and (met.get("nadia", false) or not _sore("nadia"))
 	if rn and not met.get("nadia", false): met.nadia = true; var r: Dictionary = Game.nav.poi("radio", Vector3(-448, 0, 353)); _chatty(put("nadia", r.pos + Vector3(2.4, 0, -0.9), r.yaw + 0.5, "phone"), "nadia")
 	elif met.get("nadia", false) and not rn: met.nadia = false; if run == null: gone("nadia")
+## Friends can be hurt but not killed between jobs: they say what they think of it and walk off for the day
+func _sore(n: String) -> bool: return Past.now() < float(met.get("sore_" + n, -1.0))
+func _upset(o: Ped, n: String) -> void:
+	if run or _sore(n) or people.get(n) != o: return
+	var twice: bool = met.get("hit_" + n, 0) > 0; met["hit_" + n] = int(met.get("hit_" + n, 0)) + 1; if o.has_meta("talk"): o.remove_meta("talk")
+	if n == "sib": o.tell(Lines.hero("hurt", sib())); get_tree().create_timer(6.0).timeout.connect(func(): if is_instance_valid(o) and people.get(n) == o and run == null and not o.has_meta("talk"): _chatty(o, n)); return
+	met["sore_" + n] = Past.now() + 8.0; o.talkable = false; talk(n + "_hit", 1 if twice and script_[n + "_hit"].size() > 1 else 0); await get_tree().create_timer(2.4).timeout
+	for i in 20:
+		if not is_instance_valid(o) or run or people.get(n) != o: return
+		if o.state != Ped.DOWN and (o.ragd == null): break
+		await get_tree().create_timer(0.5).timeout
+	var out := func() -> void: var L: PackedInt32Array = Game.nav.walks_in(o.global_position, 25.0, 70.0); if L.size(): o.go(Game.nav.g.walk[L[randi() % L.size()]], false, func(): if is_instance_valid(o): o.linger())
+	if o.global_position.distance_to(G(0, 6)) < 14.0: o.go(G(-1.1, -4.5), false, out)
+	else: out.call()
 func _chatty(o: Ped, n: String) -> void:
+	o.floor_hp = 1.0; o.set_meta("sore", _upset.bind(n))
 	o.set_meta("talk", func(_p):
 		if run or speaking != 0 or o.speak > 0.0: return
 		look_at_(o, P.global_position); look_at_(P, o.global_position); o.rig.play("talk", 0.2); o.rig.upper().gaze = P.eye(); any(n + "_talk"); await idle.get_tree().create_timer(4.5).timeout
@@ -341,7 +356,7 @@ func _hold(L: Array, door: Vector3) -> void:
 	H.ungauge("foes")
 # ------------------------------------------------------------------ 7: Cold Storage
 func m7() -> void:
-	var C := Vector3(487.15, 10.7, -33.34); var top := Vector3(481.17, 28.75, -32.92); var look := Vector3(378, 157.3, -1331)
+	var C := Vector3(487.15, 10.7, -33.34); var top := Vector3(481.17, 28.75, -32.92); var look := Vector3(378, Game.world.height(378, -1331), -1331)
 	if part(0): await scene("m7_intro", {"haran": [look + Vector3(0, 0, -1.4), 0.0], "lead": [look + Vector3(0.1, 0, 0.7), PI]}); gone("haran"); talk("m7_go")
 	if part(1, look + Vector3(0, 0, 3), 0.0): await resume(); goal("Drive to the Orrery Street site"); await reach(C + Vector3(0, 0, 22), 13.0, {icon = "crate", label = "Orrery Street", tall = 8.0})
 	if part(2, C + Vector3(2, 0, 24), PI):
@@ -473,6 +488,9 @@ func tally() -> Dictionary: return {"Story": "%d of 9" % stage, "Ending": {"": "
 func photo_mode() -> void: if P.state in [Player.FOOT, Player.CAR, Player.SWIM]: Game.main.add_child(PhotoMode.new())
 func fuel() -> void: H.screens.shops.shop(Game.nav.poi("fuel", P.global_position))
 func earned(_n: float, _cat: String) -> void: pass
-func save() -> Dictionary: return {stage = stage, ending = ending, told = told, races = races, met = {haran = met.get("haran", 0), proud = met.get("proud", false)}, side = side.save()}
+func _met() -> Dictionary:
+	var q := {haran = met.get("haran", 0), proud = met.get("proud", false)}; for k: String in met: if k.begins_with("sore_") or k.begins_with("hit_"): q[k] = met[k]
+	return q
+func save() -> Dictionary: return {stage = stage, ending = ending, told = told, races = races, met = _met(), side = side.save()}
 func restore(d: Dictionary) -> void:
 	stage = int(d.get("stage", 0)); ending = d.get("ending", ""); Game.world.set_sunk(1.0 if ending == "b" else 0.0); told = d.get("told", {}); races = d.get("races", {}); met = d.get("met", {}); side.restore(d.get("side", {})); call_t = 6.0

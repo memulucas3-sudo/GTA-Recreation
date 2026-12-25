@@ -12,3 +12,4 @@ shader_parameter/ta = ExtResource("3_87dw5")
 shader_parameter/tb = ExtResource("4_naj0u")
 shader_parameter/goods = ExtResource("2_er81a")
 shader_parameter/power = null
+shader_parameter/lamps = null

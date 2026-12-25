@@ -89,11 +89,12 @@ func _pursue(dt: float, P: Player) -> void:
 			if Game.audio: Game.audio.ui("spotted")
 	else:
 		var out := P.global_position.distance_to(last_pos) > radius(); hidden += dt * (1.9 if out else 1.0) * (0.35 if hidden < 2.0 else 1.0) * (1.0 if contact else 0.45)
-		if hidden > 2.0: searching = true
+		if hidden < 3.0: last_pos = P.global_position + P.vel() * 0.5            # word goes round by radio: they stay on the trail for a while
+		else: searching = true
 		if evade_left() <= 0.0: clear(); return
 	spawn_t -= dt; blocks_t -= dt
 	if spawn_t <= 0.0:
-		spawn_t = 3.2; var n := 0
+		spawn_t = [3.2, 2.6, 2.1, 1.7, 1.4][level - 1]; var n := 0
 		for u in units: if u.rc and not u.v.dead: n += 1
 		if n < CARS[level - 1] and Game.traffic.enabled: _dispatch(P)
 	if level >= 4 and blocks_t <= 0.0 and P.seated() and P.car.speed > 9.0 and not searching: blocks_t = 26.0; _roadblock(P)
@@ -109,7 +110,7 @@ func _pursue(dt: float, P: Player) -> void:
 func _tidy(P: Player) -> void:
 	for u in units.duplicate():
 		if not is_instance_valid(u.v) or u.v.dead or u.rc == null and u.v.global_position.distance_to(P.global_position) > 170.0: u.drop()
-		elif u.v.global_position.distance_to(P.global_position) > (230.0 if level else 150.0): u.drop(true)
+		elif u.v.global_position.distance_to(P.global_position) > (230.0 if level and P.vel().length() < 14.0 else 165.0): u.drop(true)
 	for c in cops.duplicate():
 		if not is_instance_valid(c) or not Game.crowd.peds.has(c): cops.erase(c); continue
 		if c.state == Ped.DEAD: cops.erase(c); continue
@@ -133,7 +134,7 @@ static func lane_for(P: Player, near := 60.0, far := 165.0) -> Array:
 		if Game.nav.len_[l] < 16.0: continue
 		var path: PackedVector3Array = Game.nav.lane_path(l); var k := randf_range(6.0, Game.nav.len_[l] - 6.0); var q := RoadCar._on(path, Nav.cumulate(path), k); var d := q.distance_to(P.global_position)
 		if d < near or d > far or Game.traffic.seen(q) and d < 125.0: continue
-		var s := -absf(d - 88.0) * 0.5 + randf() * 22.0 + (14.0 if P.seated() and (q - P.global_position).dot(P.vel()) > 0 else 0.0)
+		var s := -absf(d - 88.0) * 0.5 + randf() * 22.0 + ((q - P.global_position).normalized().dot(P.vel()) * 1.5 if P.seated() else 0.0) + 26.0 * (path[path.size() - 1] - path[0]).normalized().dot((P.global_position - q).normalized())          # better one that is already driving our way
 		for v in Vehicle.live: if v.global_position.distance_squared_to(q) < 90.0: s = -1e9
 		if s > bs: bs = s; best = [l, k]
 	return [] if bs < -1e8 else best
@@ -157,7 +158,7 @@ func _roadblock(P: Player) -> void:
 	if Game.hud: Game.hud.toast("Roadblock ahead", "heat")
 # ------------------------------------------------------------------ a patrol car with its crew
 class Unit extends RefCounted:
-	var law; var rc: RoadCar; var v: Vehicle; var crew := 2; var path := PackedVector3Array(); var pi := 0; var pt := 0.0; var stuck := 0.0; var back := 0.0; var still := 0.0; var shoot := 1.5; var wander := Vector3.INF; var going := false; var bs := 0.0; var seed_ := randi()
+	var law; var rc: RoadCar; var v: Vehicle; var crew := 2; var R := Racer.new(); var direct := false; var pt := 0.0; var stuck := 0.0; var back := 0.0; var still := 0.0; var shoot := 1.5; var wander := Vector3.INF; var going := false; var bs := 0.0; var seed_ := randi(); var about := 0.0; var ab_t := 0.0; var ab_side := 1.0; var ab_dir := Vector3.ZERO; var ab_rest := 0.0
 	func setup(l, r: RoadCar) -> void: law = l; rc = r; v = r.v; rc.chase = self; rc.free_road(); v.siren = l is Law; v.blink = 0; v.lights = true; v.owner_tag = "law" if l is Law else "tally"; pt = 0.0
 	func leave() -> void:                       # back to normal traffic
 		if rc and is_instance_valid(v) and not v.dead:
@@ -176,29 +177,34 @@ class Unit extends RefCounted:
 			goal = wander
 		else: wander = Vector3.INF
 		if car.dead or car.global_basis.y.y < 0.35: _out(true); return
-		var d := goal - p; d.y = 0.0; var l := d.length(); pt -= dt; var direct := false
-		if pt <= 0.0:
-			pt = 0.9 + randf() * 0.4; direct = l < 55.0 and absf(goal.y - p.y) < 4.0 and Game.ray(p + Vector3(0, 0.9, 0), goal + Vector3(0, 0.9, 0), 1).is_empty()
-			if direct: path = PackedVector3Array()
-			else: path = Game.nav.route(p, goal, car.global_basis.z); pi = 0
-		var look := goal
-		if path.size():
-			while pi < path.size() - 1 and Vector2(path[pi].x - p.x, path[pi].z - p.z).length() < 5.0 + absf(sp) * 0.42: pi += 1
-			look = path[pi]
-		var q := car.global_transform.affine_inverse() * look; var ang := atan2(q.x, q.z); var want := clampf(ang * 1.9, -1, 1); var vmax := lerpf(31.0 + law.level * 1.6, 8.5, clampf(absf(ang) / 0.85, 0, 1))
-		if path.size() and pi + 4 < path.size(): var e1 := (path[pi + 1] - path[pi]).normalized(); var e2 := (path[mini(pi + 5, path.size() - 1)] - path[mini(pi + 4, path.size() - 2)]).normalized(); vmax = minf(vmax, lerpf(34.0, 9.0, clampf(1.0 - e1.dot(e2), 0, 1)))
-		var stop := false
+		var d := goal - p; d.y = 0.0; var l := d.length(); pt -= dt; var stop := false; var vmax: float = 31.0 + law.level * 1.6; var want := 0.0
+		plan_t += dt; var on_line: bool = not direct and R.path.size() > 2 and not R.done and R.lost < 6.0 and R.cum[R.cum.size() - 1] - R.s > 14.0
+		if pt <= 0.0 or (not direct and not on_line):
+			direct = l < 60.0 and absf(goal.y - p.y) < 4.0; pt = 0.9 + randf() * 0.4; var side := Vector3.UP.cross(d).normalized() * (car.half().x + 0.25)
+			for q in [-1.0, 1.0]: if direct and not Game.ray(p + side * q + Vector3(0, 0.8, 0), goal + side * q * minf(l * 0.05, 1.0) + Vector3(0, 0.8, 0), 1).is_empty(): direct = false          # wide enough for the whole car
+			if direct: pt = 0.2; R.path = PackedVector3Array()
+			if not direct and (not on_line or plan_t > 5.0 or goal.distance_to(plan_to) > 16.0):
+				var h := car.global_basis.z; var w := Game.nav.route(p, goal, h); ab_rest -= 1.0
+				if on_line and w.size() > 2 and Geometry3D.get_closest_point_to_segment(p, w[0], w[mini(2, w.size() - 1)]).distance_to(p) > 5.0 and about == 0.0: return _along(car, P, tv, l, vmax, dt)          # in the middle of a junction: first finish what we are doing
+				plan_t = 0.0; plan_to = goal
+				if sp < 17.0 and about == 0.0 and ab_rest <= 0.0:                    # is the way back much shorter? then turn round in the street
+					var w2 := Game.nav.route(p, goal, -h); if w2.size() > 2 and Nav.cumulate(w2)[-1] + 45.0 < (Nav.cumulate(w)[-1] if w.size() > 2 else 1e9): w = w2; _begin_about(car, (w2[mini(3, w2.size() - 1)] - w2[0]).normalized())
+				if w.size() > 2: R.line(w, 8.4, vmax, false, 260.0)
+				else: direct = true
+		if about != 0.0 and _about(car, dt): return
+		if not direct:                             # along the streets: brakes for the corners, passes whoever is in the way
+			return _along(car, P, tv, l, vmax, dt)
+		want = car.steer_to(goal); var q := car.global_transform.affine_inverse() * goal; var ang := atan2(q.x, q.z); vmax = lerpf(vmax, 7.5, clampf((absf(ang) - 0.1) / 0.8, 0, 1))
 		if law.searching: vmax = minf(vmax, 13.0)
-		elif path.is_empty():
-			if on_foot or tv.length() < 1.2: vmax = minf(vmax, sqrt(maxf(2.0 * 5.5 * (l - 8.5), 0.0))); stop = l < 10.5
-			elif l < 11.0: vmax = minf(vmax, tv.length() + (7.0 if law.level >= 3 else 0.5))
+		elif on_foot or tv.length() < 1.2: vmax = minf(vmax, sqrt(maxf(2.0 * 5.5 * (l - 8.5), 0.0))); stop = l < 10.5
+		elif l < 11.0: vmax = minf(vmax, tv.length() + (7.0 if law.level >= 3 else 0.5))
 		# keep off walls and other cars
 		var o := p + Vector3(0, 0.65, 0) + car.global_basis.z * car.half().y * 0.8; var f := car.global_basis.z; var reach := 4.0 + maxf(sp, 0.0) * 0.75; var skip: Array[RID] = [car.get_rid()]
 		if P.car: skip.append(P.car.get_rid())
 		var hc := Game.ray(o, o + f * reach, 1 | 2, skip)
 		if hc.size() and hc.normal.y < 0.6:
 			var hl := Game.ray(o, o + f.rotated(Vector3.UP, 0.45) * reach, 1 | 2, skip); var hr := Game.ray(o, o + f.rotated(Vector3.UP, -0.45) * reach, 1 | 2, skip); var a := o.distance_to(hl.position) if hl.size() else reach; var b := o.distance_to(hr.position) if hr.size() else reach; var dc := o.distance_to(hc.position)
-			want = clampf(want * 0.4 + (1.0 if a > b else -1.0) * clampf(1.3 - dc / reach, 0.2, 1.0), -1, 1); vmax = minf(vmax, maxf(dc * 1.6, 3.5))
+			want = clampf(want * 0.4 + (1.0 if a > b else -1.0) * clampf(1.3 - dc / reach, 0.2, 1.0), -1, 1); vmax = minf(vmax, maxf(sqrt(maxf(11.0 * (dc - 1.5), 0.0)), 3.5))
 		if back > 0.0:
 			back -= dt; car.thr = -0.85; car.brk = 0.0; car.st = -want; car.hb = false; return
 		car.st = want; car.hb = false
@@ -209,7 +215,26 @@ class Unit extends RefCounted:
 		if stuck > 1.1: stuck = 0.0; back = 1.3
 		still = still + dt if stop and absf(sp) < 1.0 else 0.0
 		if still > 0.35: _out(false); return
-		# the passenger leans out from level three
+		_lean_out(car, P, tv, l, dt)
+	var plan_t := 9.0; var plan_to := Vector3.ZERO
+	func _along(car: Vehicle, P: Player, tv: Vector3, l: float, vmax: float, dt: float) -> void:
+		R.skip_ = P.car; R.top = 17.0 if law.searching else vmax; R.bold = true; R.k = (0.9 + 0.04 * law.level) * (1.0 if l < 90.0 else 1.12); var o := R.wheel(car, dt); car.thr = o[0]; car.brk = o[1]; car.st = o[2]; car.hb = o[3]; back = 0.0; stuck = 0.0; still = 0.0
+		if R.jam > 5.0 and not Game.traffic.seen(car.global_position) or R.jam > 12.0: R.put(car)
+		_lean_out(car, P, tv, l, dt)
+	func _begin_about(car: Vehicle, d: Vector3) -> void:
+		about = 1.0; ab_t = 0.0; ab_dir = d; ab_rest = 6.0; var o := car.global_position + Vector3(0, 0.8, 0); var x := car.global_basis.x; var a := Game.ray(o, o + x * 9.0, 1); var b := Game.ray(o, o - x * 9.0, 1); ab_side = 1.0 if a.is_empty() or b.size() and o.distance_to(a.position) >= o.distance_to(b.position) else -1.0
+	## Turning round in the street: a handbrake spin; out of sight the car simply faces the other way
+	func _about(car: Vehicle, dt: float) -> bool:
+		var ang := car.global_basis.z.signed_angle_to(ab_dir, Vector3.UP); ab_t += dt
+		if absf(ang) < 0.45 or ab_t > 3.0: about = 0.0; car.hb = false; R.track(car.global_position); return false
+		if ab_t < 0.1 and not Game.traffic.seen(car.global_position) and _room(car, R.at(R.s + 5.0)): about = 0.0; R.put(car); return true
+		car.hb = true; car.thr = 0.5; car.brk = 0.0; car.st = ab_side; var w := car.angular_velocity; w.y = move_toward(w.y, ab_side * clampf(absf(ang) * 2.2, 1.0, 2.8), dt * 10.0); car.angular_velocity = w
+		var v_ := car.linear_velocity; car.linear_velocity = Vector3(move_toward(v_.x, ab_dir.x * 3.0, dt * 7.0), v_.y, move_toward(v_.z, ab_dir.z * 3.0, dt * 7.0)); return true
+	func _room(car: Vehicle, at: Vector3) -> bool:
+		for o: Vehicle in Vehicle.live: if o != car and o.global_position.distance_squared_to(at) < 30.0: return false
+		return true
+	## The passenger shoots from level three
+	func _lean_out(car: Vehicle, P: Player, tv: Vector3, l: float, dt: float) -> void:
 		shoot -= dt
 		if law.level >= 3 and shoot <= 0.0 and not law.searching and l < 34.0 and crew > 1:
 			shoot = randf_range(0.28, 0.6) if randf() < 0.72 else randf_range(1.2, 2.2); var from := car.global_transform * (car.seat(1) + Vector3(-0.55, 0.45, 0.35)); var aim := P.global_position + Vector3(0, 0.9 if P.seated() else 1.2, 0) + tv * 0.05
@@ -257,7 +282,7 @@ func _walk_off(c: Ped) -> void:
 	else: c.state = Ped.STAND
 static func mid(f: Object) -> Vector3:
 	if f is Player: return f.car.global_transform * (f.car.seat(0) + Vector3(0, 0.35, 0)) if f.seated() and f.car else f.global_position + Vector3(0, 1.15 if not f.crouch else 0.75, 0)
-	return f.chest()
+	return f.chest() if f is Ped else (f as Node3D).global_position + Vector3(0, 1, 0)
 static func out(f: Object) -> bool: return f == null or not is_instance_valid(f) or (f is Player and f.state == Player.DEADS) or (f is Ped and (f.state == Ped.DEAD or f.state == Ped.SURRENDER))
 func fighter(p: Ped, dt: float) -> void:
 	p.los_t -= dt; p.move_t -= dt
@@ -361,7 +386,7 @@ func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> 
 		if p.burst <= 0: p.burst = {"smg": randi_range(4, 8), "rifle": randi_range(3, 6), "shotgun": 1, "marksman": 1, "revolver": randi_range(1, 2)}.get(p.gun, randi_range(2, 4))
 		var mz: Vector3 = Game.arms.muzzle(p.gun_node); var vel: Vector3 = f.vel() if f is Player else f.vel; var off := (0.024 + 0.0011 * l) * (1.75 - clampf(p.skill, 0.4, 1.4)) * (1.0 + minf(vel.length(), 14.0) * 0.10) * (1.5 if p.aim_acc < 1.0 else 1.0); var o := p.chest() + Vector3(0, 0.25, 0); var near := l < 4.0; Game.arms.fire(p, p.gun, mz, (a + vel * l / 240.0 - (o if near else mz)).normalized(), float(I.spread) + off, o if near else Vector3.INF); m.kick = float(I.recoil); m.kick_up = 0.7 * float(I.recoil); p.ammo -= 1; p.burst -= 1; p.cd = float(I.rate) * randf_range(1.05, 1.5)
 		if p.burst <= 0: p.cd = randf_range(0.8, 1.9) / clampf(p.skill, 0.6, 1.5)
-		if p.ammo <= 0: var c := "rreload" if I.get("two", false) else "reload"; p.reload_t = Rig.length(c) * 1.1; m.play(c, 0.12, false, 0.9, true); p.burst = 0
+		if p.ammo <= 0: var c := "rreload" if I.get("two", false) else "reload"; p.reload_t = Rig.length(c) * 1.1; m.play(c, 0.12, false, 0.9, true); p.burst = 0; Game.audio.reload(p.gun, p.chest())
 ## A place to shoot from: near the wanted distance, preferably behind something low
 func _spot(p: Ped, f: Object, best: float) -> Vector3:
 	var o: Vector3 = f.global_position; var w := p.global_position; var out_ := w; var bs := -1e9; p.duck = 0.0; var ang := atan2(w.x - o.x, w.z - o.z)

@@ -3,7 +3,7 @@ class_name Controls extends Node
 var move := Vector2.ZERO; var look := Vector2.ZERO; var down := {}; var hit := {}; var t_move := Vector2.ZERO; var t_look := Vector2.ZERO; var t_down := {}; var t_gas := 0.0; var t_brake := 0.0; var t_steer := 0.0; var gas := 0.0; var brake := 0.0; var steer := 0.0; var touch := true; var sens := 1.0; var invert := false; var locked := false; var _prev := {}; var mouse := false
 const KEYS := {"jump": [KEY_SPACE], "run": [KEY_SHIFT], "use": [KEY_E], "car": [KEY_F], "reload": [KEY_R], "crouch": [KEY_C], "next": [KEY_Q], "horn": [KEY_H], "lights": [KEY_L], "radio": [KEY_V], "cam": [KEY_B], "map": [KEY_M], "phone": [KEY_UP], "pause": [KEY_ESCAPE], "hand": [KEY_SPACE], "back": [KEY_X], "siren": [KEY_G]}
 const PAD := {"jump": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "use": JOY_BUTTON_X, "car": JOY_BUTTON_Y, "reload": JOY_BUTTON_B, "crouch": JOY_BUTTON_RIGHT_STICK, "next": JOY_BUTTON_RIGHT_SHOULDER, "horn": JOY_BUTTON_LEFT_STICK, "map": JOY_BUTTON_BACK, "pause": JOY_BUTTON_START, "phone": JOY_BUTTON_DPAD_UP, "radio": JOY_BUTTON_DPAD_RIGHT, "cam": JOY_BUTTON_DPAD_DOWN, "lights": JOY_BUTTON_DPAD_LEFT, "hand": JOY_BUTTON_A, "back": JOY_BUTTON_LEFT_SHOULDER}
-var _mouse := Vector2.ZERO
+var _mouse := Vector2.ZERO; var pilot := []          # [gas, brake, steer] while something else than a thumb drives
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and mouse and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: _mouse += e.relative * 0.0022
 	elif e is InputEventScreenTouch and e.device != -1: touch = true
@@ -19,6 +19,7 @@ func sample(dt: float) -> void:
 	if tr > 0.4 or (mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)): down.fire = true
 	if tl > 0.4 or (mouse and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)): down.aim = true
 	gas = clampf(t_gas + tr + maxf(kb.y, 0.0), 0, 1); brake = clampf(t_brake + tl + maxf(-kb.y, 0.0), 0, 1); steer = clampf(-t_steer - jl.x - kb.x, -1, 1)
+	if pilot.size() == 3: gas = pilot[0]; brake = pilot[1]; steer = pilot[2]
 	if locked: move = Vector2.ZERO; look = Vector2.ZERO; gas = 0; brake = 0; steer = 0; down = {}
 	for k in down: if down[k] and not _prev.get(k, false): hit[k] = true
 	_prev = down.duplicate()

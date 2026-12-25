@@ -5,8 +5,9 @@ static func read() -> void:
 	if FileAccess.file_exists("user://settings.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
 	elif OS.has_feature("mobile"): set_.quality = 1; set_.scale = 0.85; set_.auto = 1
+static func jot() -> void: var f := FileAccess.open("user://settings.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(set_))
 static func apply(write := true) -> void:
-	var s := set_; if write: var f := FileAccess.open("user://settings.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(s))
+	var s := set_; if write: jot()
 	var P: Player = Game.player; if P == null: return
 	P.input.sens = float(s.sens); P.input.invert = int(s.invert) == 1; P.auto_aim = int(s.assist) == 1; Engine.max_fps = [30, 60, 0][int(s.fps)]
 	if Game.hud: var p: TouchPad = Game.hud.pad; p.scale_ = float(s.btn); p.alpha = float(s.btna); p.lefty = int(s.lefty) == 1; p.steer_mode = int(s.steer); p.btns.clear(); Game.hud.haptic = int(s.haptic) == 1; Game.hud.subs_on = int(s.subs) > 0; Game.hud.text_k = 1.3 if int(s.subs) == 2 else 1.0
@@ -29,7 +30,8 @@ static func newest() -> int:
 static func save(i: int) -> bool:
 	var P: Player = Game.player; if P == null or P.state == Player.DEADS: return false
 	var p := P.global_position; var S: SkyRig = Game.sky; var g := {}; for k in P.guns: g[k] = P.guns[k]
-	var d := {v = 1, head = {who = P.who, line = "Day %d, %02d:%02d   %s" % [S.day, int(S.hour), int(fmod(S.hour, 1.0) * 60), Nav.AREA[Nav.district(p)]], cash = UI.money(Game.econ.cash + Game.econ.bank)}, who = P.who, pos = [p.x, p.y, p.z], yaw = P.yaw, hp = P.hp, armor = P.armor, guns = g, gun = P.gun, stats = P.stats, hour = S.hour, day = S.day, rain = S.rain_target, econ = Game.econ.save(), story = Game.story.save() if Game.story and Game.story.has_method("save") else {}}
+	var d := {v = 1, head = {who = P.who, line = "Day %d, %02d:%02d   %s" % [S.day, int(S.hour), int(fmod(S.hour, 1.0) * 60), Nav.AREA[Nav.district(p)]], cash = UI.money(Game.econ.cash + Game.econ.bank)}, who = P.who, pos = [p.x, p.y, p.z], yaw = P.yaw, hp = P.hp, armor = P.armor, guns = g, gun = P.gun, stats = P.stats, hour = S.hour, day = S.day, rain = S.rain_target, econ = Game.econ.save(), story = Game.story.save() if Game.story and Game.story.has_method("save") else {},
+		town = Marshalls.raw_to_base64(var_to_bytes([Game.rooms.save() if Game.rooms else {}, Game.crowd.save()]))}
 	var f := FileAccess.open(path(i), FileAccess.WRITE); if f == null: return false
 	f.store_string(JSON.stringify(d)); return true
 static func load_(i: int) -> void:
@@ -46,3 +48,5 @@ static func restore() -> void:
 	for k in d.guns: P.guns[k] = {ammo = int(d.guns[k].ammo), mag = int(d.guns[k].mag)}
 	if not P.guns.has("fist"): P.guns["fist"] = {ammo = 0, mag = 0}
 	P.gun = "fist"; Game.hud.screens.shops.fitness(); P.hp = maxf(d.hp, 20.0); P.armor = d.armor; P.stats.merge(d.stats, true); if Game.story and Game.story.has_method("restore"): Game.story.restore(d.get("story", {}))
+	var tw = bytes_to_var(Marshalls.base64_to_raw(d.town)) if d.has("town") else null
+	if tw is Array and tw.size() == 2 and Game.rooms: Game.rooms.restore(tw[0]); Game.crowd.restore(tw[1])

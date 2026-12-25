@@ -1,18 +1,23 @@
 class_name Sound extends Node
 ## Everything you hear: effects, engines, places, voices, the radio, the score.
 const DIR := "res://audio/sfx/"
-const VARY := {"punch": 4, "kick": 3, "crunch": 3, "gore": 2, "drop": 2, "bat": 3, "step": 4, "grass": 4, "wood": 4}
+const VARY := {"pistol": 3, "magnum": 3, "smg": 4, "shotgun": 3, "rifle": 4, "sniper": 2, "gunfar": 3, "punch": 8, "kick": 5, "crunch": 6, "gore": 5, "bat": 5, "drop": 5, "whoosh": 6, "crash_0": 4, "crash_1": 4, "crash_2": 4, "blast": 3, "blast_small": 3, "blast_far": 2, "glass": 4, "shatter": 3, "thud": 4, "clang": 5, "knock": 4, "crack": 5, "hitstone": 6, "hitmetal": 4,
+	"step": 8, "grass": 6, "wood": 6, "door_open": 2, "door_close": 3, "ignition": 2, "splash": 3, "thunder": 3, "gull": 4, "debris": 2, "shell": 3}
 const ALIAS := {"fire": "ignite", "eat": "ui_eat"}
+## these may be louder than everything else
+const LOUD := {"pistol": 1, "magnum": 1, "smg": 1, "shotgun": 1, "rifle": 1, "sniper": 1, "rocket": 1, "blast": 1, "blast_small": 1, "crash_2": 1}
 ## name: [loudness dB, how near it is at full loudness, how far it carries, pitch jitter]
-const DEF := {"pistol": [-6, 11, 330, 0.03], "magnum": [-4, 13, 380, 0.03], "smg": [-8, 10, 300, 0.05], "shotgun": [-4, 13, 380, 0.03], "rifle": [-7, 13, 420, 0.04], "sniper": [-2, 18, 600, 0.02], "rocket": [-3, 12, 300, 0.03],
-	"blast": [3, 24, 600, 0.05], "blast_small": [0, 18, 420, 0.06], "blast_far": [2, 90, 1500, 0.05], "ignite": [-3, 6, 90, 0.1], "crash_0": [-9, 5, 90, 0.1], "crash_1": [-4, 8, 150, 0.08], "crash_2": [0, 11, 220, 0.06], "glass": [-1, 5, 80, 0.12],
-	"thud": [-8, 4, 50, 0.12], "clang": [-7, 5, 70, 0.14], "crack": [-3, 4, 60, 0.12], "knock": [-7, 4, 45, 0.14], "ricochet": [-6, 4, 60, 0.18], "whiz": [-3, 3, 30, 0.15], "splash": [-3, 5, 60, 0.1], "punch": [-5, 3.5, 30, 0.08], "kick": [-4, 4, 34, 0.08], "crunch": [-5, 3.5, 28, 0.08], "gore": [-6, 3, 24, 0.1], "drop": [-4, 4, 36, 0.08], "bat": [-2, 4, 40, 0.08], "whoosh": [-12, 2.5, 18, 0.12],
-	"click": [-6, 2.5, 15, 0.05], "reload": [-4, 3, 20, 0.04], "door_open": [-6, 3, 25, 0.06], "door_close": [-9, 4, 40, 0.06], "ignition": [-11, 4, 35, 0.04], "winch": [-10, 5, 50, 0.03], "can": [-5, 3, 20, 0.03], "ui_eat": [-5, 2, 12, 0.05], "pop": [0, 7, 90, 0.06], "gull": [-10, 14, 160, 0.16], "thunder": [0, 200, 4000, 0.12], "step": [-16, 2.6, 22, 0.08], "grass": [-18, 2.4, 18, 0.1], "wood": [-14, 2.8, 24, 0.08], "static": [-14, 3, 10, 0.1], "shopbell": [-13, 3, 24, 0.02], "shopdoor": [-13, 3, 22, 0.06], "shopalarm": [-4, 9, 160, 0.0], "shatter": [1, 7, 130, 0.07], "flutter": [-9, 4, 45, 0.12], "groan": [4, 40, 400, 0.02]}
+const DEF := {"pistol": [-3, 11, 330, 0.03], "magnum": [-1, 13, 380, 0.03], "smg": [-5, 10, 300, 0.04], "shotgun": [-1, 13, 380, 0.03], "rifle": [-4, 13, 420, 0.03], "sniper": [1, 18, 600, 0.02], "rocket": [0, 12, 300, 0.03], "gunfar": [-3, 70, 900, 0.07],
+	"blast": [5, 24, 600, 0.05], "blast_small": [1, 18, 420, 0.06], "blast_far": [1, 90, 1500, 0.05], "ignite": [-3, 6, 90, 0.1], "crash_0": [-7, 5, 90, 0.08], "crash_1": [-1, 8, 150, 0.06], "crash_2": [2, 12, 240, 0.05], "debris": [-7, 6, 70, 0.1], "glass": [-1, 5, 80, 0.08],
+	"thud": [-9, 4, 50, 0.08], "clang": [-6, 5, 70, 0.1], "crack": [-8, 4, 60, 0.1], "knock": [-8, 4, 45, 0.1], "ricochet": [-6, 4, 60, 0.18], "whiz": [-3, 3, 30, 0.15], "splash": [-3, 5, 60, 0.08], "punch": [-3, 3.5, 32, 0.06], "kick": [-2, 4, 36, 0.06], "crunch": [-3, 3.5, 30, 0.06], "gore": [-4, 3, 26, 0.08], "drop": [-6, 4, 38, 0.06], "bat": [1, 4, 44, 0.06], "whoosh": [-12, 2.5, 18, 0.1],
+	"hitstone": [-3, 4, 60, 0.1], "hitmetal": [-7, 4, 75, 0.1], "shell": [-17, 2, 14, 0.12],
+	"click": [-11, 2.5, 15, 0.05], "reload": [-7, 3, 20, 0.03], "reload_rifle": [-10, 3, 22, 0.03], "reload_shotgun": [-13, 3, 22, 0.03], "reload_revolver": [-5, 3, 20, 0.03], "rack": [-13, 3, 22, 0.04], "door_open": [-12, 3, 28, 0.05], "door_close": [-12, 4, 44, 0.05], "ignition": [-15, 4, 40, 0.04], "winch": [-13, 5, 50, 0.03], "can": [-5, 3, 20, 0.03], "ui_eat": [-5, 2, 12, 0.05], "pop": [0, 7, 90, 0.06], "gull": [-12, 14, 160, 0.10], "thunder": [2, 200, 4000, 0.08],
+	"step": [-22, 2.6, 22, 0.07], "grass": [-21, 2.4, 18, 0.08], "wood": [-16, 2.8, 24, 0.07], "static": [-14, 3, 10, 0.1], "shopbell": [-13, 3, 24, 0.02], "shopdoor": [-20, 3, 22, 0.05], "shopalarm": [-4, 9, 160, 0.0], "shatter": [-1, 7, 130, 0.06], "flutter": [-9, 4, 45, 0.12], "groan": [4, 40, 400, 0.02]}
 const UIDB := {"click": -9, "move": -14, "open": -9, "close": -10, "cash": -8, "no": -9, "win": -2, "pickup": -7, "heat": -4, "spotted": -6, "mark": -7, "tick": -4, "go": -3, "ring": -8, "shutter": -4, "eat": -8}
 const RPM := {"car": [850.0, 2300.0, 4600.0], "sport": [950.0, 3200.0, 6400.0], "muscle": [750.0, 2200.0, 4600.0], "truck": [620.0, 1400.0, 2300.0], "bike": [1100.0, 3600.0, 8000.0]}
 const CLASS := {"sport": "sport", "super": "sport", "muscle": "muscle", "police": "muscle", "suv": "car", "truck": "car", "tow": "truck", "van": "car", "ambulance": "truck", "bus": "truck", "bigtruck": "truck", "bike": "bike"}
 const TUNE := {"suv": 0.88, "truck": 0.86, "van": 0.92, "taxi": 0.96, "super": 1.1, "police": 1.06}
-const AMB := {"city": -13.0, "park": -16.0, "night": -17.0, "sea": -12.0, "port": -18.0, "rain": -6.0, "crowd": -13.0, "wind": -12.0}
+const AMB := {"city": -9.0, "park": -14.0, "night": -12.0, "sea": -9.0, "port": -14.0, "rain": -8.0, "rainroof": -9.0, "crowd": -13.0, "wind": -12.0}
 const STN := [
 	{id = "undertow", n = "Undertow", f = "101.9", songs = [["undertow_1", "Low Tide Line", "The Night Pilots"], ["undertow_2", "Harbour Lights, Wrong Boat", "Vesper Low"], ["undertow_3", "Rent's Due", "Dial Tone Eddy"]]},
 	{id = "crane", n = "Crane FM", f = "88.4", songs = [["crane_1", "Twist Lock", "Gantry Girl"], ["crane_2", "Gantry", "Forty Footer"], ["crane_3", "Stack 'Em High", "Ola Reefer"]]},
@@ -29,7 +34,7 @@ func _ready() -> void:
 	for i in 26: pool.append(_p3("World"))
 	for i in 5: var p := AudioStreamPlayer.new(); p.bus = "Ui"; add_child(p); flat.append(p)
 	for n in AMB: var p := AudioStreamPlayer.new(); p.bus = "Amb"; p.volume_db = -80.0; p.stream = lib.get("a_%s_l" % n, lib.get(n + "_l")); hold.add_child(p); beds[n] = p
-	own = Eng.new(self, 3)
+	own = Eng.new(self, 6)
 	for i in 4: others.append(Eng.new(self, 1))
 	for i in 2: fires.append(_loop("fire_l", 5.0, 70.0)); sirens.append(_loop("siren_l", 14.0, 420.0)); skids.append(_loop("skid_l", 6.0, 90.0))
 	for i in 3: horns.append(_loop("horn_0_l", 8.0, 140.0))
@@ -38,7 +43,7 @@ func _ready() -> void:
 func _load(n: String) -> void:
 	var s: AudioStreamWAV = load(DIR + n + ".wav")
 	if s == null: return
-	if n.ends_with("_l") or n.begins_with("e_"): s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = maxi(roundi(s.get_length() * s.mix_rate) - 2, 1)      # the mixer reads the end sample too: it has to lie inside the sound, or Android stops the game
+	if n.ends_with("_l") or n.begins_with("e_") or n.begins_with("o_"): s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = maxi(roundi(s.get_length() * s.mix_rate) - 2, 1)      # the mixer reads the end sample too: it has to lie inside the sound, or Android stops the game
 	lib[n] = s
 func _p3(bus: String) -> AudioStreamPlayer3D: var p := AudioStreamPlayer3D.new(); p.bus = bus; p.attenuation_filter_cutoff_hz = 3200.0; p.attenuation_filter_db = -20.0; p.panning_strength = 0.9; hold.add_child(p); return p
 ## Two and a half seconds of the paint gun
@@ -59,17 +64,24 @@ func volumes(sfx: float, music: float, voice: float) -> void:
 		var i := AudioServer.get_bus_index(q[0]); AudioServer.set_bus_volume_db(i, linear_to_db(maxf(q[1], 0.0001))); AudioServer.set_bus_mute(i, float(q[1]) < 0.01)
 # ------------------------------------------------------------------ single sounds
 func _ear() -> Vector3: return Game.cam_pos()
+var last_i := {}
+## One of the takes of a sound, never the same one twice in a row
+func _one(n: String) -> AudioStream:
+	if not VARY.has(n): return lib.get(n)
+	var k := int(VARY[n]); var i := randi() % k
+	if last_i.get(n, -1) == i: i = (i + 1 + randi() % (k - 1)) % k
+	last_i[n] = i; return lib.get("%s_%d" % [n, i])
 func at(n: String, p: Vector3, db := 0.0, pitch := 1.0) -> AudioStreamPlayer3D:
 	n = ALIAS.get(n, n); var d: Array = DEF.get(n, [0, 4, 50, 0.08]); var far: float = d[2]
 	if p.distance_to(_ear()) > far: return null
-	var s: AudioStream = lib.get("%s_%d" % [n, randi() % int(VARY[n])] if VARY.has(n) else n)
+	var s := _one(n)
 	if s == null: return null
 	var b: AudioStreamPlayer3D = null; var worst := 1e9
 	for q in pool:
 		if not q.playing: b = q; break
 		var w := q.volume_db - 0.08 * q.global_position.distance_to(_ear()) - 5.0 * q.get_playback_position()
 		if w < worst: worst = w; b = q
-	b.stop(); b.stream = s; b.unit_size = d[1]; b.max_distance = far; b.volume_db = float(d[0]) + db; b.pitch_scale = pitch * (1.0 + randf_range(-1, 1) * float(d[3])); b.global_position = p; b.play(); return b
+	b.stop(); b.stream = s; b.unit_size = d[1]; b.max_distance = far; b.max_db = 6.0 if LOUD.has(n) else 3.0; b.volume_db = float(d[0]) + db; b.pitch_scale = pitch * (1.0 + randf_range(-1, 1) * float(d[3])); b.global_position = p; b.play(); return b
 func song(n: String) -> AudioStream: var p := "res://audio/music/%s.ogg" % n; return load(p) if ResourceLoader.exists(p) else null
 func ui(n: String) -> void:
 	var s: AudioStream = lib.get("ui_" + n)
@@ -78,37 +90,66 @@ func ui(n: String) -> void:
 	for q in flat:
 		if not q.playing: b = q; break
 	b.stream = s; b.volume_db = UIDB.get(n, -8); b.play()
+var far_t := 0.0
+## The bang of a gun; from a distance it arrives late, dull and with the echo of the streets
 func shot(n: String, p: Vector3) -> void:
-	var d := p.distance_to(_ear()); at(n, p, 0.0 if d < 60.0 else 3.0, 1.0 if d < 90.0 else 0.88)
-func crash(p: Vector3, dv: float) -> void: at("crash_0" if dv < 4.0 else ("crash_1" if dv < 11.0 else "crash_2"), p, clampf(dv * 0.5 - 5.0, -8.0, 3.0))
+	var d := p.distance_to(_ear())
+	if d < 140.0: at(n, p, -clampf((d - 45.0) * 0.10, 0.0, 9.0))
+	if d > 50.0 and far_t <= 0.0: far_t = 0.16; _late("gunfar", p, clampf((d - 50.0) * 0.06, 0.0, 6.0) - 6.0, 1.12 if n in ["pistol", "smg"] else (0.86 if n in ["shotgun", "sniper", "magnum"] else 1.0), d / 340.0)
+func _late(n: String, p: Vector3, db: float, pitch: float, secs: float) -> void: get_tree().create_timer(secs, false).timeout.connect(func() -> void: at(n, p, db, pitch))
+## A bullet or a bar meets something
+func hit(what: String, shot_: bool, p: Vector3) -> void:
+	if not shot_: at({"metal": "clang", "glass": "glass", "wood": "knock"}.get(what, "thud"), p); return
+	match what:
+		"metal":
+			at("hitmetal", p)
+			if randf() < 0.3: at("ricochet", p, -3.0)
+		"glass": at("glass", p)
+		"wood": at("knock", p, 3.0, 1.25)
+		"dirt": at("grass", p, 10.0, 0.7)
+		_:
+			at("hitstone", p)
+			if randf() < 0.14: at("ricochet", p, -4.0)
+func reload(gun: String, p: Vector3) -> void: at({"revolver": "reload_revolver", "shotgun": "reload_shotgun", "launcher": "reload_shotgun", "rifle": "reload_rifle", "marksman": "reload_rifle", "smg": "reload_rifle"}.get(gun, "reload"), p)
+func crash(p: Vector3, dv: float) -> void:
+	at("crash_0" if dv < 4.0 else ("crash_1" if dv < 11.0 else "crash_2"), p, clampf(dv * 0.5 - 5.0, -8.0, 3.0))
+	if dv > 9.0: _late("debris", p, clampf(dv * 0.4 - 7.0, -4.0, 3.0), 1.0, 0.35)
 func blast(p: Vector3, k: float) -> void:
 	var d := p.distance_to(_ear())
-	if d > 170.0: at("blast_far", p)
-	else: at("blast" if k > 0.6 else "blast_small", p)
+	if d > 170.0: _late("blast_far", p, 0.0, 1.0, d / 340.0)
+	else:
+		at("blast" if k > 0.6 else "blast_small", p)
+		if d < 70.0: _late("debris", p, 2.0, 0.85, 0.7)
 	if d < 13.0: stun = maxf(stun, 1.0 - d / 16.0)
 func step(p: Vector3, k: float) -> void: at(surface(p), p, linear_to_db(clampf(k, 0.05, 2.5)))
-var grunt_t := 0.0
-func grunt(who, n: float) -> void:
-	if grunt_t > 0.0 or n < 3.0: return
-	var v: String = who.who if "who" in who and who.who in ["jude", "wren"] else "jude"; grunt_t = 0.45; voice("%s_grunt_%d" % [v, randi() % 5], who)
+const CRIES := {"effort": 5, "ugh": 6, "ow": 5, "yell": 4, "die": 4}
+var cried := {}
+## A sound without words from somebody's own throat (recordings of real people): effort, ugh (a blow), ow (a wound), yell (panic), die → seconds
+func cry(who, kind: String, gap := 0.5) -> float:
+	var now := Time.get_ticks_msec() * 0.001; var id: int = who.get_instance_id()
+	if now - float(cried.get(id, -9.0)) < gap: return 0.0
+	for q in vox: if q.who == who and q.story and q.live(): return 0.0
+	if cried.size() > 60: cried.clear()
+	cried[id] = now; return voice("%s_%s_%d" % [who.who if who is Player else Lines.cries(who.look), kind, randi() % int(CRIES[kind])], who, false, true)
 var grass: Image; const PIER := Rect2(-152, 700, 32, 225)
 ## What is underfoot: pavement, grass or earth, wood
 func surface(p: Vector3) -> String:
 	if PIER.has_point(Vector2(p.x, p.z)) and p.y > 2.0: return "wood"
 	if grass == null: var t: Texture2D = load("res://art/tex/grass.png"); grass = t.get_image(); grass.decompress() if grass.is_compressed() else OK
 	if Game.world and p.y > Game.world.height(p.x, p.z) + 0.8: return "step"
-	var c := grass.get_pixel(clampi(int((p.x + 1536.0) / 3072.0 * grass.get_width()), 0, grass.get_width() - 1), clampi(int((p.z + 1536.0) / 3072.0 * grass.get_height()), 0, grass.get_height() - 1)); return "grass" if maxf(c.r, maxf(c.g, c.b)) > 0.25 or p.y < 1.6 else "step"
+	var c := grass.get_pixel(clampi(int((p.x + 1536.0) / 3072.0 * grass.get_width()), 0, grass.get_width() - 1), clampi(int((p.z + 1536.0) / 3072.0 * grass.get_height()), 0, grass.get_height() - 1)); return "grass" if c.r > 0.25 or p.y < 1.6 else "step"          # red = how thick the grass stands (green only marks the town, blue the kind)
 # ------------------------------------------------------------------ engines
 class Eng:
-	var a: Sound; var v: Vehicle; var p: Array[AudioStreamPlayer3D] = []; var road: AudioStreamPlayer3D; var cls := ""; var k := 0.0; var tune := 1.0; var cur := -1; var dist := 0.0; var out := false
+	var a: Sound; var v: Vehicle; var p: Array[AudioStreamPlayer3D] = []; var road: AudioStreamPlayer3D; var cls := ""; var k := 0.0; var tune := 1.0; var cur := -1; var dist := 0.0; var out := false; var push := 0.0; var last_r := 0.0
 	func _init(s: Sound, n: int) -> void:
 		a = s
 		for i in n: p.append(s._loop("", 6.0, 120.0))
 		road = s._loop("road_l", 5.0, 80.0)
 	func take(c: Vehicle) -> void:
 		v = c; out = false; k = 0.0; cur = -1; dist = 0.0; var kd := String(c.kind); cls = Sound.CLASS.get(kd, "car"); tune = float(Sound.TUNE.get(kd, 1.0)) * (0.96 + 0.08 * fposmod(float(c.get_instance_id() % 997) * 0.37, 1.0))
-		if p.size() == 3:
-			for i in 3: p[i].stream = a.lib["e_%s_%d" % [cls, i]]; p[i].volume_db = -80.0; p[i].play(randf() * 0.8)
+		push = 0.0; last_r = 0.0
+		if p.size() == 6:
+			for i in 6: p[i].stream = a.lib["%s_%s_%d" % ["e" if i < 3 else "o", cls, i % 3]]; p[i].volume_db = -80.0; p[i].play(randf() * 0.8)
 		road.play(randf() * 2.0)
 	func drop() -> void:
 		v = null; road.stop()
@@ -121,12 +162,14 @@ class Eng:
 		var o := v.global_position + Vector3(0, 0.6, 0); var sp: float = absf(v.speed); var r: float = v.rpm; var ld: float = v.load_
 		if v.mode == Vehicle.ROAD: r = Sound.cruise(sp); ld = 0.35
 		var B: Array = Sound.RPM[cls]; var R: float = lerpf(B[0] * 0.95, B[2] * 1.22, clampf((r - 0.18) / 0.82, 0.0, 1.08)); var ear := a._ear(); var to := o - ear; dist = to.length(); var app: float = -v.linear_velocity.dot(to / maxf(dist, 0.1)) if not mine else 0.0; var dop := clampf(1.0 + app / 330.0, 0.88, 1.14)
-		var x: float = clampf(log(R / B[0]) / log(B[1] / B[0]), 0.0, 1.0) if R < B[1] else 1.0 + clampf(log(R / B[1]) / log(B[2] / B[1]), 0.0, 1.0); var vol := -24.0 + 8.0 * ld + 5.0 * clampf(r, 0.0, 1.0)
-		if p.size() == 3:
-			for i in 3: var w := cos(clampf(absf(x - i), 0.0, 1.0) * PI * 0.5); p[i].volume_db = vol + linear_to_db(maxf(w * k, 0.0001)); p[i].pitch_scale = clampf(R / B[i], 0.4, 2.4) * tune; p[i].global_position = o
+		var x: float = clampf(log(R / B[0]) / log(B[1] / B[0]), 0.0, 1.0) if R < B[1] else 1.0 + clampf(log(R / B[1]) / log(B[2] / B[1]), 0.0, 1.0); var vol := -20.0 + 7.0 * ld + 8.5 * clampf(r, 0.0, 1.0)
+		if p.size() == 6:
+			var was := push; push = move_toward(push, clampf(ld * 1.5 - 0.1, 0.0, 1.0), dt * 6.0); var on_ := sin(push * PI * 0.5); var off := cos(push * PI * 0.5)
+			for i in 6: var j := i % 3; var w := cos(clampf(absf(x - j), 0.0, 1.0) * PI * 0.5) * (on_ if i < 3 else off); p[i].volume_db = vol + linear_to_db(maxf(w * k, 0.0001)); p[i].pitch_scale = clampf(R / B[j], 0.4, 2.4) * tune; p[i].global_position = o
+			if cls in ["sport", "muscle"] and was > 0.55 and push <= 0.55 and r > 0.62: a._late("pop", o, -13.0, 1.5, 0.06); a._late("pop", o, -16.0, 1.7, 0.17)              # lifting off at high revs: the exhaust spits
 		else:
 			var i := roundi(x); if cur < 0 or absf(x - cur) > 0.68: cur = i; p[0].stream = a.lib["e_%s_%d" % [cls, i]]; p[0].play(randf() * 0.8)
-			p[0].volume_db = vol - 2.0 + linear_to_db(maxf(k, 0.0001)); p[0].pitch_scale = clampf(R / B[cur], 0.4, 2.4) * tune * dop; p[0].global_position = o
+			p[0].volume_db = vol - 1.0 + linear_to_db(maxf(k, 0.0001)); p[0].pitch_scale = clampf(R / B[cur], 0.4, 2.4) * tune * dop; p[0].global_position = o
 		road.volume_db = linear_to_db(maxf(clampf(sp / 26.0, 0.0, 1.3) * (1.0 if v.mode == Vehicle.ROAD or v.on_ground > 0 else 0.0), 0.0001)) - (15.0 if mine else 11.0); road.pitch_scale = (0.75 + sp * 0.014) * dop; road.global_position = o
 static func cruise(s: float) -> float:
 	const G := [0.0, 5.0, 10.5, 17.0, 26.0, 60.0]; var g := 1
@@ -179,9 +222,9 @@ func _cars(dt: float) -> void:
 		if i < S.size(): sirens[i].global_position = S[i].global_position; var hot: bool = Game.law and Game.law.level >= 3 and i == 1; var st: AudioStream = lib["yelp_l" if hot else "siren_l"]; if sirens[i].stream != st: sirens[i].stream = st; sirens[i].stop()
 		_lvl(sirens[i], -7.0 if i < S.size() else -60.0, dt)
 		if i < F.size(): fires[i].global_position = F[i]
-		_lvl(fires[i], -1.0 if i < F.size() else -60.0, dt, 40.0)
+		_lvl(fires[i], -6.0 if i < F.size() else -60.0, dt, 40.0)
 		var soft := false
-		if i < K.size(): skids[i].global_position = K[i].global_position; soft = surface(K[i].global_position) == "grass"; var st2: AudioStream = lib["dirt_l" if soft else "skid_l"]; if skids[i].stream != st2: skids[i].stream = st2; skids[i].stop()
+		if i < K.size(): skids[i].global_position = K[i].global_position; soft = surface(K[i].global_position) == "grass"; var st2: AudioStream = lib["dirt_l" if soft else ("skid2_l" if K[i].kind in ["bus", "bigtruck", "tow", "truck", "van", "suv"] else "skid_l")]; if skids[i].stream != st2: skids[i].stream = st2; skids[i].stop()
 		_lvl(skids[i], linear_to_db(clampf((K[i].slip - 0.2) * 1.2, 0.05, 1.0)) - (7.0 if not soft else 4.0) if i < K.size() else -60.0, dt, 160.0)
 		if i < K.size(): skids[i].pitch_scale = 0.86 + clampf(K[i].linear_velocity.length() / 60.0, 0.0, 0.4)
 	for i in 3:
@@ -189,7 +232,7 @@ func _cars(dt: float) -> void:
 			var v := H[i]; var big: bool = v.kind in ["bus", "bigtruck", "tow"]; var st: AudioStream = lib["horn_2_l" if big else "horn_%d_l" % (absi(hash(v.name)) % 2)]; horns[i].global_position = v.global_position
 			if horns[i].stream != st: horns[i].stream = st; horns[i].stop()
 			horns[i].pitch_scale = 0.94 + 0.12 * fposmod(hash(v.name) * 0.013, 1.0)
-		_lvl(horns[i], -11.0 if i < H.size() else -60.0, dt, 600.0)
+		_lvl(horns[i], -6.0 if i < H.size() else -60.0, dt, 600.0)
 # ------------------------------------------------------------------ places
 func _shore(p: Vector3) -> float:
 	var w: CityWorld = Game.world; var best := 260.0
@@ -198,22 +241,26 @@ func _shore(p: Vector3) -> float:
 		for i in 8:
 			if w.height(p.x + cos(i * PI / 4) * r, p.z + sin(i * PI / 4) * r) < -0.2: return r
 	return best
+var beat_t := 0.0
+func _flat(n: String, db: float) -> void:
+	for q in flat: if not q.playing: q.stream = lib.get(n); q.volume_db = db; q.play(); return
 func _places(dt: float) -> void:
 	env_t -= dt; var P: Player = Game.player; var p := P.global_position if P and not Game.cam.cine else _ear(); var sky: SkyRig = Game.sky
 	if env_t <= 0.0 and Game.nav:
 		env_t = 0.6; var d := Nav.district(p); var day := 1.0 - sky.night; var hour := sky.hour; var town: float = {"downtown": 1.0, "midtown": 1.0, "northside": 0.9, "oldquay": 0.8, "beach": 0.75, "industrial": 0.6, "suburb": 0.42, "port": 0.4, "": 0.08}.get(d, 0.5); var sh := _shore(p); var busy := day * (0.5 + 0.5 * smoothstep(7.0, 9.5, hour) * (1.0 - smoothstep(19.0, 22.5, hour))); var gr := 1.0 if surface(p) == "grass" else 0.0
 		var ppl := 0; for q in Game.crowd.peds: if q.global_position.distance_squared_to(p) < 900.0: ppl += 1
-		env = {"city": town * (0.45 + 0.55 * day), "park": day * maxf(1.0 if d == "" else (0.75 if d == "suburb" else 0.12), gr * 0.8) * (1.0 - clampf(sky.rain * 1.4, 0, 1)), "night": sky.night * (1.0 if d in ["", "suburb"] else 0.15 + gr * 0.5) * (1.0 - clampf(sky.rain * 2.0, 0, 1)), "sea": 1.0 - smoothstep(8.0, 190.0, sh), "port": 1.0 if d == "port" else (0.75 if d == "industrial" else 0.0), "rain": clampf(sky.rain * 1.3, 0.0, 1.0), "crowd": busy * clampf((ppl - 4) / 9.0, 0.0, 1.0)}
+		env = {"city": town * (0.45 + 0.55 * day), "park": day * maxf(1.0 if d == "" else (0.75 if d == "suburb" else 0.12), gr * 0.8) * (1.0 - clampf(sky.rain * 1.4, 0, 1)), "night": sky.night * (1.0 if d in ["", "suburb"] else 0.15 + gr * 0.5) * (1.0 - clampf(sky.rain * 2.0, 0, 1)), "sea": 1.0 - smoothstep(8.0, 190.0, sh), "port": 1.0 if d == "port" else (0.75 if d == "industrial" else 0.0), "rain": clampf(sky.rain * 1.3, 0.0, 1.0) * (0.3 if P and P.seated() and P.car and P.car.kind != "bike" else 1.0), "rainroof": clampf(sky.rain * 1.3, 0.0, 1.0) * (1.0 if inside > 0.5 or P and P.seated() and P.car and P.car.kind != "bike" else 0.0), "crowd": busy * clampf((ppl - 4) / 9.0, 0.0, 1.0)}
 		var up := Game.ray(p + Vector3(0, 1.2, 0), p + Vector3(0, 11.0, 0), 1); inside = 1.0 if up.size() else 0.0; var wi := AudioServer.get_bus_index("World"); if AudioServer.is_bus_effect_enabled(wi, 0) != (inside > 0.5): AudioServer.set_bus_effect_enabled(wi, 0, inside > 0.5)
 	var sp := P.vel().length() if P else 0.0; env["wind"] = clampf(maxf((p.y - 45.0) / 110.0, (sp - 13.0) / 34.0 if P and P.seated() else (sp - 12.0) / 20.0), 0.0, 1.0)
 	for n in beds:
-		var b: AudioStreamPlayer = beds[n]; var k: float = float(env.get(n, 0.0)) * (1.0 - inside * (0.62 if n != "rain" else 0.5)); var to: float = float(AMB[n]) + linear_to_db(maxf(k, 0.0001)); b.volume_db = lerpf(b.volume_db, maxf(to, -60.0), 1.0 - exp(-dt * 1.6))
+		var b: AudioStreamPlayer = beds[n]; var k: float = float(env.get(n, 0.0)) * (1.0 - inside * (0.62 if n != "rain" else 0.75) * (1.0 if n != "rainroof" else 0.0)); var to: float = float(AMB[n]) + linear_to_db(maxf(k, 0.0001)); b.volume_db = lerpf(b.volume_db, maxf(to, -60.0), 1.0 - exp(-dt * 1.6))
 		if b.volume_db > -52.0 and not b.playing: b.play(randf() * maxf(b.stream.get_length() - 0.5, 0.0))
 		elif b.volume_db < -55.0 and b.playing: b.stop()
 	gull_t -= dt
 	if gull_t <= 0.0: gull_t = randf_range(5.0, 17.0); if float(env.get("sea", 0.0)) > 0.25 and sky.night < 0.4 and sky.rain < 0.3: var a := randf() * TAU; at("gull", p + Vector3(cos(a) * randf_range(16, 60), 14, sin(a) * randf_range(16, 60)))
 	if sky.flash > 0.6 and last_flash <= 0.6: get_tree().create_timer(randf_range(0.6, 3.6)).timeout.connect(func() -> void: at("thunder", _ear() + Vector3(0, 120, 90), randf_range(-8, 0)))
-	last_flash = sky.flash
+	last_flash = sky.flash; beat_t -= dt; far_t -= dt
+	if P and P.hp > 0.0 and P.hp < P.max_hp * 0.27 and beat_t <= 0.0: beat_t = 0.62 + 1.1 * P.hp / P.max_hp; _flat("heart", -7.0)          # your own heart, when it gets close
 # ------------------------------------------------------------------ feet
 var feet := {}
 func _feet() -> void:
@@ -240,7 +287,8 @@ var idx := {}; var packs := {}; var vox: Array[Vox] = []; var duck := 0.0
 func _voice_init() -> void:
 	var f := FileAccess.open("res://audio/voice/index.json", FileAccess.READ)
 	if f: idx = JSON.parse_string(f.get_as_text())
-	for i in 5: var q := Vox.new(); q.p3 = _p3("Voice"); q.p3.unit_size = 4.5; q.p3.max_distance = 48.0; q.p3.attenuation_filter_cutoff_hz = 4500.0; q.p2 = AudioStreamPlayer.new(); q.p2.bus = "Voice"; hold.add_child(q.p2); vox.append(q)
+	for i in 8: var q := Vox.new(); q.p3 = _p3("Voice"); q.p3.unit_size = 4.5; q.p3.max_distance = 48.0; q.p3.attenuation_filter_cutoff_hz = 4500.0; q.p2 = AudioStreamPlayer.new(); q.p2.bus = "Voice"; hold.add_child(q.p2); vox.append(q)
+const REACH := [[3.4, 32.0, 1.0], [4.5, 48.0, 1.0], [8.0, 115.0, 0.0]]              # under the breath, talking, shouting: near, far, dB
 func has_clip(c: String) -> bool: return idx.has(c)
 func _clip(c: String) -> AudioStreamOggVorbis:
 	var q: Array = idx[c]; var pk: String = q[0]
@@ -249,10 +297,11 @@ func _clip(c: String) -> AudioStreamOggVorbis:
 	if f == null: return null
 	f.seek(int(q[1])); return AudioStreamOggVorbis.load_from_buffer(f.get_buffer(int(q[2])))
 ## Says a recorded line; who = the person speaking (moves their mouth), via = over the radio or phone. Returns its length in seconds
-func voice(c: String, who = null, via := false) -> float:
+func voice(c: String, who = null, via := false, wordless := false) -> float:
 	if not idx.has(c): return 0.0
 	var n: float = idx[c][3]; var is3: bool = who is Node3D and not via
-	if is3 and (who as Node3D).global_position.distance_to(_ear()) > 60.0: return n
+	var far := int(idx[c][5]) if (idx[c] as Array).size() > 5 else 1
+	if is3 and (who as Node3D).global_position.distance_to(_ear()) > REACH[far][1] + 4.0: return n
 	var s := _clip(c); if s == null: return 0.0
 	var b: Vox = null
 	for q in vox: if who != null and q.who == who: q.stop(); b = q; break
@@ -262,8 +311,8 @@ func voice(c: String, who = null, via := false) -> float:
 		for q in vox: if not q.story and (b == null or q.t > b.t): b = q
 		if b == null: return n
 		b.stop()
-	b.who = who if is3 or who is Node3D else null; b.e = idx[c][4]; b.t = 0.0; b.n = n; b.story = via or who == null or not (who is Ped) or who.keep
-	if is3: b.p3.stream = s; b.p3.volume_db = 1.0; b.p3.global_position = (who as Node3D).global_position + Vector3(0, 1.6, 0); b.p3.play()
+	b.who = who if is3 or who is Node3D else null; b.e = idx[c][4]; b.t = 0.0; b.n = n; b.story = not wordless and (via or who == null or not (who is Ped) or who.keep)
+	if is3: b.p3.stream = s; b.p3.volume_db = REACH[far][2]; b.p3.unit_size = REACH[far][0]; b.p3.max_distance = REACH[far][1]; b.p3.global_position = (who as Node3D).global_position + Vector3(0, 1.6, 0); b.p3.play()
 	else: b.p2.stream = s; b.p2.bus = "Phone" if via else "Voice"; b.p2.volume_db = 0.0; b.p2.play()
 	return n
 func hush() -> void:
@@ -370,7 +419,7 @@ func _score(dt: float) -> void:
 # ------------------------------------------------------------------ every frame
 func _process(dt: float) -> void:
 	if Game.player == null or Game.world == null or not Game.main.ready_: return
-	dt = minf(dt, 0.1); grunt_t -= dt; _voices(dt); _radio(dt); _score(dt)
+	dt = minf(dt, 0.1); _voices(dt); _radio(dt); _score(dt)
 	if not get_tree().paused: _cars(dt); _places(dt); _feet()
 	var hurt: float = clampf(1.0 - Game.player.hp / maxf(Game.player.max_hp, 1.0) * 4.0, 0.0, 0.75) if Game.player.state not in [Player.DEADS] else 0.9
 	stun = move_toward(stun, 0.0, dt * 0.45); var m := maxf(stun, maxf(hurt, 0.55 if Game.paused else 0.0)); var tgt := 20000.0 * pow(0.035, m); lowp.cutoff_hz = lerpf(lowp.cutoff_hz, tgt, 1.0 - exp(-dt * 9.0)); var act := lowp.cutoff_hz < 17000.0

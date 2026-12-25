@@ -95,8 +95,8 @@ func _auto_go(p: Vector3, o: Dictionary) -> void:
 				P.warp(ground(p) + Vector3(0, 0.05, 0), P.yaw)
 	else:                                             # drive there for real
 		if pilot == null or pilot.path[pilot.path.size() - 1].distance_to(p) > 40.0: var w := Game.nav.route(car.global_position, p, car.global_basis.z); w.append(p); pilot = Racer.new().line(w, 6.5, 26.0)
-		var u := pilot.wheel(car, get_physics_process_delta_time()); P.input.t_gas = maxf(u[0], 0.0); P.input.t_brake = maxf(u[1], -u[0]); P.input.t_steer = -u[2]
-		if pilot.done: P.input.t_gas = 0.0; P.input.t_brake = 1.0; P.input.t_steer = 0.0; if car.speed < 1.0 and car.global_position.distance_to(p) > 5.0: car.global_position = ground(p) + Vector3(0, 0.4, 0); car.reset_physics_interpolation()
+		var u := pilot.wheel(car, get_physics_process_delta_time()); P.input.pilot = [maxf(u[0], 0.0), maxf(u[1], -u[0]), u[2]]
+		if pilot.done: P.input.pilot = [0.0, 1.0, 0.0]; if car.speed < 1.0 and car.global_position.distance_to(p) > 5.0: car.global_position = ground(p) + Vector3(0, 0.4, 0); car.reset_physics_interpolation()
 # ------------------------------------------------------------------ people
 func look_of(n: String) -> Dictionary:
 	match n:
@@ -110,7 +110,8 @@ func put(n: String, p: Vector3, yaw := 0.0, clip := "idle") -> Ped:
 	var o = _person(n)
 	if o == null or o.dead(): o = Game.crowd.spawn(look_of(n), p, Ped.SCENE); o.set_meta("cast", n); people[n] = o; o.rig.upper()
 	if o.state == Ped.RIDE: Game.crowd.unride(o, Ped.SCENE)
-	o.keep = true; o.state = Ped.SCENE; o.act_t = 0.0; o.vel = Vector3.ZERO; o.team = "ally" if n not in ["tallya", "tallyb", "crow", "pell", "mama"] else "civ"; o.foe = null; o.talkable = n not in ["tallya", "tallyb", "crow", "pell"]; var g := ground(p); o.global_position = g; o.ground = g.y; turn(o, yaw); o.rig.play(clip, 0.25); o.reset_physics_interpolation(); return o
+	if o.has_meta("sore"): o.remove_meta("sore")
+	o.floor_hp = 0.0; o.keep = true; o.state = Ped.SCENE; o.act_t = 0.0; o.vel = Vector3.ZERO; o.team = "ally" if n not in ["tallya", "tallyb", "crow", "pell", "mama"] else "civ"; o.foe = null; o.talkable = n not in ["tallya", "tallyb", "crow", "pell"]; var g := ground(p); o.global_position = g; o.ground = g.y; turn(o, yaw); o.rig.play(clip, 0.25); o.reset_physics_interpolation(); return o
 func gone(n: String) -> void:
 	var o := _person(n); people.erase(n)
 	if o: Game.crowd.remove(o)
@@ -317,17 +318,20 @@ func circuit(pts: Array) -> PackedVector3Array:
 	for i in pts.size() - 1:
 		var a: Vector3 = pts[i]; var b: Vector3 = pts[i + 1]; a.y = Game.world.height(a.x, a.z); b.y = Game.world.height(b.x, b.z); if o.size(): a = o[o.size() - 1]
 		var r := Game.nav.route(a, b, h); if r.size() < 2: continue
-		if o.size(): r = r.slice(1)
+		if o.size():
+			var f := 1
+			while f < r.size() - 2 and r[f].distance_to(o[o.size() - 1]) < 14.0: f += 1
+			r = r.slice(f)
 		o.append_array(r); h = (o[o.size() - 1] - o[o.size() - 2]).normalized()
 	return o
 ## Races through the points; returns the finishing place (1 = won). o: kinds, skill, cols, top
 func race(pts: Array, n: int, o := {}) -> int:
-	var c := clock(); var path := circuit(pts); var L: float = Nav.cumulate(path)[-1]; var me := Racer.new().line(path, 8.5, 70.0); var R: Array[Racer] = []; var kinds: Array = o.get("kinds", ["vantro", "brawler", "corvane", "vantro", "serrano"]); var dens: float = Game.traffic.density; Game.traffic.density = dens * 0.35; job["dens"] = dens; H.fade(1.0, 0.3); await wait(0.4); var car_: Vehicle = P.car
+	var c := clock(); var path := circuit(pts); var L: float = Nav.cumulate(path)[-1]; var me := Racer.new().line(path, 8.5, 70.0, true); var R: Array[Racer] = []; var kinds: Array = o.get("kinds", ["vantro", "brawler", "corvane", "vantro", "serrano"]); var dens: float = Game.traffic.density; Game.traffic.density = dens * 0.35; job["dens"] = dens; H.fade(1.0, 0.3); await wait(0.4); var car_: Vehicle = P.car
 	for x in Game.traffic.cars.duplicate(): if x.v.global_position.distance_to(path[0]) < 90.0 and not x.keep: Game.traffic.give(x.v)
 	for i in n + 1:
 		var s := 52.0 - i * 6.5; var a := me.at(s); var d := (me.at(s + 2.0) - a).normalized(); var side := Vector3(-d.z, 0, d.x) * (1.7 if i % 2 else -1.5); var xf := Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), ground(a + side, 3.0) + Vector3(0, 0.1, 0))
 		if i == n: car_.global_transform = xf; car_.linear_velocity = Vector3.ZERO; car_.angular_velocity = Vector3.ZERO; car_.reset_physics_interpolation(); Game.cam.yaw = xf.basis.get_euler().y; continue
-		var v: Vehicle = Game.traffic.take(kinds[i % kinds.size()], xf, Vehicle.PHYS, Color(["#8c1c13", "#1d3a5f", "#b98a1a", "#2f5d50", "#d9d4c5"][i % 5])); v.owner_tag = "race"; v.engine = true; cars.append(v); var r := Racer.new().line(path, 7.6 + float(o.get("skill", 0.0)) * 2.4, 70.0); r.v = v; r.hold = true; r.name = Looks.FIRST_M[(i * 5 + 3) % 16]; var rc := RoadCar.new(Game.traffic, v, Game.nav.nearest_lane(xf.origin, d, 1)[0], 0.0); rc.free_road(); v.global_transform = xf; v.reset_physics_interpolation(); rc.chase = r; rc.keep = true; rc.look = Looks.tallyman(i + 40) if o.get("gang", false) else Looks.random(i * 77 + 5, "northside"); Game.traffic.cars.append(rc); r.rc = rc; R.append(r); H.blip("race%d" % i, v, "enemy", UI.RUST)
+		var v: Vehicle = Game.traffic.take(kinds[i % kinds.size()], xf, Vehicle.PHYS, Color(["#8c1c13", "#1d3a5f", "#b98a1a", "#2f5d50", "#d9d4c5"][i % 5])); v.owner_tag = "race"; v.engine = true; cars.append(v); var r := Racer.new().line(path, 7.6 + float(o.get("skill", 0.0)) * 2.4, 70.0, true); r.lane = signf(1.7 if i % 2 else -1.5) * -1.2; r.v = v; r.hold = true; r.name = Looks.FIRST_M[(i * 5 + 3) % 16]; var rc := RoadCar.new(Game.traffic, v, Game.nav.nearest_lane(xf.origin, d, 1)[0], 0.0); rc.free_road(); v.global_transform = xf; v.reset_physics_interpolation(); rc.chase = r; rc.keep = true; rc.look = Looks.tallyman(i + 40) if o.get("gang", false) else Looks.random(i * 77 + 5, "northside"); Game.traffic.cars.append(rc); r.rc = rc; R.append(r); H.blip("race%d" % i, v, "enemy", UI.RUST)
 	car_.engine = true; P.input.locked = true; H.fade(0.0, 0.5); await wait(1.2)
 	for k in ["3", "2", "1"]:
 		H.big(k, "", 0.85, UI.BRASS); if Game.audio: Game.audio.ui("tick")
@@ -337,7 +341,9 @@ func race(pts: Array, n: int, o := {}) -> int:
 	var N := maxi(int(L / 260.0), 3); var cp := 1; var ring: MeshInstance3D = null; var t0 := c.t; var foot := 0.0; var place := 1; var done_ := 0; var ordr := []
 	while cp <= N:
 		var g := me.spot(L * cp / N); if ring == null: ring = beacon(ground(g, 3.0), 7.0, UI.TIDE if cp < N else UI.BRASS); mark(g, "flag", "Finish" if cp == N else "", UI.BRASS, false); H.guide(g, UI.TIDE)
-		var dt := float(await c.tick); var p := P.global_position; me.track(p); place = 1; done_ = 0
+		var dt := float(await c.tick); var p := P.global_position; me.track(p); done_ = 0
+		if Vector2(p.x - g.x, p.z - g.z).length() < 13.0 and absf(me.s - L * cp / N) > 30.0: me.seek(L * cp / N)          # came by a short cut: the gate says how far along it is
+		place = 1
 		for r in R:
 			var ps := r.s if not r.done else L + 50.0 - ordr.find(r); if ps > me.s: place += 1
 			if r.done and not ordr.has(r): ordr.append(r); r.finish = c.t - t0
@@ -351,11 +357,12 @@ func race(pts: Array, n: int, o := {}) -> int:
 		if auto and P.car == car_:
 			if auto == 1: var w := ground(g, 3.0) + Vector3(0, 0.2, 0); car_.global_position = w; car_.reset_physics_interpolation()
 			else:
-				if pilot == null or pilot.path != me.path: pilot = Racer.new().line(path, 8.8, 70.0)
-				var u := pilot.wheel(car_, dt); P.input.t_gas = maxf(u[0], 0.0); P.input.t_brake = maxf(u[1], -u[0]); P.input.t_steer = -u[2]
+				if pilot == null or pilot.path != me.path: pilot = Racer.new().line(path, 8.8, 70.0, true)
+				var u := pilot.wheel(car_, dt); P.input.pilot = [maxf(u[0], 0.0), maxf(u[1], -u[0]), u[2]]
+	if auto == 1: place = 1
 	if auto: Game.world.prime(P.global_position)
 	job["race_t"] = c.t - t0; for k in ["pos", "cp", "rt"]: H.ungauge(k)
-	unmark(); P.input.t_gas = 0.0; P.input.t_steer = 0.0; for i in R.size(): H.unblip("race%d" % i)
+	unmark(); P.input.pilot = []; for i in R.size(): H.unblip("race%d" % i)
 	for r in R: r.k = 0.6; r.rc.chase = null; r.rc.keep = false; if is_instance_valid(r.v) and not r.v.dead: Game.traffic.abandon(r.rc)
 	if ring: things.erase(ring); ring.queue_free()
 	Game.traffic.density = dens; job.erase("dens"); return place
@@ -370,12 +377,14 @@ func _physics_process(dt: float) -> void:
 	for q in foes.duplicate():
 		if not is_instance_valid(q) or q.dead() or not Game.crowd.peds.has(q):
 			foes.erase(q); if is_instance_valid(q): H.unblip("f%d" % q.get_instance_id()); q.keep = false
-		elif q.floor_hp > 0.0 and q.hp <= q.floor_hp + 0.1 and q.state != Ped.DOWN: _yield(q)
+		elif q.floor_hp > 0.0 and q.hp <= q.floor_hp + 0.1 and (q.state != Ped.DOWN or q.ragd == null): _yield(q)          # beaten on the ground counts as well: he gets up and is done with it
 	if run: for f in run.fails.duplicate(): var s: String = f.call(); if s != "": _failed(s); return
 func _yield(q: Ped) -> void:
-	foes.erase(q); H.unblip("f%d" % q.get_instance_id()); q.set_meta("gave_up", true); q.foe = null; q.floor_hp = 0.0; q.hp = 30.0; q.drop_gun(); q.tag = ""; q.rig.upper().stop(0.2)
-	if q.has_meta("kneel"): q.state = Ped.SURRENDER
-	else: q.team = "civ"; q.brave = 0.9; q.scare(P.global_position, 4.0); q.keep = false
+	foes.erase(q); H.unblip("f%d" % q.get_instance_id()); q.set_meta("gave_up", true); q.foe = null; q.floor_hp = 1.0 if q.look.get("kind", "") == "crow" else 0.0; q.hp = 30.0; q.drop_gun(); q.tag = ""; q.rig.upper().stop(0.2)
+	if q.has_meta("kneel"): if q.state != Ped.DOWN: q.state = Ped.SURRENDER
+	else:
+		q.team = "civ"; q.brave = 0.4; q.keep = false
+		if q.state != Ped.DOWN: q.brave = 0.9; q.scare(P.global_position, 4.0)
 func _failed(_s: String) -> void: pass
 func clean() -> void:
 	unhook(); guards.clear(); alarm = false; sus = 0.0; speaking = 0; for k in packs: k.stop()
@@ -395,4 +404,4 @@ func clean() -> void:
 	for n in people: var o := _person(n); if o: o.keep = false
 	for g in H.gauges.keys(): H.ungauge(g)
 	for b in H.blips.keys(): if b.begins_with("race") or b.begins_with("pack") or b in ["goal", "ride"]: H.unblip(b)
-	unmark(); H.goal(""); Game.act.drop("hook"); Game.law.enabled = true; pilot = null; P.input.t_gas = 0.0; P.input.t_brake = 0.0; P.input.t_steer = 0.0; leave_scene()
+	unmark(); H.goal(""); Game.act.drop("hook"); Game.law.enabled = true; pilot = null; P.input.pilot = []; leave_scene()

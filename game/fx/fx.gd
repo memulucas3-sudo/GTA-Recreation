@@ -26,7 +26,8 @@ func chunk(p: Vector3, v: Vector3, size: float, col: Color, ground: float, metal
 	cm.set_instance_transform(cn, Transform3D(Basis(v, Vector3(now, life * randf_range(0.7, 1.2), ground), Vector3(size, randf_range(5, 16), randf() * 9.0)), p)); cm.set_instance_color(cn, Color(col.r, col.g, col.b, metal)); cn = (cn + 1) % NC
 ## cells: 0 masonry hole, 1 metal hole, 2 cracked glass, 3 scorch, 4/5 blood pool, 6 spatter, 7 tyre track, 8 oil, 11 rubble dust, 12 footprint
 func decal(p: Vector3, n: Vector3, w: float, cell: int, tint := Color.WHITE, turn := INF, l := 0.0, rough := 0.9) -> int:
-	var r := n.cross(Vector3.FORWARD if absf(n.z) < 0.8 else Vector3.RIGHT).normalized(); var f := r.cross(n); var a := randf() * TAU if turn == INF else turn; var x := r * cos(a) + f * sin(a); var z := x.cross(n); dm.set_instance_transform(dn, Transform3D(Basis(x * w, n, z * (l if l > 0.0 else w)), p + n * (0.012 + 0.006 * randf()))); dm.set_instance_color(dn, tint); dm.set_instance_custom_data(dn, Color(cell + 0.25, rough, 0, 0)); var i := dn; dn = (dn + 1) % ND; return i
+	var r := n.cross(Vector3.FORWARD if absf(n.z) < 0.8 else Vector3.RIGHT).normalized(); var f := r.cross(n); var a := randf() * TAU if turn == INF else turn; var x := r * cos(a) + f * sin(a); var z := x.cross(n); dm.set_instance_transform(dn, Transform3D(Basis(x * w, n, z * (l if l > 0.0 else w)), p + n * (0.012 + 0.006 * randf()))); dm.set_instance_color(dn, tint); dm.set_instance_custom_data(dn, Color(cell + 0.25, rough, 0, 0)); var i := dn; dn = (dn + 1) % ND; laid += 1; return i
+var laid := 0                  # how many there have been: one that was laid less than ND ago is still there
 ## A short flash or flicker that lights the surroundings. Two can burn at once; the weaker one gives way.
 func light(p: Vector3, col: Color, energy: float, rad: float, life: float) -> void:
 	var b := 0 if lights[0][2] / lights[0][3] * lights[0][4] <= lights[1][2] / lights[1][3] * lights[1][4] else 1
@@ -75,7 +76,7 @@ func _blobs() -> void:
 		if x.basis.y.y < 0.5: continue
 		var w := h.x * 2.0 + 0.9; var l := h.y * 2.0 + 0.9; blobs.set_instance_transform(n, x * Transform3D(Basis.from_scale(Vector3(w, 1, l)), Vector3(0, 0.035, v.mid_z()))); blobs.set_instance_color(n, Color(0, 0, 0, a * clampf((95.0 - v.cam_d) / 20.0, 0, 1))); blobs.set_instance_custom_data(n, Color(maxf(h.x - 0.28, 0.05), h.y - 0.3, w, l)); n += 1
 	var P: Array = Game.crowd.peds if Game.crowd else []; var pl: Player = Game.player
-	if pl and not pl.seated() and pl.is_on_floor(): blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
+	if pl and not pl.seated() and pl.feet.on: blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
 	for p: Ped in P:
 		if n >= 96: break
 		if p.state == Ped.RIDE: continue
@@ -190,11 +191,17 @@ func drip(p: Vector3) -> void:
 	if gore_k <= 0.0 or far(p, 35): return
 	var h := Game.ray(p, p - Vector3(0, 2.2, 0), 1)
 	if h.size(): decal(h.position, h.normal, randf_range(0.07, 0.17), 13, Color(1, 1, 1, 0.9), INF, 0, 0.35)
-func pool(p: Vector3) -> void:
-	if gore_k <= 0.0: return
+## → [where, how wide in the end], or nothing
+static func spin(p: Vector3) -> float: return fposmod(p.x * 7.31 + p.z * 3.17, TAU)          # shape and turn of a pool follow from its place, so that it dries exactly where it was
+static func blot(p: Vector3) -> int: return 4 + absi(int(p.x * 13.0)) % 2
+func pool(p: Vector3) -> Array:
+	if gore_k <= 0.0: return []
 	var h := Game.ray(p + Vector3(0, 0.8, 0), p - Vector3(0, 1.5, 0), 1)
 	if h.size() and h.normal.y > 0.8:
-		var w := randf_range(1.1, 1.6) * (0.75 + 0.35 * gore_k); var i := decal(h.position, h.normal, w, 4 + randi() % 2, Color.WHITE, INF, 0, 0.18); growing.append([i, dm.get_instance_transform(i), 0.0]); pools.append([h.position, w * 0.42]); if pools.size() > 12: pools.pop_front()
+		var w := randf_range(1.1, 1.6) * (0.75 + 0.35 * gore_k); var i := decal(h.position, h.normal, w, blot(h.position), Color.WHITE, spin(h.position), 0, 0.18); growing.append([i, dm.get_instance_transform(i), 0.0]); pools.append([h.position, w * 0.42])
+		if pools.size() > 12: pools.pop_front()
+		return [h.position, w]
+	return []
 ## Somebody puts a foot down: soles that went through blood leave prints for a while. who = anything with metadata
 func sole(who: Object, p: Vector3, yaw: float, left_: bool) -> void:
 	if gore_k <= 0.0: return

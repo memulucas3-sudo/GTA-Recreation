@@ -2,10 +2,10 @@ class_name Player extends CharacterBody3D
 ## The person you play. On foot: walk, run, sprint, jump, climb, swim, crouch, fight, aim. In vehicles: drive or ride.
 signal died(how: String); signal hurt(n: float); signal entered(v: Vehicle); signal left(v: Vehicle)
 enum {FOOT, ENTER, CAR, EXIT, CLIMB, DOWNED, DEADS, SCENE, SWIM, RIDE}
-var input: Controls; var rig: Rig; var cam: FollowCam; var state := FOOT; var yaw := 0.0; var want := 0.0; var ground := 0.0; var act := ""; var act_t := 0.0; var hurt_from := Vector3.ZERO; var hp := 100.0; var armor := 0.0; var stamina := 100.0; var max_hp := 100.0; var down := false; var aiming := false; var pull_t := 0.0; var up_t := 0.0; var crouch := false; var car: Vehicle; var seat_i := 0; var target_car: Vehicle; var who := "jude"; var t := 0.0; var air := 0.0; var fall_v := 0.0; var lift := 0.0; var speed := 0.0; var noise := 0.0; var since_hurt := 99.0; var god := false; var cs: CollisionShape3D; var ragd: Object = null
+var input: Controls; var rig: Rig; var cam: FollowCam; var state := FOOT; var yaw := 0.0; var want := 0.0; var ground := 0.0; var act := ""; var act_t := 0.0; var hurt_from := Vector3.ZERO; var hp := 100.0; var armor := 0.0; var stamina := 100.0; var max_hp := 100.0; var down := false; var aiming := false; var pull_t := 0.0; var up_t := 0.0; var crouch := false; var car: Vehicle; var seat_i := 0; var target_car: Vehicle; var who := "jude"; var t := 0.0; var air := 0.0; var fall_v := 0.0; var lift := 0.0; var speed := 0.0; var noise := 0.0; var since_hurt := 99.0; var god := false; var cs: CollisionShape3D; var ragd: Object = null; var feet: Feet
 var guns := {"fist": {ammo = 0, mag = 0}}; var gun := "fist"; var gun_node: Node3D; var fire_t := 0.0; var reload_t := 0.0; var combo := 0; var combo_t := -9.0; var swing := []; var lock: Node3D; var auto_aim := true; var recoil := 0.0; var holster := 0.0; var throwing := 0.0; var enter_t := 0.0; var victim: Ped; var spot := Vector3.ZERO; var climb_to := Vector3.ZERO; var climb_h := 0.0; var phone_up := false; var wet := 0.0; var lp := Vector3.ZERO; var stats := {foot = 0.0, drive = 0.0, shots = 0, downs = 0}
 func _init() -> void:
-	collision_layer = 4; collision_mask = 1 | 2 | 8; floor_max_angle = deg_to_rad(52); floor_snap_length = 0.32; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.72; cs.shape = c; cs.position.y = 0.88; add_child(cs); set_meta("player", true); platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
+	collision_layer = 4; collision_mask = 1 | 2 | 8; cs = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.27; c.height = 1.72; cs.shape = c; cs.position.y = 0.88; add_child(cs); set_meta("player", true); feet = Feet.new(self)
 func dress(lk: Dictionary) -> void:
 	if rig == null: rig = Rig.new(lk, true); add_child(rig); rig.play("idle", 0.0); rig.upper()
 	else: rig.dress(lk); rig.upper()
@@ -19,8 +19,14 @@ func scary() -> bool: return gun_out() and (aiming or noise > 0.0)
 func cam_lift() -> Vector3: return Vector3(0, lift, 0) + (rig.position * 0.0)
 func busy() -> bool: return state != FOOT or down
 ## Solid again two physics steps after being put somewhere: moved while solid, the body would strike everything near it with the speed of the jump
-func solid() -> void: cs.disabled = true; solid_in = 3
+func solid() -> void: cs.disabled = true; solid_in = 3; feet.put(); lift = 0.0
 var solid_in := 0
+## The camera is as good as inside the head: body and weapon only cast their shadow
+var faded := false
+func fade(on: bool) -> void:
+	if on == faded: return
+	faded = on; rig.mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if gun_node: gun_node.visible = not on
 func warp(p: Vector3, y := 0.0) -> void:
 	if not cs.disabled: solid()
 	global_position = p; velocity = Vector3.ZERO; yaw = y; want = y; rotation.y = y; ground = p.y; reset_physics_interpolation(); _aim_cam(y, p)
@@ -31,6 +37,7 @@ func _physics_process(dt: float) -> void:
 		solid_in -= 1
 		if solid_in == 0 and state in [FOOT, SWIM, SCENE] and not down: cs.disabled = false
 	if input == null: return
+	if state != FOOT and rig and rig.get_parent() == self and (lean_ != Vector2.ZERO or rig.mod and rig.mod.legs > 0.0): lean_ = Vector2.ZERO; turn = 0.0; rig.rotation = Vector3.ZERO; rig.upper().plant(1.0, false, 0.0)
 	if state in [FOOT, SWIM]: _foot(dt)
 	elif state == CAR: _drive(dt)
 	elif state == RIDE: global_position = car.global_position if car else global_position
@@ -47,9 +54,9 @@ func _foot(dt: float) -> void:
 		if Game.fx: Game.fx.splash(global_position, 1.0)
 	elif not deep and state == SWIM and w.height(global_position.x, global_position.z) > -0.9: state = FOOT
 	if state == SWIM: _swim(dt, dir, mag); return
-	var armed := gun_out(); var pad_aim := input.is_down("aim"); aiming = (pad_aim or ((input.is_down("fire") or pull_t > 0.0 or up_t > 0.0) and armed)) and gun != "fist" and reload_t <= 0.0 and act == "" and is_on_floor()
+	var armed := gun_out(); var pad_aim := input.is_down("aim"); aiming = (pad_aim or ((input.is_down("fire") or pull_t > 0.0 or up_t > 0.0) and armed)) and gun != "fist" and reload_t <= 0.0 and act == "" and feet.on
 	if Game.arms and Game.arms.INFO[gun].kind in ["melee", "throw"]: aiming = false
-	guard = pad_aim and (gun == "fist" or Game.arms != null and Game.arms.INFO[gun].kind == "melee") and act == "" and is_on_floor() and stamina > 4.0
+	guard = pad_aim and (gun == "fist" or Game.arms != null and Game.arms.INFO[gun].kind == "melee") and act == "" and feet.on and stamina > 4.0
 	var sprint := input.is_down("run") and stamina > 1.0 and mag > 0.5 and not aiming and not crouch; var top := 0.0
 	if mag > 0.05: top = 6.1 if sprint else lerpf(1.1, 3.5, clampf((mag - 0.25) / 0.6, 0, 1))
 	if aiming: top = minf(top, 1.9)
@@ -57,47 +64,95 @@ func _foot(dt: float) -> void:
 	if crouch: top = minf(top, 1.5)
 	if hp < 22.0: top = minf(top, 3.0)
 	if act != "": top *= 0.25
-	stamina = clampf(stamina + (-9.0 if sprint and speed > 4.0 else (12.0 if speed < 1.0 else 7.0)) * dt, 0, 100); var on := is_on_floor(); var hv := Vector3(velocity.x, 0, velocity.z); var tv := dir.normalized() * top if mag > 0.05 else Vector3.ZERO; hv = hv.lerp(tv, 1.0 - exp(-(10.0 if on else 1.6) * dt)); if mo != "": hv = _motion(dt)
+	stamina = clampf(stamina + (-9.0 if sprint and speed > 4.0 else (12.0 if speed < 1.0 else 7.0)) * dt, 0, 100); var on := feet.on; var hv := Vector3(velocity.x, 0, velocity.z)
+	if on and top > 0.0: var fn := feet.n; top *= clampf(1.0 + 0.8 * (fn.x * dir.x + fn.z * dir.z) / maxf(fn.y, 0.4) / maxf(mag, 0.1), 0.5, 1.12)          # uphill costs speed
+	var own := aiming or guard or act != "" or mo != ""; hv = _go(dt, hv, dir, mag, top, own) if on else hv.lerp(dir.normalized() * top if mag > 0.05 else hv, 1.0 - exp(-1.6 * dt)); if mo != "": hv = _motion(dt)
 	speed = hv.length(); velocity.x = hv.x; velocity.z = hv.z
 	if on:
 		if air > 0.18: _land()
-		air = 0.0; velocity.y = -1.0
+		air = 0.0; velocity.y = 0.0
 	else: air += dt; velocity.y -= 13.5 * dt; fall_v = minf(fall_v, velocity.y)
 	if input.take("jump") and act == "":
 		if not _try_climb() and on:
-			velocity.y = 5.3 if speed < 3.0 else 5.0; air = 0.01; act = ""; crouch = false; stamina = maxf(stamina - 6.0, 0.0); rig.play("jump" if speed < 2.6 else "leap", 0.08, 1.0, true)
+			velocity.y = 5.3 if speed < 3.0 else 5.0; feet.leap(); air = 0.01; act = ""; crouch = false; stamina = maxf(stamina - 6.0, 0.0); rig.play("jump" if speed < 2.6 else "leap", 0.08, 1.0, true)
+			if Game.audio and randf() < 0.4: Game.audio.cry(self, "effort", 1.5)
 			if speed < 2.6: rig.seek(0.42)
 	if input.take("crouch") and on: crouch = not crouch
-	if on and speed > 0.4: _step(hv, dt)
-	move_and_slide()
+	crouch = feet.duck(crouch)
+	var p0 := global_position; var was_ := speed_; feet.wish = dir.normalized() * top if mag > 0.05 and mo == "" else Vector3.ZERO; feet.go(dt); feet.wish = Vector3.ZERO; lift -= feet.step; speed_ = lerpf(was_, minf(speed, Vector2(global_position.x - p0.x, global_position.z - p0.z).length() / dt), 1.0 - exp(-24.0 * dt)); speed = speed_          # what the legs show is what the body really does
 	if state != FOOT: return
 	if aiming and cam: want = cam.yaw; yaw = lerp_angle(yaw, want, 1.0 - exp(-20.0 * dt))
 	elif lock and act == "strike" and is_instance_valid(lock) and not swing.is_empty() and not swing[3]: var d := Brawl.spot(lock, global_position) - global_position; want = atan2(d.x, d.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-18.0 * dt))
 	elif act in ["strike", "reel"]: pass
 	elif (guard or fight_t > 0.0 and mag < 0.05 and gun_out() == false) and _nearest_foe(3.6) != null: var d := _nearest_foe(3.6).global_position - global_position; want = atan2(d.x, d.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-9.0 * dt))
-	elif mag > 0.05: want = atan2(dir.x, dir.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-(11.0 if speed < 4.5 else 7.0) * dt))
-	rotation.y = yaw; _weapons(dt); _anim_foot(dt, hv)
+	elif mag > 0.05: want = atan2(dir.x, dir.z); if own or not on: yaw = lerp_angle(yaw, want, 1.0 - exp(-(9.0 if on else 3.0) * dt))
+	rotation.y = yaw; _touching(hv); _jostle(dt, hv); _weapons(dt); _anim_foot(dt, hv)
 	if input.take("car"): try_enter()
 	lp = global_position
-func _step(hv: Vector3, _dt: float) -> void:
-	var f := hv.normalized(); var p := global_position; var r := Game.ray(p + f * 0.40 + Vector3(0, 0.52, 0), p + f * 0.40 - Vector3(0, 0.1, 0), 1 | 8)
-	if r.is_empty() or r.normal.y < 0.75 or not is_on_wall(): return
-	var h: float = r.position.y - p.y
-	if h > 0.035 and h < 0.46: global_position.y += h + 0.01; lift -= h
+## Legs have weight: the body turns first and walks where it faces, speed is built up and has to be braked away again
+var turn := 0.0; var push_t := 0.0; var speed_ := 0.0
+func _go(dt: float, hv: Vector3, dir: Vector3, mag: float, top: float, own: bool) -> Vector3:
+	var sp := hv.length()
+	if own:                                             # sidestepping: the eyes stay on something else
+		turn = 0.0; return hv.move_toward(dir.normalized() * top if mag > 0.05 else Vector3.ZERO, (12.0 if mag > 0.05 else 15.0) * dt)
+	if mag < 0.05: turn = move_toward(turn, 0.0, dt * 60.0); yaw += turn * dt; return hv.move_toward(Vector3.ZERO, (9.5 + sp * 0.6) * dt)
+	var da := wrapf(atan2(dir.x, dir.z) - yaw, -PI, PI); var rate := lerpf(13.0, 4.4, clampf(sp / 6.0, 0.0, 1.0)); turn = move_toward(turn, clampf(da * 9.0, -rate, rate), dt * 90.0); yaw += turn * dt
+	var al := cos(wrapf(atan2(dir.x, dir.z) - yaw, -PI, PI)); var goal := top * clampf(0.35 + 0.65 * al, 0.16, 1.0)
+	if al < -0.3 and sp > 2.4: goal = 0.4                 # turning right round at a run: plant the feet first
+	sp = move_toward(maxf(sp, minf(goal, 0.7)), goal, ((8.0 if sp < 3.5 else 4.6) if goal > sp else 12.0) * dt)
+	var f := Vector3(sin(yaw), 0, cos(yaw)); var was := hv.normalized() if hv.length() > 0.3 else f; if was.dot(f) < -0.9: was = f
+	return was.slerp(f, 1.0 - exp(-15.0 * dt)).normalized() * sp
+## Light things in the way get kicked aside, heavy ones stop you
+func _touching(hv: Vector3) -> void:
+	var F: PropField = Game.world.props if Game.world else null; if F == null or hv.length() < 0.5: return
+	var L := feet.touched.duplicate(); var f := hv.normalized(); var h := Game.ray(global_position + Vector3(0, 0.13, 0), global_position + Vector3(0, 0.13, 0) + f * (0.30 + hv.length() * 0.03), 8)
+	if h.size(): L.append([h.collider, h.rid, h.position, h.normal])                    # what the shins meet: small things on the ground
+	for c: Array in L:
+		if absf(c[3].y) > 0.6 or c[0] != F: continue
+		var K = F.kind_of(c[1]); if K == null or K.meta.phys != "loose" or float(K.meta.mass) > 45.0 or K.name in ["pallet", "mattress"]: continue
+		var m := float(K.meta.mass); var k := clampf(1.15 - m / 60.0, 0.35, 1.1); var n_ := F.loose.size(); F.smash(c[1], hv * k + Vector3.UP * 0.5 * k, c[2], true); if F.loose.size() > 0 and (F.loose.size() > n_ or n_ == F.max_loose): F.loose[-1].pass_by(self)
+		if Game.audio: Game.audio.at("knock" if K.meta.get("snd", "") != "metal" else "clang", c[2], -9.0 if hv.length() < 3.0 else -4.0)
+		var left_ := 1.0 - clampf(m / 70.0, 0.05, 0.5); velocity.x = hv.x * left_; velocity.z = hv.z * left_
+		if m > 14.0 and hv.length() > 3.0: rig.upper().jolt(Vector3(0, 0, -1), 0.45, true)
+		return
+## Other people are solid: a walk nudges them aside, a run throws them off their stride, a sprint knocks them over
+func _jostle(dt: float, hv: Vector3) -> void:
+	push_t -= dt; if Game.crowd == null or down: return
+	for p: Ped in Game.crowd.peds:
+		var d := p.global_position - global_position
+		if absf(d.x) > 0.6 or absf(d.z) > 0.6 or absf(d.y) > 1.3 or p.state in [Ped.DEAD, Ped.DOWN, Ped.RIDE] or p == victim: continue
+		d.y = 0.0; var l := d.length(); if l > 0.54: continue
+		var n := d / l if l > 0.02 else Vector3(sin(yaw), 0, cos(yaw)); var hard := (hv - Vector3(p.vel.x, 0, p.vel.z)).dot(n); var fixed: bool = p.keep or p.state == Ped.SCENE or p.tag == "keeper" or p.act == "up"
+		if p.foe == self and p.state == Ped.FIGHT or mo != "" and hard < 3.0: continue           # fighters keep their own distance
+		if not fixed: p._shove(n * (0.54 - l) * 0.7)
+		feet.shift(-n * (0.54 - l) * (1.0 if fixed else 0.3)); var into := maxf(hv.dot(n), 0.0)
+		if into > 0.0: var sd := Vector3(-n.z, 0, n.x); velocity += sd * (1.0 if hv.dot(sd) >= 0.0 else -1.0) * into * 0.55 - n * into * (1.0 if fixed else 0.35)       # and round them
+		if hard < 1.0 or push_t > 0.0 or fixed: continue
+		push_t = 0.7; var q := Basis(Vector3.UP, -p.yaw) * n; var me := Basis(Vector3.UP, -yaw) * -n; rig.upper().jolt(me, clampf(hard * 0.14, 0.2, 0.9)); if cam: cam.add_shake(clampf(hard * 0.05, 0.0, 0.3))
+		if Game.audio: Game.audio.at("drop" if hard > 4.3 else "punch", (p.chest() + eye()) * 0.5, -13.0 + minf(hard, 6.0) * 1.3, 0.85)
+		if hard < 2.5:
+			p.rig.upper().jolt(q, 0.5); p.wary = 5.0; if randf() < 0.5: p.say("bump")
+		elif hard < 4.5 or p.hp0 > 90.0 or randf() < 0.3: velocity *= 0.6; p.perform("stagger" if q.z < -0.5 else ("hit_b" if q.z > 0.5 else ("hit_l" if q.x < 0.0 else "hit_r")), 0.0, 0.07); p.rig.upper().jolt(q, 0.8); p.shoved(self, false)
+		else: velocity *= 0.4; p.knock(n * hard * 0.62 + Vector3.UP * 0.7); p.shoved(self, true); if Game.audio: Game.audio.cry(self, "effort", 0.8)
+		return
 func _land() -> void:
 	var v := -fall_v; fall_v = 0.0
 	if v > 13.0: damage((v - 12.0) * 9.0, global_position, Vector3(0, -1, 0), null, "fall")
 	if hp <= 0.0: return
 	if v > 9.0 and speed > 2.0: act = "roll"; act_t = Rig.length("roll"); rig.play("roll", 0.08, 1.0, true)
 	elif v > 5.0: act = "land"; act_t = 0.34; rig.play("land", 0.06, 1.0, true)
-	if Game.audio: Game.audio.step(global_position, 1.6)
+	if Game.audio:
+		Game.audio.step(global_position, 1.6)
+		if v > 7.0: Game.audio.at("drop", global_position, -6.0); Game.audio.cry(self, "ugh", 0.8)
+var lean_ := Vector2.ZERO; var pace_ := 0.0
 func _anim_foot(dt: float, hv: Vector3) -> void:
-	lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); rig.position.y = lift; var u := rig.upper()
+	lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); rig.position.y = lift; var u := rig.upper(); var sky := air > 0.12 or not feet.on and rig.clip in ["jump", "leap"]; var on := not sky; var f := Vector3(sin(yaw), 0, cos(yaw)); var a := (hv.dot(f) - pace_) / maxf(dt, 0.001); pace_ = hv.dot(f)
+	var tip := Vector2(clampf(a * 0.013, -0.13, 0.12) + clampf(speed - 3.0, 0.0, 3.0) * 0.016, clampf(turn * speed * 0.0105, -0.20, 0.20)) if on and mo == "" and act == "" else Vector2.ZERO; lean_ = lean_.lerp(tip, 1.0 - exp(-8.0 * dt)); rig.rotation = Vector3(lean_.x, 0, -lean_.y); u.plant(dt, on and mo == "" and act != "roll", global_position.y + rig.position.y)
 	if act_t > 0.0:
 		act_t -= dt
 		if act_t <= 0.0: act = ""; mo = ""
 	if act in ["roll", "land"] or (act != "" and act_t > 0.0): pass
-	elif air > 0.12:
+	elif sky:
 		if not (rig.clip in ["jump", "leap"]) or rig.done(): rig.play("fall", 0.25)
 	elif aiming and speed > 0.3:
 		var l := Basis(Vector3.UP, -yaw) * hv; var c := "walk"
@@ -123,7 +178,7 @@ func _anim_foot(dt: float, hv: Vector3) -> void:
 	else: u.gaze = Vector3.INF
 func armed_long() -> bool: return gun_out() and Game.arms.INFO[gun].get("two", false)
 func _swim(dt: float, dir: Vector3, mag: float) -> void:
-	var tv := dir * (1.6 if not input.is_down("run") else 2.4); velocity = velocity.lerp(Vector3(tv.x, (-0.42 - global_position.y) * 3.0, tv.z), 1.0 - exp(-3.0 * dt)); speed = Vector2(velocity.x, velocity.z).length(); wet = 1.0; move_and_slide(); air = 0; fall_v = 0
+	var tv := dir * (1.6 if not input.is_down("run") else 2.4); velocity = velocity.lerp(Vector3(tv.x, (-0.42 - global_position.y) * 3.0, tv.z), 1.0 - exp(-3.0 * dt)); speed = Vector2(velocity.x, velocity.z).length(); wet = 1.0; feet.drift(dt); air = 0; fall_v = 0
 	if mag > 0.05: want = atan2(dir.x, dir.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-4.0 * dt)); rotation.y = yaw
 	if speed > 0.5: rig.play("swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.30, 0.1)
 	else: rig.play("tread", 0.4); rig.position.y = lerpf(rig.position.y, 0.0, 0.1)
@@ -195,12 +250,12 @@ func _weapons(dt: float) -> void:
 				if Game.audio: Game.audio.at("click", global_position)
 	elif I.kind == "throw":
 		if input.take("fire") and throwing <= 0.0 and g.ammo > 0: throwing = 0.95; want = cam.yaw; yaw = want; rig.upper().play("throw", 0.08, false, 1.0, true)
-	elif is_on_floor() and (act == "" or (act == "strike" and swing.size() and swing[3] and swing[1] < -(0.10 + 0.05 * Brawl.weight(swing[0])))) and input.take("fire"): guard = false; _strike(I)
+	elif feet.on and (act == "" or (act == "strike" and swing.size() and swing[3] and swing[1] < -(0.10 + 0.05 * Brawl.weight(swing[0])))) and input.take("fire"): guard = false; _strike(I)
 func _throw_dir() -> Vector3: var d: Vector3 = cam.aim_ray()[1]; return (d + Vector3.UP * 0.32).normalized()
 func reload() -> void:
 	if reload_t > 0.0: return
 	var I: Dictionary = Game.arms.INFO[gun]; reload_t = Rig.length("rreload" if I.get("two", false) else "reload") * float(I.get("rl", 1.0)); rig.upper().play("rreload" if I.get("two", false) else "reload", 0.12, false, 1.0 / float(I.get("rl", 1.0)), true)
-	if Game.audio: Game.audio.at("reload", global_position)
+	if Game.audio: Game.audio.reload(gun, global_position)
 func _shoot(I: Dictionary, g: Dictionary) -> void:
 	g.mag -= 1; fire_t = I.rate; noise = 2.5; stats.shots += 1; var r := cam.aim_ray(); var o: Vector3 = r[0]; var d: Vector3 = r[1]; var hit := Game.ray(o + d * 1.0, o + d * 220.0, 1 | 2 | 4 | 8 | 32, [get_rid()]); var tgt: Vector3 = hit.position if hit.size() else o + d * 220.0
 	var as_: Vector3 = Game.arms.assist(o, d, self) if auto_aim else Vector3.INF
@@ -238,7 +293,7 @@ func _strike(_I: Dictionary) -> void:
 	act = "strike"; act_t = Rig.length(c); stamina = maxf(stamina - (3.0 if Brawl.weight(c) < 2 else 6.0), 0.0); rig.play(c, 0.07, 1.0, true); rig.upper().stop(0.05)
 	if Game.audio:
 		Game.audio.at("whoosh", global_position + Vector3(0, 1.2, 0), 2.0 if bat else -1.0, 0.8 if bat else randf_range(0.95, 1.15))
-		if Brawl.weight(c) == 2 and randf() < 0.5: Game.audio.grunt(self, 5.0)
+		if randf() < [0.22, 0.45, 0.85][Brawl.weight(c)]: Game.audio.cry(self, "effort", 0.6)
 ## Speed over the ground while a whole-body clip has the say
 func _motion(dt: float) -> Vector3:
 	if rig.stop_t > 0.0: return Vector3.ZERO
@@ -306,6 +361,7 @@ func _show_gun() -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	if rig and rig.mod: rig.mod.ik_on = false
 	if gun != "fist" and Game.arms and rig and (not seated() or db_t > 0.0): gun_node = Game.arms.equip(rig, gun)
+	if gun_node and faded: gun_node.visible = false
 # ------------------------------------------------------------------ vehicles
 func nearest_car(r := 4.6) -> Vehicle:
 	var b: Vehicle = null; var bd := r
@@ -329,10 +385,9 @@ func _enter(dt: float) -> void:
 	var v := target_car
 	if v == null or not is_instance_valid(v) or v.mode == Vehicle.OFF or (v.dead and act != "in"): _break_off(); return
 	if act == "goto":
-		act_t -= dt; var d := _way(v) - global_position; d.y = 0; velocity = d.normalized() * minf(4.2, d.length() * 6.0); velocity.y = -2.0; speed = Vector2(velocity.x, velocity.z).length()
+		act_t -= dt; var d := _way(v) - global_position; d.y = 0; velocity = d.normalized() * minf(4.2, d.length() * 6.0); speed = Vector2(velocity.x, velocity.z).length()
 		if speed > 0.3: want = atan2(d.x, d.z); yaw = lerp_angle(yaw, want, 0.25); rotation.y = yaw
-		move_and_slide()
-		if is_on_floor() and speed > 0.4: _step(Vector3(velocity.x, 0, velocity.z), dt)
+		feet.go(dt); lift -= feet.step
 		act = ""; _anim_foot(dt, velocity); act = "goto"
 		if input.move.length() > 0.6 and act_t < 1.9:
 			state = FOOT; act = ""
@@ -484,7 +539,7 @@ func _driveby(dt: float) -> void:
 	if reload_t > 0.0:
 		reload_t -= dt
 		if reload_t <= 0.0: var n: int = mini(I.mag - g.mag, g.ammo); g.mag += n; g.ammo -= n
-	elif g.mag == 0 and g.ammo > 0: reload_t = 1.5; if Game.audio: Game.audio.at("reload", global_position)
+	elif g.mag == 0 and g.ammo > 0: reload_t = 1.5; if Game.audio: Game.audio.reload(gun, global_position)
 	var pull: bool = input.is_down("fire") if I.get("auto", false) else input.take("fire"); var m := rig.upper()
 	if pull: db_t = 1.4; if gun_node == null: _show_gun()
 	if db_t <= 0.0:
@@ -541,8 +596,12 @@ func ride(v: Vehicle, i := 2) -> void:
 	if rig.get_parent(): rig.get_parent().remove_child(rig)
 	v.vis.add_child(rig); rig.transform = Transform3D(Basis(), v.seat(i)); rig.play("ride", 0.0); rig.upper().stop(0.0)
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
-func car_hit(dv: float, _other: Object) -> void:
+var slowed := -99.0
+func car_hit(dv: float, _other: Object, at := Vector3.INF) -> void:
 	if cam: cam.add_shake(clampf(dv * 0.09, 0.05, 1.0))
+	if car and dv > 1.6 and at != Vector3.INF:
+		var d := at - car.global_position; d.y = 0.0; d = d.normalized(); rig.upper().jolt(car.global_basis.inverse() * d, clampf(dv * 0.11, 0.2, 1.3)); if cam: cam.punch(d * clampf(dv, 0.0, 14.0) * 0.9, clampf(dv * 0.12, 0.2, 1.4))
+	if dv > 11.0 and car and Game.time - slowed > 6.0: slowed = Game.time; Game.slow(0.32, 0.20)
 	if dv > 6.0 and car: damage((dv - 6.0) * 2.6 * (2.0 if car.kind == "bike" else 1.0), global_position, Vector3.ZERO, null, "crash")
 	if car and car.kind == "bike" and dv > 7.5 and state == CAR: leave_car(true); knock(vel() * 0.6 + Vector3.UP * 3.0 + Vector3(sin(yaw), 0, cos(yaw)) * dv * 0.6)
 	if Game.mobile: Input.vibrate_handheld(int(clampf(dv * 14.0, 20, 180)))
@@ -562,7 +621,10 @@ func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bul
 			"blunt": if n > 7.0 and hp < max_hp * 0.8 and Brawl.has(blow) and Brawl.zone(blow) == "head": rig.wound("head", Vector3(randf_range(-0.03, 0.03), randf_range(0.03, 0.11), 0.09), randf_range(0.030, 0.050), 0, 4.0)
 			"car", "blast", "fall": for i in 2: rig.wound(["head", "spine2", "thigh_l", "farm_r", "spine3"][randi() % 5], Vector3(randf_range(-0.04, 0.04), randf_range(0.0, 0.10), 0.08), randf_range(0.04, 0.08), 0, 3.0)
 		rig.fx(wet, clampf(0.55 - hp / max_hp, 0.0, 0.32))
-	if Game.audio and how != "crash": Game.audio.grunt(self, n)
+	if Game.audio and n > 2.5:
+		if how == "bullet": Game.audio.at("gore", at, -5.0, 1.12)
+		if hp > 0.0: Game.audio.cry(self, "ow" if n > 13.0 or how in ["bullet", "blast", "fire"] else "ugh", 0.45)
+		else: Game.audio.cry(self, "die", 0.0)
 	if hp <= 0.0: _die(push * (1.6 if blow != "" else 1.0), how)
 	elif blow != "": _reel(blow, push)
 	elif on_foot() and state == FOOT and (push.length() > 5.5 and how in ["blast", "car", "blunt"]): knock(push)

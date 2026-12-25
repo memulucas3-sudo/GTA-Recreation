@@ -14,8 +14,8 @@ func _init() -> void:
 func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
-	else: rig.dress(lk)
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
+	else: rig.dress(lk); rig.sk.reset_bone_poses()
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk"); remove_meta("sore")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; solid(); rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -32,9 +32,17 @@ func dead() -> bool: return state == DEAD
 func hurting() -> bool: return lame or hp < hp0 * 0.35
 func busy() -> bool: return state in [DOWN, DEAD, RIDE, SCENE]
 func chest() -> Vector3: return global_position + Vector3(0, 1.25 if state != COWER and not _low else (0.6 if state == COWER else 0.85), 0)
+## what comes out of the throat before, or instead of, words: [cry, how often]
+const CRY := {"scream": ["yell", 0.55], "help": ["yell", 0.25], "pain": ["ow", 0.55], "shot": ["ow", 0.5], "die": ["die", 0.72], "moan": ["ugh", 0.35]}
 func say(kind: String, force := false) -> void:
-	var now := Time.get_ticks_msec() * 0.001; if now - last_said < 2.5 and not force: return
+	var now := Time.get_ticks_msec() * 0.001
+	if now - last_said < 2.5 and not force:
+		if kind in ["pain", "shot"] and Game.audio: Game.audio.cry(self, "ugh", 0.55)
+		return
 	last_said = now
+	if CRY.has(kind) and Game.audio and randf() < CRY[kind][1]:
+		var n: float = Game.audio.cry(self, CRY[kind][0], 0.0)
+		if n > 0.0: speak = n; return
 	tell(Lines.pick(kind, look))
 func hushed() -> float: return Time.get_ticks_msec() * 0.001 - last_said
 ## Say one particular line: [text, clip name]
@@ -135,7 +143,9 @@ func perform(c: String, secs := 0.0, fade := 0.07) -> void: mo = c; mo_t = 0.0; 
 ## Throws a blow at somebody; it lands when the clip says so, if they are still there
 func strike(c: String, at: Node3D) -> void:
 	var d := Brawl.spot(at, global_position) - global_position; d.y = 0.0; want = atan2(d.x, d.z); perform(c); striking = true; mark = at; mo_w = Brawl.warp(c, d.length()); vel = Vector3.ZERO; rig.upper().stop(0.06)
-	if Game.audio: Game.audio.at("whoosh", chest(), 1.0 if gun != "" else -2.0, 0.8 if gun != "" else randf_range(0.95, 1.15))
+	if Game.audio:
+		Game.audio.at("whoosh", chest(), 1.0 if gun != "" else -2.0, 0.8 if gun != "" else randf_range(0.95, 1.15))
+		if randf() < [0.2, 0.4, 0.75][Brawl.weight(c)]: Game.audio.cry(self, "effort", 0.8)
 func _motion(dt: float) -> void:
 	if rig.stop_t > 0.0: return
 	var t1 := mo_t + dt; var h := Rig.hit_at(mo) if striking else 99.0; var d := rig.way_step(mo, mo_t, t1, yaw)
@@ -286,7 +296,7 @@ func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bul
 	hp = maxf(hp - n * k, floor_hp); hurt_at = age
 	if how == "bullet" and Game.fx:
 		Game.fx.gore(at, push, 2.4 if k > 2.0 else 1.1)
-		if k > 2.0 and hp <= 0.0 and Game.audio: Game.audio.at("gore", at, 0.0)
+		if Game.audio: Game.audio.at("gore", at, 0.0 if k > 2.0 else -5.0, 1.0 if k > 2.0 else 1.15)
 	elif Brawl.has(blow):
 		var bat: bool = Brawl.BLOW[blow][4] == "bat"
 		if Brawl.zone(blow) != "gut" and (hp < hp0 * 0.78 or bat): rig.wound("head", Vector3(randf_range(-0.045, 0.045), randf_range(0.02, 0.13), 0.085), randf_range(0.035, 0.055) * (1.35 if bat else 1.0), 0, 3.0)
@@ -294,10 +304,13 @@ func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bul
 	rig.fx(0.0, clampf(0.60 - hp / hp0, 0.0, 0.40), 1.0 if how == "blast" or how == "fire" else 0.0)
 	if by == Game.player and Game.law: Game.law.crime("assault" if hp > 0 else "kill", global_position, self)
 	if by == Game.player and Game.hud and how in ["bullet", "blunt", "blade", "blast"]: Game.hud.hitmark(hp <= 0.0)
+	if by == Game.player and hp > 0.0:
+		if room >= 0 and Game.rooms: Game.rooms.hurt(self)
+		if has_meta("sore"): var c: Callable = get_meta("sore"); c.call(self)
 	var l := Basis(Vector3.UP, -yaw) * Vector3(push.x, 0, push.z).normalized() if push.length() > 0.05 else Vector3(0, 0, -1)
 	if hp <= 0.0: die(push * (1.2 if blow != "" else 1.0), by)
 	elif state == DOWN:
-		rig.upper().jolt(l, 0.7); lie_t += 0.7; say("shot" if how == "bullet" else "pain")
+		rig.upper().jolt(l, 0.7); lie_t = maxf(lie_t, minf(lie_t + 0.7, 2.6)); say("shot" if how == "bullet" else "pain")
 		if ragd is Ragdoll: ragd.kick(at, push * 1.2)
 	elif how in ["car", "blast"] or blow == "" and push.length() > 5.0: knock(push)
 	elif state != RIDE and state != SCENE:
@@ -306,8 +319,8 @@ func damage(n: float, at: Vector3, push: Vector3, by: Object = null, how := "bul
 		elif how == "bullet": _shot(part, push, l, n * k)
 		else: rig.upper().jolt(l, 0.6)
 	if hp > 0.0 and team == "civ" and by: _react(by)
-	if by and hp > 0 and team != "civ":
-		foe = by
+	if by and hp > 0 and team != "civ" and _who(by):
+		foe = _who(by)
 		if state in [STAND, WALK, TALK, WAIT, GOTO]: state = CHASE
 ## A blow: heavier ones and tired bodies go down, the rest throws you off your feet for a few steps
 func _reel(c: String, push: Vector3, l: Vector3) -> void:
@@ -330,8 +343,20 @@ func _shot(part: String, push: Vector3, l: Vector3, n: float) -> void:
 	if n > 45.0 and randf() < 0.5: knock(push * 1.1); return
 	if poise > 0.0: return
 	perform("hit_b" if l.z > 0.3 else ("hit_g" if gutshot and randf() < 0.6 else "hit_f"), 0.42 if n < 30.0 else 0.0, 0.05); poise = 0.7; hurt_t = mo_len
+## Run into by somebody: swear at them, square up to them, or get away
+func shoved(by: Node3D, hard: bool) -> void:
+	wary = 6.0
+	if team in ["police", "ally"] or keep:
+		say("bump", true); if team == "police" and hard and Game.law: Game.law.crime("assault", global_position, self)
+	elif hard and brave > 0.6 or brave > 0.86: foe = by; if state != DOWN: state = CHASE
+	if team == "civ": say("angry" if hard or randf() < 0.4 else "bump", true)
+## Nobody fights a car: it is the person at the wheel they are after
+static func _who(by: Object) -> Object:
+	if by is Vehicle: by = by.driver
+	return by if by is Player or by is Ped else null
 func _react(by: Object) -> void:
-	if state == DOWN: foe = by; return
+	if state == DOWN: foe = _who(by); return
+	by = _who(by) if by is Vehicle and by.driver else by
 	if brave > 0.72 and by == Game.player and Game.player.gun_out() == false: foe = by; state = CHASE; say("angry", true)
 	else: scare((by as Node3D).global_position if by is Node3D else global_position, 1.3)
 func knock(push: Vector3) -> void:
@@ -357,7 +382,7 @@ func drop_gun() -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 # ------------------------------------------------------------------ animation
 func _process(dt: float) -> void:
-	if state == DEAD and ragd == null and age > 1.0 and rig.done(): return
+	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.set_lod(0 if e < 11.0 else (1 if e < 30.0 else 2)); return
 	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.set_lod(0 if d < 11.0 else (1 if d < 30.0 else 2))
 	if state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
 		var v := Vector2(vel.x, vel.z).length()

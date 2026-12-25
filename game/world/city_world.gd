@@ -26,6 +26,7 @@ func setup() -> void:
 			if m == far.ground[i]: far_ground[c] = mi; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_far_trees(); _lamps(); _water(); _grass()
 func height(x: float, z: float) -> float:
+	if x > -1062.0 and x < -1059.0 and z > -603.0 and z < 655.0: x = -1062.0 if x < -1060.0 else -1059.0          # the quay wall is a clean edge, not a slope
 	var h := graph.height; var u := clampf((x + 1536.0) / 3.0, 0.0, 1023.99); var v := clampf((z + 1536.0) / 3.0, 0.0, 1023.99); var i := int(u); var j := int(v); var fx := u - i; var fz := v - j; var k := j * 1025 + i
 	return lerpf(lerpf(h[k], h[k + 1], fx), lerpf(h[k + 1025], h[k + 1026], fx), fz)
 var lamps: MultiMeshInstance3D; var lamp_at := {}

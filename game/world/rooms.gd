@@ -12,6 +12,7 @@ class Room:
 	var i := -1; var xf := Transform3D(); var inv := Transform3D(); var k := 1.0; var w := 5.0; var style := 0; var kind := ""; var sig := -1; var cell := Vector2i.ZERO; var first := 0; var quads := 0; var hole := 0; var poi := {}
 	var K: RoomKind; var F: RoomKind; var node: Node3D; var lv := 0; var d := 0.0; var parts: Array[Node3D] = []; var leaf: Node3D; var panes: Array[MeshInstance3D] = []; var broken := false; var open := 0.0; var turn := 1.0; var box := []; var h := 3.36
 	var keeper: Ped; var folk: Array[Ped] = []; var used := {}; var stay := {}; var wants := 0; var staffed := false; var mood := 0; var fright := 0.0; var calm := 0.0
+	var shut := false; var bare := false; var glass := 0; var tape: Node3D            # closed after a killing; taped and dark; 0 whole windows 1 gaping 2 boards
 	func at(p: Vector3) -> Vector3: var l := inv * p; return Vector3(l.x / k, -l.z, l.y)            # room coordinates: to the right (out of 5), into the room, up
 	func spot(x: float, y: float, z := 0.0) -> Vector3: return xf * Vector3(x * k, z, -y)
 	func yaw(deg: float) -> float: return wrapf(xf.basis.get_euler().y + deg_to_rad(deg), -PI, PI)
@@ -24,7 +25,7 @@ class Room:
 const NAMES := ["The Gull & Anchor", "Ropewalk Records", "Maren Deli", "Copperline Coffee", "Tidewell Pharmacy", "Brandt Motors", "Osei's Kitchen", "Night Heron", "Fathom Gym", "Lantern Laundry", "Sable & Finch", "Hook Line Bait", "Pilot Pawn", "Ledger Bank", "Cormorant Cinema", "Orrery Books", "Quill Print Co.", "Saffron House", "Blue Door Hostel", "Strand Arcade", "Kettle & Crumb", "Volt Electronics", "Juniper Florist", "Harbour Hardware", "Mariner's Rest", "Halyard Insurance", "Northlight Clinic", "Redline Tyres", "Kiln Street Boxing", "Moth & Flame", "Perch Burger", "Slab Pizza", "Noodle Pier", "Cinder BBQ", "Drift Surf Shop", "Salt Scoop", "Paper Lantern", "Key & Lock", "Gannet News", "Dockside Loans", "Beacon Stop 24h", "Bulwark Supply", "Quick Coat", "Thread Theory", "Calloway Tow & Salvage", "Port Maren Police", "St. Aldwyn Hospital", "Pell Maritime"]
 signal entered(R: Room)
 var rows: Array = []; var grid := {}; var hole_at := PackedInt32Array(); var live := {}; var here: Room; var reach := 32.0; var close := 12.5; var most := 14; var people := 8; var enabled := true
-var res_ := {}; var nets := {}; var smashed := {}; var robbed := {}; var todo: Array = []; var _t := 0.0; var _ft := 1.0; var _vt := 9.0
+var res_ := {}; var nets := {}; var past := Past.new(); var robbed := {}; var todo: Array = []; var _t := 0.0; var _ft := 1.0; var _vt := 9.0
 func _ready() -> void:
 	rows = Game.nav.g.places.get("shops", []); var off := {}
 	for i in rows.size():
@@ -71,7 +72,9 @@ func _scan() -> void:
 	L.sort(); if L.size() > most: L.resize(most)
 	var keep := {}; todo.clear()
 	for q: Array in L: keep[q[1]] = q[0]
-	for R: Room in live.values(): if not keep.has(R.i): _drop(R)
+	for R: Room in live.values():
+		if not keep.has(R.i): _drop(R)
+		elif here != R and past.of.has(R.i) and (R.shut != past.shut(R.i) or R.bare != past.bare(R.i) or R.glass != past.glass(R.i)) and (R.d > 20.0 or not Game.crowd._seen(R.door())): _drop(R)          # time has passed: next look it stands there changed
 	for q: Array in L:
 		if live.has(q[1]): live[q[1]].d = q[0]
 		var lv: int = live[q[1]].lv if live.has(q[1]) else 0; var want := 2 if q[0] < close + (2.5 if lv == 2 else 0.0) else 1
@@ -86,15 +89,19 @@ func _make(i: int) -> Room:
 	R.K = res(R.kind + "_" + STYLE[R.style]); R.F = res("front_" + STYLE[R.style]); R.h = R.K.meta.h; live[i] = R
 	if s[12] != "":
 		for q: Dictionary in Game.nav.all_(): if q.name == s[12] and Vector2(float(s[0]) - float(q.x), float(s[2]) - float(q.z)).length() < 40.0: R.poi = q
-	if smashed.has(i) and Game.time - float(smashed[i]) > 150.0: smashed.erase(i)
-	R.broken = smashed.has(i); R.node = Node3D.new(); R.node.transform = R.xf; R.node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(R.node); _paint(R, false)
+	past.settle(i); R.shut = past.shut(i); R.bare = past.bare(i); R.glass = past.glass(i); R.broken = R.glass > 0; R.node = Node3D.new(); R.node.transform = R.xf; R.node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(R.node); _paint(R, false)
 	var m := R.spot(2.5, 4.05); var f := R.xf.basis.z; var l: Array = R.K.meta.light; R.box = [Vector2(m.x, m.z), Vector2(f.x, f.z), 3.95, 2.4 * R.k, m.y - 0.3, m.y + R.h, Vector3(l[0], l[1], l[2]), 0.0, i]
-	var hr: float = Game.sky.hour; var tod := 1.0 if hr > 7.5 and hr < 22.0 else (1.0 if R.kind in ["bar", "arcade", "diner"] and (hr > 20.0 or hr < 3.0) else 0.25); var n: int = GUESTS[R.kind]; R.wants = int(round(randf_range(0.45, 1.0) * n * tod * (0.6 if R.kind == "bar" and hr < 17.0 and hr > 5.0 else 1.0))); return R
+	var hr: float = Game.sky.hour; var tod := 1.0 if hr > 7.5 and hr < 22.0 else (1.0 if R.kind in ["bar", "arcade", "diner"] and (hr > 20.0 or hr < 3.0) else 0.25); var n: int = GUESTS[R.kind]; R.wants = int(round(randf_range(0.45, 1.0) * n * tod * (0.6 if R.kind == "bar" and hr < 17.0 and hr > 5.0 else 1.0)))
+	if R.shut: R.wants = 0
+	if R.bare: R.box[6] = (R.box[6] as Vector3) * 0.16
+	return R
 ## Level 1 = from across the street, 2 = near enough to walk in
 func _dress(R: Room, lv: int) -> void:
 	for n in R.parts: n.queue_free()
-	R.parts.clear(); R.panes.clear(); R.leaf = null; var q: float = R.w / float(R.F.meta.w); var full := lv == 2
-	_mesh(R, R.K.mesh if full else R.K.low, R.k); if full: _mesh(R, R.K.glass, R.k)
+	R.parts.clear(); R.panes.clear(); R.leaf = null; R.tape = null; var q: float = R.w / float(R.F.meta.w); var full := lv == 2
+	var rm := _mesh(R, R.K.mesh if full else R.K.low, R.k); if full: _mesh(R, R.K.glass, R.k)
+	if R.bare: rm.material_override = Past.dark()
+	if R.shut or R.glass == 2: _traces(R, full)
 	_mesh(R, R.F.mesh if full else R.F.low, q, full); var g := _mesh(R, R.F.glass if full else R.F.glass_low, q); if g: R.panes.append(g); g.visible = not R.broken
 	if full:
 		var hi: Array = R.F.meta.hinge; R.leaf = Node3D.new(); R.leaf.position = Vector3(float(hi[0]) * q, 0, -float(hi[1])); R.node.add_child(R.leaf); R.parts.append(R.leaf)
@@ -103,6 +110,26 @@ func _dress(R: Room, lv: int) -> void:
 		if R.lv != 2: _counter(R)
 	elif R.lv == 2: _uncounter(R)
 	R.lv = lv
+## What a crime leaves behind: tape across the door, boards over the windows, markers and stains on the floor
+func _traces(R: Room, full: bool) -> void:
+	if R.glass == 2: _mesh(R, Past.boards(R.F.meta.win if R.F.meta.win.size() else [R.F.meta.door], R.w / float(R.F.meta.w), R.i), 1.0, true)
+	if not R.bare: return
+	var q: Dictionary = past.of[R.i]; var W: Array = WAY[R.style]
+	R.tape = _mesh(R, Past.tape(float(W[0]) * R.k, float(W[1]) * R.k, q.get("torn", false)), 1.0, true)
+	if not full: return
+	var L := []; var n := 0
+	for a: Array in q.get("spots", []):
+		var p := Vector3(a[0], a[1], a[2]); var l := R.inv * p; if not R.has(p, 0.2): continue
+		if Game.fx and Game.fx.gore_k > 0.0 and not _stained(a): Game.fx.decal(p, Vector3.UP, float(a[3]) * 1.02, Fx.blot(p), Color(1.9, 12.0, 12.0, 0.92), Fx.spin(p), 0.0, 0.85); a[4] = Game.fx.laid
+		for k in 2: if L.size() < 4: var t := R.i * 1.7 + n * 2.1 + k * 2.6; var g := l + Vector3(sin(t), 0, cos(t)) * (0.62 + 0.2 * k); g.x = clampf(g.x, 0.35 * R.k, 4.65 * R.k); g.z = clampf(g.z, -7.4, -0.6); g.y = 0.004; L.append([g, atan2(R.w * 0.5 - g.x, -0.4 - g.z)])
+		n += 1
+	if L.size(): var m := _mesh(R, Past.markers(L), 1.0); m.material_override = null
+## Somebody walks through the tape: it snaps and hangs from the frame on both sides
+func _rip(R: Room) -> void:
+	past.of[R.i].torn = true; R.tape.queue_free(); R.parts.erase(R.tape); var W: Array = WAY[R.style]; R.tape = _mesh(R, Past.tape(float(W[0]) * R.k, float(W[1]) * R.k, true), 1.0, true)
+	if Game.audio: Game.audio.at("flutter", R.spot(R.mid(), 0.0, 1.1), 6.0, 1.7); Game.audio.at("clothes" if Game.audio.lib.has("clothes") else "whoosh", R.spot(R.mid(), 0.0, 1.1), -6.0, 1.5)
+	Game.law.crime("vandal", R.door())
+func _stained(a: Array) -> bool: return a.size() > 4 and int(a[4]) > 0 and Game.fx.laid - int(a[4]) < Game.fx.ND - 20 and Game.fx.laid >= int(a[4])
 ## What the gun shop sells hangs on the wall behind the counter: name, middle across the room, height
 const WALL := [["launcher", 2.15, 2.20], ["marksman", 3.60, 2.20], ["rifle", 1.98, 1.86], ["shotgun", 3.05, 1.86], ["smg", 3.98, 1.86], ["revolver", 1.70, 1.52], ["smg", 2.30, 1.52], ["pistol", 2.92, 1.52], ["pistol", 3.28, 1.52], ["rifle", 4.0, 1.52]]
 func _wall(R: Room) -> void:
@@ -115,9 +142,9 @@ func _mesh(R: Room, m: ArrayMesh, sx: float, shade := false) -> MeshInstance3D:
 func _drop(R: Room) -> void:
 	for p in R.folk.duplicate():
 		if not is_instance_valid(p) or p.room != R.i or not Game.crowd.peds.has(p): continue
+		if p.state == Ped.DEAD or p == R.keeper or R.has(p.global_position, 0.4): Game.crowd.remove(p); continue
 		p.room = -1; p.snug = false
-		if p == R.keeper or R.has(p.global_position, 0.4): Game.crowd.remove(p)
-		elif p.state == Ped.GOTO: var i: int = Game.nav.near_walk(p.global_position); if i >= 0: p.on_done = Callable(); p.act = ""; p.start_walk(i)
+		if p.state == Ped.GOTO: var i: int = Game.nav.near_walk(p.global_position); if i >= 0: p.on_done = Callable(); p.act = ""; p.start_walk(i)
 	if R.lv == 2: _uncounter(R)
 	_paint(R, true); R.node.queue_free(); live.erase(R.i)
 	if here == R: here = null
@@ -144,6 +171,7 @@ func _doors(dt: float) -> void:
 			if absf(p.x - d.x) + absf(p.z - d.z) > 3.0: continue
 			var l := R.at(p); if absf(l.x - m) * R.k < 0.85 and l.y > -1.30 and l.y < float(WAY[R.style][3]) + 1.15 and absf(l.z) < 1.3: side = 1.0 if l.y < float(WAY[R.style][3]) * 0.6 else -1.0; break
 		if side != 0.0 and R.open <= 0.01: R.turn = side; if Game.audio: Game.audio.at("shopdoor", d); if R.kind not in ["flat", "lobby", "office", "gym", "bank", "arcade"]: Game.audio.at("shopbell", d)
+		if R.tape and P.on_foot() and not past.of.get(R.i, {}).get("torn", true): var u := R.at(P.global_position); if absf(u.x - m) * R.k < 0.75 and u.y > -0.42 and u.y < 1.2 and absf(u.z) < 1.0: _rip(R)
 		var was := R.open; R.open = move_toward(R.open, 1.0 if side != 0.0 else 0.0, dt * (3.4 if side != 0.0 else 1.5))
 		if R.open != was: R.leaf.rotation.y = R.turn * 1.5 * smoothstep(0.0, 1.0, R.open)
 # ------------------------------------------------------------------ finding a way between the furniture
@@ -210,7 +238,7 @@ func _folk() -> void:
 	for R: Room in S:
 		if not Game.world.has_ground(R.door()): continue
 		if not R.staffed:
-			R.staffed = true; if R.K.meta.keeper == null or R.kind == "flat": continue
+			R.staffed = true; if R.K.meta.keeper == null or R.kind == "flat" or R.shut: continue
 			_keeper(R); return
 		if n >= people or R.wants <= 0: continue
 		R.wants -= 1; _guest(R); return
@@ -218,10 +246,11 @@ func _forget(R: Room, p: Ped) -> void:
 	R.stay.erase(p); for k in R.used.keys(): if R.used[k] == p: R.used.erase(k)
 	if R.keeper == p: R.keeper = null
 func _keeper(R: Room) -> void:
-	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var lk := Looks.police(R.i * 7 + 3) if cop else Looks.random(R.i * 7 + 3, Nav.district(R.door()))
+	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()))
 	if R.poi.get("name", "") == "Osei's Kitchen" and Game.story: lk = Game.story.look_of("mama")
 	var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)
-	p.brave = (0.9 if R.i % 3 != 1 else 0.1) if R.kind in ["guns", "bar", "pawn"] else (0.75 if R.i % 7 == 2 else 0.1); if cop: p.team = "police"; p.tag = ""
+	p.brave = (0.9 if (R.i + n) % 3 != 1 else 0.1) if R.kind in ["guns", "bar", "pawn"] else (0.75 if (R.i + n * 2) % 7 in ([2] if n == 0 else [2, 3, 5]) else 0.1); if cop: p.team = "police"; p.tag = ""
+	if R.poi.get("name", "") == "Osei's Kitchen": p.floor_hp = 1.0                    # Abena's mother gets up again
 func _at_post(R: Room, p: Ped) -> void:
 	if not is_instance_valid(p) or p.busy(): return
 	p.state = Ped.STAND; p.want = R.yaw(R.K.meta.keeper[2]); p.act = "wipe" if R.kind in ["bar", "cafe", "diner"] and randf() < 0.45 else (["idle", "idle_b", "idle_c"][randi() % 3] if p.look.sex == 1 else ["idle", "idle_f"][randi() % 2])
@@ -244,11 +273,21 @@ func _browse(R: Room, p: Ped, q: Array) -> void:
 func _go(p: Ped, w: PackedVector3Array, done: Callable) -> void: p.path = w; p.pi = 0; p.snug = true; p.act = ""; p.gait = randf_range(1.05, 1.25); p.state = Ped.GOTO; p.on_done = done; p.stuck = 0.0
 ## Somebody from the pavement walks in, has a look round, pays and goes
 func _visit() -> void:
-	var S := live.values().filter(func(R: Room) -> bool: return R.lv == 2 and R.mood == 0 and R.kind != "flat" and not R.broken); if S.is_empty(): return
-	var R: Room = S[randi() % S.size()]; var j := _free_place(R, false); if j < 0 or R.folk.size() > int(GUESTS[R.kind]) + 1: return
+	var S := live.values().filter(func(R: Room) -> bool: return R.lv == 2 and R.mood == 0 and R.kind != "flat" and not R.broken and not R.bare); if S.is_empty(): return
+	var R: Room = S[randi() % S.size()]
+	if R.shut: _found(R); return
+	var j := _free_place(R, false); if j < 0 or R.folk.size() > int(GUESTS[R.kind]) + 1: return
 	for p: Ped in Game.crowd.peds:
 		if p.state != Ped.WALK or p.team != "civ" or p.keep or p.room >= 0 or p.act != "" or p.global_position.distance_to(R.step()) > 14.0 or not p.clear_to(R.step()): continue
 		var q := _spot(R, j); p.room = R.i; R.folk.append(p); R.used[j] = p; var w := PackedVector3Array([R.step()]); w.append_array(way(R, R.step(), R.spot(q[0], q[1]))); _go(p, w, _browse.bind(R, p, q)); return
+## Somebody looks in and sees what lies there
+func _found(R: Room) -> void:
+	var q: Dictionary = past.of[R.i]; if q.get("seen", false) or here == R: return
+	for p: Ped in Game.crowd.peds:
+		if p.state != Ped.WALK or p.team != "civ" or p.keep or p.room >= 0 or p.act != "" or p.global_position.distance_to(R.step()) > 16.0 or not p.clear_to(R.step()): continue
+		q.seen = true; _go(p, PackedVector3Array([R.step(), R.spot(R.mid(), 0.75 + float(WAY[R.style][3]))]), func():
+			if not is_instance_valid(p) or p.busy(): return
+			p.snug = false; p.rig.upper().play("scared", 0.1, false); p.tell(Lines.pick("body", p.look)); p.fear = 1.0; p.scare(R.spot(2.5, 5.0), 1.6); Game.crowd.alarm(R.door(), 15.0, 0.7)); return
 func _leave(R: Room, p: Ped) -> void:
 	R.stay.erase(p); var D = R.K.meta.desk
 	if D != null and R.keeper and randf() < 0.6 and R.mood == 0: _go(p, way(R, p.global_position, R.spot(D[0], D[1])), _pay.bind(R, p)); return
@@ -281,12 +320,14 @@ func recovered(p: Ped) -> void:
 	else: _gone(R, p)
 # ------------------------------------------------------------------ robbery
 ## Somebody behind a counter has been frightened: hands up, or something from under the counter
-func spook(p: Ped, _from: Vector3) -> void:
+func spook(p: Ped, _from: Vector3, line := "") -> void:
 	var R: Room = live.get(p.room); if R == null or R.mood > 0: return
 	R.mood = 1; R.fright = 0.0; R.calm = 9.0
 	if p.brave > 0.6 and Game.player and here == R:                  # a second to see it coming: a threat, a hand under the counter, then whatever was lying there
-		R.mood = 4; p.tell(Lines.pick("angry", p.look)); p.rig.upper().play("pickup", 0.12, false, 0.9); p.vel = Vector3.ZERO; p.state = Ped.SCENE; p.act = ""; p.act_t = 1.15; p.on_done = _arms_up.bind(R, p); return
-	p.state = Ped.SURRENDER; p.act = ""; p.say("beg", true)
+		R.mood = 4; past.wronged(R); p.tell(Lines.pick(line if line else "angry", p.look)); p.rig.upper().play("pickup", 0.12, false, 0.9); p.vel = Vector3.ZERO; p.state = Ped.SCENE; p.act = ""; p.act_t = 1.15; p.on_done = _arms_up.bind(R, p); return
+	p.state = Ped.SURRENDER; p.act = ""
+	if line: p.tell(Lines.pick(line + "_f", p.look))
+	else: p.say("beg", true)
 func _arms_up(R: Room, p: Ped) -> void:
 	if not is_instance_valid(p) or p.room != R.i or p.state in [Ped.DEAD, Ped.DOWN]: return
 	var gun := R.kind in ["guns", "bar"]; p.arm("shotgun" if gun else "bat"); p.foe = Game.player; p.skill = 0.5; p.cd = 0.55; p.aim_acc = 0.0; p.state = Ped.CHASE
@@ -306,7 +347,7 @@ func _stickup(dt: float, R: Room) -> void:
 		if R.mood == 1 and R.fright > 1.7:
 			R.mood = 2; var day: int = Game.sky.day; var T: Array = TILL[R.kind]
 			if int(robbed.get(R.i, -99)) == day or T[1] == 0: K.tell(["There's nothing left in it!", ""]); return
-			robbed[R.i] = day; var n: int = randi_range(T[0], T[1]); K.rig.upper().play("give", 0.15, false); K.tell(Lines.pick("rob", K.look)); Game.law.crime("robbery", K.global_position, K); alarm(R); Game.arms.drop_cash(R.spot(R.K.meta.desk[0], R.K.meta.desk[1]), n)
+			robbed[R.i] = day; past.wronged(R); var n: int = randi_range(T[0], T[1]); K.rig.upper().play("give", 0.15, false); K.tell(Lines.pick("rob", K.look)); Game.law.crime("robbery", K.global_position, K); alarm(R); Game.arms.drop_cash(R.spot(R.K.meta.desk[0], R.K.meta.desk[1]), n)
 		if R.calm <= 0.0: R.mood = 3; R.calm = 14.0; K.state = Ped.COWER
 	elif R.mood == 3:
 		R.calm -= dt; if R.calm <= 0.0: R.mood = 0; if K.state == Ped.COWER: _at_post(R, K)
@@ -324,6 +365,7 @@ func pane(p: Vector3, v: Vector3, hard := true, by: Object = null) -> bool:
 		var s: float = 5.0 / float(R.F.meta.w)
 		for q: Array in R.F.meta.win + [R.F.meta.door]:
 			if l.x < float(q[0]) * s or l.x > float(q[2]) * s or l.z < float(q[1]) or l.z > float(q[3]): continue
+			if R.glass == 2: return false                 # boards
 			if hard and not R.broken: smash(R, v, by)
 			return true
 	return false
@@ -335,7 +377,7 @@ func sees(a: Vector3, b: Vector3) -> bool:
 	h = Game.ray(p, b, 1); return h.is_empty() or pane(h.position, d, false) and Game.ray(h.position + d * 0.42, b, 1).is_empty()
 func smash(R: Room, v: Vector3, by: Object = null) -> void:
 	if R.broken: return
-	R.broken = true; smashed[R.i] = Game.time; for g in R.panes: g.visible = false
+	R.broken = true; R.glass = 1; past.rec(R.i).glass = Past.now(); for g in R.panes: g.visible = false
 	var s: float = 5.0 / float(R.F.meta.w); var W: Array = R.F.meta.win if R.F.meta.win.size() else [R.F.meta.door]
 	for q: Array in W: for k in 7: if Game.fx: Game.fx.glass(R.spot(randf_range(q[0], q[2]) * s, 0.1, randf_range(q[1], q[3])), v.limit_length(1.0) * randf_range(0.5, 3.0))
 	if Game.audio: Game.audio.at("shatter", R.spot(2.5, 0.1, 1.5))
@@ -344,11 +386,18 @@ func smash(R: Room, v: Vector3, by: Object = null) -> void:
 ## A crash or a blast near by
 func shake(p: Vector3, r: float, v: Vector3, by: Object = null) -> void:
 	for R: Room in live.values(): var q := R.spot(2.5, 0.0, 1.5); if not R.broken and q.distance_to(p) < r + 1.6: smash(R, v if v.length() > 0.5 else (q - p).normalized() * 4.0, by)
+## Somebody has died: in a shop that is remembered (called by the crowd)
+func died(p: Ped) -> void: var R: Room = live.get(p.room); if R and (p == R.keeper or R.has(p.global_position, 0.3)): R.shut = true; past.died(R, p)
+## Where blood has been shed in a shop
+func hurt(p: Ped) -> void: var R: Room = live.get(p.room); if R and p == R.keeper: past.wronged(R)
+func stain(i: int, p: Vector3, w: float) -> void: if past.has(i, "t"): var S: Array = past.of[i].get_or_add("spots", []); if S.size() < 4: S.append([p.x, p.y, p.z, w, 0])
+func save() -> Dictionary: return {past = past.save(), robbed = robbed}
+func restore(d: Dictionary) -> void: past.restore(d.get("past", {})); robbed = d.get("robbed", {}).duplicate()
 # ------------------------------------------------------------------ counters, beds, lifts
 func _counter(R: Room) -> void:
-	var D = R.K.meta.desk; var q: Array = DESK[R.kind]; var A: Interact = Game.act; var ok := func() -> bool: return here == R and R.mood == 0 and (R.kind == "flat" or R.keeper != null and is_instance_valid(R.keeper) and R.keeper.state in [Ped.STAND, Ped.GOTO])
+	var D = R.K.meta.desk; var q: Array = DESK[R.kind]; var A: Interact = Game.act; var ok := func() -> bool: return here == R and R.mood == 0 and not past.knows(R) and (R.kind == "flat" or R.keeper != null and is_instance_valid(R.keeper) and R.keeper.state in [Ped.STAND, Ped.GOTO])
 	if D != null: A.spot("desk%d" % R.i, R.spot(D[0], D[1]), 1.45, Game.econ.label_of(R.poi, q[0]) if R.poi.size() else q[0], q[1], _serve.bind(R), {prio = 0.6, when = ok})
-	if D != null and R.kind not in ["flat", "lobby"]: A.spot("till%d" % R.i, R.spot(D[0], D[1]), 1.45, "Empty the till", "cash", _till.bind(R), {prio = 0.4, when = func() -> bool: return here == R and R.staffed and int(robbed.get(R.i, -99)) != int(Game.sky.day) and (R.keeper == null or not is_instance_valid(R.keeper) or R.keeper.state in [Ped.DEAD, Ped.DOWN])})
+	if D != null and R.kind not in ["flat", "lobby"]: A.spot("till%d" % R.i, R.spot(D[0], D[1]), 1.45, "Empty the till", "cash", _till.bind(R), {prio = 0.4, when = func() -> bool: return here == R and R.staffed and not R.bare and int(robbed.get(R.i, -99)) != int(Game.sky.day) and (R.keeper == null or not is_instance_valid(R.keeper) or R.keeper.state in [Ped.DEAD, Ped.DOWN])})
 	if R.kind == "lobby": A.spot("lift%d" % R.i, R.spot(4.25, 5.65), 1.35, "Lift to the roof", "arrow", _lift.bind(R), {prio = 0.6, when = func() -> bool: return here == R})
 	if R.kind == "flat" and R.poi.size():
 		var mine := func() -> bool: return here == R and Game.econ.own.has(R.poi.name)
@@ -359,7 +408,7 @@ func _serve(R: Room) -> void:
 	if R.keeper and R.kind != "flat": var v := P.global_position - R.keeper.global_position; R.keeper.want = atan2(v.x, v.z); R.keeper.act = "talk"; get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(R.keeper) and R.keeper.state == Ped.STAND: _at_post(R, R.keeper))
 	Game.hud.screens.shops.counter(R)
 func _till(R: Room) -> void:
-	robbed[R.i] = Game.sky.day; var T: Array = TILL[R.kind]; var n := randi_range(int(T[0] * 0.6), int(T[1] * 0.8)); Game.player.rig.upper().play("use", 0.1, false); Game.econ.earn(n, "The till at " + R.title(), "crime"); Game.law.crime("robbery", R.door()); alarm(R)
+	past.wronged(R); robbed[R.i] = Game.sky.day; var T: Array = TILL[R.kind]; var n := randi_range(int(T[0] * 0.6), int(T[1] * 0.8)); Game.player.rig.upper().play("use", 0.1, false); Game.econ.earn(n, "The till at " + R.title(), "crime"); Game.law.crime("robbery", R.door()); alarm(R)
 func _lift(R: Room) -> void:
 	var P: Player = Game.player; var o := R.spot(2.5, 4.0); var H_ := []
 	for x in range(-3, 4): for z in range(-3, 4):
@@ -380,7 +429,8 @@ func _tone(dt: float) -> void:
 	if jb == null:
 		jb = AudioStreamPlayer3D.new(); hum = AudioStreamPlayer3D.new()
 		for q in [jb, hum]: q.bus = "Amb"; q.max_distance = 26.0; q.unit_size = 3.0; q.attenuation_filter_db = -18.0; q.volume_db = -60.0; add_child(q)
-	var R := here; if R == null: var bd := 15.0; for q: Room in live.values(): if q.lv == 2 and q.d < bd and (TUNE.has(q.kind)): bd = q.d; R = q
+	var R := here; if R == null: var bd := 15.0; for q: Room in live.values(): if q.lv == 2 and q.d < bd and not q.bare and (TUNE.has(q.kind)): bd = q.d; R = q
+	if R and R.bare: R = null
 	if R and R.i != jb_at:
 		if jb.volume_db < -45.0:
 			jb_at = R.i; jb.stop(); hum.stop(); jb.global_position = R.spot(2.5, 5.5, 2.6); hum.global_position = R.spot(4.2, 6.5, 1.2)
@@ -394,5 +444,13 @@ func put_on(n: String) -> void:
 func _enter(R: Room) -> void:
 	entered.emit(R); var n := R.title(); if n != "" and R.kind != "lobby" and Game.time - float(greeted.get(R.i, -999.0)) > 60.0: Game.hud.toast(n, DESK[R.kind][1])
 	greeted[R.i] = Game.time
-	if R.keeper and is_instance_valid(R.keeper) and R.keeper.state == Ped.STAND and R.mood == 0 and Game.law.level == 0: R.keeper.tell(Lines.pick("hello", R.keeper.look))
+	var q: Dictionary = past.of.get(R.i, {}); var K := R.keeper if is_instance_valid(R.keeper) else null
+	if R.bare:
+		Game.hud.toast("Closed by the police. Opens again " + past.opens(R.i), "badge")
+		return
+	if K == null or K.state not in [Ped.STAND, Ped.GOTO] or R.mood != 0: return
+	if past.knows(R): spook(K, Game.player.global_position, "again"); alarm(R); Game.hud.hint("They know you again. In other clothes nobody would.", 5.0); return
+	if Game.law.level > 0: return
+	if int(q.get("n", 0)) > 0 and not q.get("told", true): q.told = true; K.tell(Lines.pick("heir", K.look))
+	else: K.tell(Lines.pick("hello", K.look))
 var greeted := {}

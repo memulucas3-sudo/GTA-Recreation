@@ -6,8 +6,8 @@ ground(rural, 'asphalt_old', 0.05); [ground(F, 'field' if kd != 'orchard' else '
 flush_ground(); print('ground laid', round(time.time() - t0, 1), 's', len(LEVEL), 'levelled sites', flush=True)
 RS = rural.difference(zone)
 ax = -HALF + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, ax); wet_ = (GX < -1060) & (GZ > -603) & (GZ < 655); HF[wet_] = np.minimum(HF[wet_], -5.2);          # deep water right up to the quay wall
-inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.4
-for F, _, _ in FIELDS: HT[shapely.contains_xy(F.buffer(-0.5), GX, GZ)] -= 0.3
+inz = shapely.contains_xy(zone.buffer(-0.6), GX, GZ); inr = shapely.contains_xy(RS.buffer(-0.5), GX, GZ); HT = HF.copy(); HT[inz] -= 0.7; HT[inr & ~inz] -= 0.13; HT[shapely.contains_xy(RS.buffer(-2.7), GX, GZ) & ~inz] -= 0.27          # shallow near the edge, so that no ditch shows beside the asphalt
+for F, _, _ in FIELDS: HT[shapely.contains_xy(F.buffer(-0.5), GX, GZ)] -= 0.12; HT[shapely.contains_xy(F.buffer(-3.2), GX, GZ)] -= 0.18
 HT[(GX >= -1060) & (GX < -1057) & (GZ > -600) & (GZ < 652)] = -5.2        # the ground behind the wall is covered by the quay itself
 gy_, gx_ = np.gradient(HF, HSTEP); SL = np.hypot(gx_, gy_); TN = np.stack([-gx_, np.ones_like(gx_), -gy_], -1); TN /= np.linalg.norm(TN, axis=-1, keepdims=True); nA = NZ.fbm(GX / 110, GZ / 110, 4); nB = NZ.fbm(GX / 28 + 7, GZ / 28, 3); d_sea = ndi.distance_transform_edt(HF > 0) * HSTEP
 rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230) | ((GX < -870) & (GZ < 470)))); sand_ = smooth(6.6, 4.8, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
@@ -45,6 +45,13 @@ with get_context('fork').Pool(3) as pool:
         for a, b, t, g, o in r:
             lay = EDGE_[int(Lg[Ig[t][0]])]; k1 = 1 / GM[lay]; l = float(np.hypot(*(b - a)[[0, 2]])); d = np.array([0, g, 0]); c.ground.quad(a, b, b - d, a - d, o, [(0, 0), (l * k1, 0), (l * k1, g * k1), (0, g * k1)], (lay, 0), (0.8, 0.8, 0.8, 1)); nst[0] += 1; nst[1] += l
             if g > 0.45: c.collide([a, b, b - d, a - d], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(b - a, -d), o) < 0 else [(0, 2, 1), (0, 3, 2)])
+nsk = 0
+for a, c_ in SKIRT:
+    l = np.hypot(*(c_ - a)); d = (c_ - a) / max(l, 1e-6); n = np.array([-d[1], d[0]])
+    for t0_, t1_ in zip(np.linspace(0, l, int(l / 3) + 2), np.linspace(0, l, int(l / 3) + 2)[1:]):
+        p, q = a + d * t0_, a + d * t1_; o_ = (p + q) / 2 + n * 0.5; ya, yb = float(H(*p)) + CURB, float(H(*q)) + CURB; lo = float(LY.sample(HT, *o_))
+        if (ya + yb) / 2 - lo > 0.45: cell(*((p + q) / 2)).solid([(p[0], lo - 0.6, p[1]), (q[0], lo - 0.6, q[1]), (q[0], yb, q[1]), (p[0], ya, p[1])], (n[0], 0, n[1])); nsk += 1
+print('edges of the town that stand high enough to stop somebody', nsk, flush=True)
 del SEEN; print('steps closed', nst[0], round(nst[1]), 'm ', round(time.time() - t0, 1), 's', flush=True)
 # ------------------------------------------------------------ maps
 S = 2048; PX_ = S / (2 * HALF); f2 = lambda x, z, k=1: ((x + HALF) * PX_ * k, (z + HALF) * PX_ * k)
@@ -103,13 +110,13 @@ for e in edges:
 d.line([f2(*p, K) for p in XP], fill=(232, 160, 78), width=int(17 * PX_ * K)); d.rectangle([*f2(PX - 9, PZ, K), *f2(PX + 9, PZ + 205, K)], fill=(170, 150, 116)); d.rectangle([*f2(PX - 22, PZ + 161, K), *f2(PX + 22, PZ + 205, K)], fill=(170, 150, 116)); im.resize((S, S), Image.LANCZOS).save(MAPD + '/map.png'); print('map images', round(time.time() - t0, 1), 's', flush=True)
 # ------------------------------------------------------------ traffic lanes
 LANES = []; into = {}; outof = {}
-def ypt(e, p): return float(deck(*p)) if e['elev'] is not None else float(H(*p))
+def ypt(e, p, q): return float(deck(*p)) if e['elev'] is not None else float(H(*q))          # p = on the middle of the road, q = in the lane
 for e in edges:
     n_ = e['lanes']; L_ = float(np.hypot(*np.diff(e['pts'], axis=0).T).sum()); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); ta = min(ta + 4.6, L_ * 0.42) if ta > 2.5 else ta; tb = min(tb + 4.6, L_ * 0.42) if tb > 2.5 else tb; S_ = np.linspace(ta, L_ - tb, max(2, int(math.ceil((L_ - ta - tb) / 7.0)) + 1))
     for dr_ in (1, -1):
         for ln in range(n_):
             off = {'st': 1.95, 'lane': 1.9, 'rural': 2.15, 'ramp': 0}.get(e['cls'], e['med'] + 0.35 + e['lw'] * (ln + 0.5)); pts = []
-            for s in (S_ if dr_ > 0 else S_[::-1]): p, v = along(e, s); r_ = np.array([-v[1], v[0]]) * dr_; q = p + r_ * off; pts.append((q[0], ypt(e, p), q[1]))
+            for s in (S_ if dr_ > 0 else S_[::-1]): p, v = along(e, s); r_ = np.array([-v[1], v[0]]) * dr_; q = p + r_ * off; pts.append((q[0], ypt(e, p, q), q[1]))
             k = len(LANES); nt, nf = (e['b'], e['a']) if dr_ > 0 else (e['a'], e['b']); LANES.append(dict(p=np.array(pts), e=e['id'], ln=ln, nl=n_, v=e['v'], to=nt, frm=nf, cls=e['cls'])); into.setdefault(nt, []).append(k); outof.setdefault(nf, []).append(k)
 TURN = []
 def dirs(P, end): d_ = P[-1] - P[-2] if end else P[1] - P[0]; d_ = d_[[0, 2]]; return d_ / max(np.hypot(*d_), 1e-6)
@@ -123,8 +130,29 @@ for n, inn in into.items():
             if kind == 1 and (A['ln'] != A['nl'] - 1 or B['ln'] != B['nl'] - 1): continue
             if kind == 2 and (A['ln'] != 0 or B['ln'] != 0): continue
             if kind == 3 and len(opts) > 1: continue
-            p0, p1 = A['p'][-1], B['p'][0]; D_ = np.linalg.norm(p1 - p0); m = max(3, int(D_ / 2.5) + 1); t = np.linspace(0, 1, m)[:, None]; k = D_ * (0.55 if kind in (1, 2) else 0.33); c0, c1 = p0 + np.array([da[0], 0, da[1]]) * k, p1 - np.array([db[0], 0, db[1]]) * k; Q = (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * c0 + 3 * (1 - t) * t ** 2 * c1 + t ** 3 * p1; A['next'].append((b_, kind, len(TURN))); TURN.append(Q)
+            p0, p1 = A['p'][-1], B['p'][0]; D_ = np.linalg.norm(p1 - p0); m = max(3, int(D_ / 2.5) + 1); t = np.linspace(0, 1, m)[:, None]; k = D_ * (0.55 if kind in (1, 2) else 0.33); c0, c1 = p0 + np.array([da[0], 0, da[1]]) * k, p1 - np.array([db[0], 0, db[1]]) * k; Q = (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * c0 + 3 * (1 - t) * t ** 2 * c1 + t ** 3 * p1; Q[1:-1, 1] = H(Q[1:-1, 0], Q[1:-1, 2]); A['next'].append((b_, kind, len(TURN))); TURN.append(Q)
 nosink = sum(1 for l in LANES if not l.get('next')); nid_ = {n: i for i, n in enumerate(nodes)}
+# whatever stands on a lane or in the sweep of a turn has to go
+_ln = np.vstack([l['p'][:-1] * (1 - t) + l['p'][1:] * t for l in LANES for t in (0, .2, .4, .6, .8)] + TURN); _lk = cKDTree(_ln[:, [0, 2]]); _off = []
+for c_ in cells.values():
+    for k_, L in c_.props.items():
+        if not k_.startswith(('tree', 'lamp', 'sign', 'pole', 'bench', 'hydrant', 'bin', 'planter', 'bollard')): continue
+        keep = []
+        for q in L:
+            d_, i_ = _lk.query((q[0], q[2])); (keep if d_ > 1.25 or abs(_ln[i_][1] - q[1]) > 2.0 else _off).append(q if d_ > 1.25 or abs(_ln[i_][1] - q[1]) > 2.0 else (k_, round(q[0]), round(q[2])))
+        L[:] = keep
+print('taken off the lanes:', _off)
+_dk = cKDTree(np.array([c for c, _ in DOORS])); _dn = np.array([n for _, n in DOORS]); _off = []
+for c_ in cells.values():
+    for k_, L in c_.props.items():
+        if not k_.startswith(('aboard', 'bin', 'bench', 'box', 'cafe', 'crate', 'plant', 'pot', 'pole', 'tree', 'hydrant', 'trash', 'scooter', 'milk', 'wheelie', 'news', 'vending', 'mail', 'bollard', 'barrel', 'pallet', 'trolley', 'sign', 'util', 'phone', 'park', 'bike')): continue
+        keep = []
+        for q in L:
+            hit = False
+            for i_ in _dk.query_ball_point((q[0], q[2]), 2.0): v_ = np.array([q[0], q[2]]) - _dk.data[i_]; hit |= -0.2 < v_ @ _dn[i_] < 1.7 and abs(v_ @ np.array([_dn[i_][1], -_dn[i_][0]])) < 0.95
+            (_off if hit else keep).append((k_, round(q[0]), round(q[2])) if hit else q)
+        L[:] = keep
+print('taken out of doorways:', _off)
 # ------------------------------------------------------------ pavements
 PN = []; PE = []; rings = []
 def padd(p, y): PN.append((float(p[0]), float(y), float(p[1]))); return len(PN) - 1

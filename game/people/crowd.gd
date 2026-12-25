@@ -9,9 +9,15 @@ func get_ped() -> Ped:
 	if pool.size(): return pool.pop_back()
 	var p := Ped.new(); add_child(p); return p
 func spawn(lk: Dictionary, at: Vector3, st := Ped.STAND) -> Ped: var p := get_ped(); p.setup(lk, at, st); peds.append(p); return p
-func remove(p: Ped) -> void:
-	for d in dolls.duplicate(): if d.ped == p: d.clear_bodies(); d.queue_free(); dolls.erase(d)
-	peds.erase(p); corpses.erase(p); p.retire()
+## forget = true: a body that is not to lie there again later
+func remove(p: Ped, forget := false) -> void:
+	for d in dolls.duplicate():
+		if d.ped != p: continue
+		if p.state == Ped.DEAD and d.live and not forget: d.bake()
+		d.clear_bodies(); d.queue_free(); dolls.erase(d)
+	if p.state == Ped.DEAD and not forget and p.visible: _remember(p)
+	peds.erase(p); corpses.erase(p); blood.erase(p); p.retire()
+	for b in bodies: if b.ped == p: b.ped = null
 	if not pool.has(p): pool.append(p)
 func _physics_process(dt: float) -> void:
 	if world == null: return
@@ -22,12 +28,14 @@ func _physics_process(dt: float) -> void:
 	_run_over()
 	for d in dolls.duplicate(): if not is_instance_valid(d) or (not d.live and d.parts.is_empty()): dolls.erase(d)
 	if _t <= 0.0 and enabled: _t = 0.25; _populate()
+	_bt -= dt
+	if _bt <= 0.0: _bt = 0.35; _bodies()
 func _populate() -> void:
 	for i in range(peds.size() - 1, -1, -1):
 		var p := peds[i]
 		if p.keep or p.room >= 0: continue
 		var d := p.global_position.distance_to(center); var lim := 92.0 + center_v.length()
-		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (p.state == Ped.DEAD and d > 45.0 and not _seen(p.global_position)): remove(p)
+		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (p.state == Ped.DEAD and d > 80.0 and not _seen(p.global_position)): remove(p)
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
 	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
 	if world.sky and world.sky.rain > 0.3: tod *= 0.6
@@ -84,6 +92,7 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 	elif night and dist in ["beach", "oldquay"] and r < 0.60: p.walk_clip = "walk_drunk"; p.gait = 0.65
 	p.start_walk(i)
 func recovered(p: Ped) -> void:
+	if p.has_meta("gave_up") and p.has_meta("kneel"): p.state = Ped.SURRENDER; return
 	if p.room >= 0 and Game.rooms and p.team == "civ" and not (p.foe and p.brave > 0.55 and not p.hurting()): Game.rooms.recovered(p); return
 	if p.team != "civ": p.state = Ped.CHASE if p.foe else Ped.STAND; return
 	if p.foe and p.brave > 0.55 and not p.hurting(): p.state = Ped.CHASE; return
@@ -125,15 +134,68 @@ func ragdoll(p, push: Vector3) -> Ragdoll:
 func _rested(d: Ragdoll) -> void:
 	dolls.erase(d)
 	if d.parts.is_empty(): return
-	if d.ped.state == Ped.DEAD: d.bake()
+	if d.ped is Ped and d.ped.state == Ped.DEAD: d.bake(); _remember(d.ped)
+	elif d.ped is Player and d.ped.state == Player.DEADS: d.bake()          # the hero stays down as well, until the hospital
 	else: d.rise()
 	d.ped.ragd = null
 func on_death(p: Ped, by: Object) -> void:
-	corpses.append(p)
-	if corpses.size() > 8: var o := corpses[0]; if not o.keep and not _seen(o.global_position): remove(o)
+	p.set_meta("died", Past.now()); corpses.append(p); if p.room >= 0 and Game.rooms: Game.rooms.died(p)
+	if corpses.size() > 8:
+		var o := corpses[0]
+		if not o.keep and o.room < 0 and not _seen(o.global_position): bodies = bodies.filter(func(b: Body) -> bool: return b.ped != o); remove(o, true)
 	if p.cash > 0 and by == Game.player and Game.arms: Game.arms.drop_cash(p.global_position, p.cash)
 	alarm(p.global_position, 22.0, 1.2)
-	if Game.fx: get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(p) and p.state == Ped.DEAD: Game.fx.pool(p.rig.bone("spine2").origin))
+	if Game.fx: get_tree().create_timer(1.6).timeout.connect(_bleed_out.bind(p))
+func _bleed_out(p: Ped) -> void:
+	if not is_instance_valid(p) or p.state != Ped.DEAD: return
+	var q: Array = Game.fx.pool(p.rig.bone("spine2").origin); if q.is_empty(): return
+	q.append(Game.fx.laid); blood[p] = q
+	for b in bodies: if b.ped == p: b.pool = q
+	if p.room >= 0 and Game.rooms: Game.rooms.stain(p.room, q[0], q[1])
+# ------------------------------------------------------------------ the dead stay where they fell
+## A body out of sight is put away, but it lies there again when somebody comes back within a few hours. In a shop the shop's own time counts.
+class Body:
+	var look: Dictionary; var at := Vector3.ZERO; var yaw := 0.0; var pose := PackedFloat32Array(); var t := 0.0; var room := -1; var boss := false; var fx := Vector4.ZERO; var cuts: Array = []; var pool: Array = []; var ped: Ped
+const LIE := 3.0
+var bodies: Array[Body] = []; var blood := {}; var _bt := 0.0
+func _remember(p: Ped) -> void:
+	if p.keep and p.room < 0 and p.team != "police": return              # people of the story go when their scene is over
+	for q in bodies: if q.ped == p: return
+	var b := Body.new(); var sk := p.rig.sk; b.look = p.look; b.at = p.global_position; b.yaw = p.rotation.y; b.t = float(p.get_meta("died")) if p.has_meta("died") else Past.now(); b.room = p.room; b.boss = p.tag == "keeper"; b.ped = p; b.pool = blood.get(p, [])
+	if b.room >= 0 and Game.rooms: var R: Rooms.Room = Game.rooms.live.get(b.room); if R == null or not R.has(b.at, 0.3): b.room = -1            # fell in the street
+	var f = p.rig.mi.get_instance_shader_parameter("i_fx"); if f is Vector4: b.fx = f
+	b.cuts = p.rig.wounds.duplicate(true); var base := Transform3D(Basis(Vector3.UP, b.yaw), b.at) * Transform3D(Basis(), sk.position)
+	for i in sk.get_bone_count():
+		var x := sk.get_bone_pose(i); if i == 0: x = base.affine_inverse() * (sk.global_transform * x)
+		var r := x.basis.get_rotation_quaternion(); b.pose.append_array([x.origin.x, x.origin.y, x.origin.z, r.x, r.y, r.z, r.w])
+	bodies.append(b); if bodies.size() > 14: bodies.pop_front()
+func _bodies() -> void:
+	var h := Past.now()
+	for i in range(bodies.size() - 1, -1, -1):
+		var b := bodies[i]; var d := b.at.distance_to(center)
+		if h - b.t > (LIE if b.room < 0 else Past.FRESH):
+			if b.ped == null or d > 30.0 and not _seen(b.at): if b.ped: remove(b.ped)
+			if b.ped == null: bodies.remove_at(i)
+			continue
+		if b.ped or d > 70.0 or corpses.size() >= 8: continue
+		if b.room >= 0 and not (Game.rooms and Game.rooms.live.has(b.room)): continue
+		_lay(b); return
+func _lay(b: Body) -> void:
+	var p := spawn(b.look, b.at, Ped.DEAD); var sk := p.rig.sk; b.ped = p; p.hp = 0.0; p.cash = 0; p.solid_in = 0; p.cs.disabled = true; p.yaw = b.yaw; p.want = b.yaw; p.rotation.y = b.yaw; p.room = b.room; p.age = 2.0; p.ground = b.at.y - 0.1
+	p.rig.ap.stop(true); p.rig.clip = "lie_back"; var n := mini(sk.get_bone_count(), b.pose.size() / 7)
+	for i in n: var k := i * 7; sk.set_bone_pose_position(i, Vector3(b.pose[k], b.pose[k + 1], b.pose[k + 2])); sk.set_bone_pose_rotation(i, Quaternion(b.pose[k + 3], b.pose[k + 4], b.pose[k + 5], b.pose[k + 6]).normalized())
+	p.rig.mi.set_instance_shader_parameter("i_fx", b.fx); if b.cuts.size(): p.rig.wounds.assign(b.cuts.duplicate(true)); p.rig._bleed(0.0)
+	p.reset_physics_interpolation(); corpses.append(p)
+	if b.pool.size() > 2 and Game.fx and Game.fx.gore_k > 0.0 and (Game.fx.laid < int(b.pool[2]) or Game.fx.laid - int(b.pool[2]) > Game.fx.ND - 20): Game.fx.decal(b.pool[0], Vector3.UP, b.pool[1], Fx.blot(b.pool[0]), Color(0.8, 0.74, 0.72), Fx.spin(b.pool[0]), 0.0, 0.35); b.pool[2] = Game.fx.laid
+	if b.room >= 0: var R: Rooms.Room = Game.rooms.live[b.room]; R.folk.append(p); if b.boss: R.keeper = p; p.tag = "keeper"
+func save() -> Array:
+	var L := []
+	for b in bodies: L.append([b.look, b.at, b.yaw, b.pose, b.t, b.room, b.boss, b.fx, b.cuts, b.pool])
+	return L
+func restore(L: Array) -> void:
+	bodies.clear()
+	for q: Array in L: var b := Body.new(); b.look = q[0]; b.at = q[1]; b.yaw = q[2]; b.pose = q[3]; b.t = q[4]; b.room = q[5]; b.boss = q[6]; b.fx = q[7]; b.cuts = q[8]; b.pool = q[9]; bodies.append(b)
+	for b in bodies: if b.pool.size() > 2: b.pool[2] = -9999
 ## Frighten everyone around a point
 func alarm(at: Vector3, r: float, k := 1.0) -> void: for p in peds: if p.team == "civ" and not p.busy() and not (p.keep and p.state == Ped.SCENE) and p.global_position.distance_to(at) < r: p.scare(at, k)
 func road_rage(c: RoadCar, dv: float) -> void:

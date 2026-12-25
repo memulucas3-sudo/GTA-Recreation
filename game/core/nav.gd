@@ -72,12 +72,15 @@ func route(a: Vector3, b: Vector3, heading := Vector3.ZERO) -> PackedVector3Arra
 	if s.is_empty() or e.is_empty(): return r
 	var ids := road.get_id_path(s[0], e[0])
 	if ids.is_empty(): return r
+	var join := 0.0
 	for i in ids.size():
-		var l := ids[i]; var p := lane_path(l); var c := cumulate(p); var from: float = s[1] if i == 0 else 0.0; var to: float = e[1] if i == ids.size() - 1 else 1e9
+		var l := ids[i]; var p := lane_path(l); var c := cumulate(p); var from: float = s[1] if i == 0 else join; var to: float = e[1] if i == ids.size() - 1 else 1e9; join = 0.0; var ex := []
 		if ids.size() == 1 and to < from: to = 1e9
-		for k in p.size(): if c[k] >= from and c[k] <= to: r.append(p[k])
 		if i + 1 < ids.size():
-			for x in exits(l): if x[0] == ids[i + 1]: r.append_array(turn_path(x[2])); break
+			for x in exits(l): if x[0] == ids[i + 1]: ex = x; break
+			if ex.is_empty(): to = from + 5.0; join = minf(from + 20.0, c[c.size() - 1] * 0.95)          # over to the lane beside it, a little further on (not back to where that lane begins)
+		for k in p.size(): if c[k] >= from and c[k] <= to: r.append(p[k])
+		if ex.size(): r.append_array(turn_path(ex[2]))
 	r.append(e[3]); return r
 func walk_route(a: Vector3, b: Vector3) -> PackedVector3Array: var i := near_walk(a, 2); var j := near_walk(b, 2); return foot.get_point_path(i, j) if i >= 0 and j >= 0 else PackedVector3Array()
 ## Named places. extra(key) = position of a special spot such as "spawn" or "door"

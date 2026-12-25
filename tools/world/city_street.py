@@ -18,7 +18,7 @@ wires = {}; frontpts = []
 for _, B in BUILD: frontpts += [tuple(f[:4]) for f in B.get('fronts', [])]
 import fronts as SF
 DOORS = [(np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5, 0, 0))[[0, 2]], v.n) for _, B in BUILD for v in B.get('bays', []) if v.room]      # nothing may stand in front of a door
-[mark(*(c_ + n_ * 0.3), 1.3) for c_, n_ in DOORS]                       # 2.5 m wide, 1.5 m deep
+[mark(*(c_ + n_ * q + np.array([-n_[1], n_[0]]) * u), 1.3) for c_, n_ in DOORS for q in (0.3, 0.75) for u in (-0.4, 0.4)]                       # 3.3 m wide, 2 m deep
 def beside(v, c, u, half):                                               # a place along the shop front that leaves the way to the door free
     d = float((np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5, 0, 0))[[0, 2]] - c) @ u) if v.room else 0.0; L = [t for t in np.arange(-v.w / 2 + 0.45, v.w / 2 - 0.44, 0.1) if abs(t - d) > 1.0 + half]
     return float(L[rs.integers(len(L))]) if L else None
@@ -115,16 +115,28 @@ s_ = np.array(lp(0, -0.12)); [prop('flowerbed', *(s_ + 8.2 * np.array([math.cos(
 for u in np.arange(0, g.exterior.length, 2.0): a_ = g.buffer(-0.6).exterior.interpolate(u); not pathP.buffer(1.2).contains(a_) and prop('hedge', a_.x, a_.y, math.atan2(*(lambda t: (t[1], -t[0]))(np.subtract(g.buffer(-0.6).exterior.interpolate(u + 0.5).coords[0], a_.coords[0]))), 1.0, hy(a_.x, a_.y))
 # ------------------------------------------------------------ expressway
 con = Mat('#99958c', 0.88, 0, 'concrete'); n = len(XP); DV = np.gradient(XP, axis=0); DV /= np.hypot(*DV.T)[:, None]; NV = np.stack([-DV[:, 1], DV[:, 0]], -1); DY = np.array([float(H(*XP[i])) + XL[i] for i in range(n)]); kk = 1 / KIT_M[con.layer]
+WALLH = np.where((np.arange(n) >= 5) & (np.arange(n) <= n - 6), 0.95, 0.05)
 for i in range(n - 1):
     a, c = XP[i], XP[i + 1]; o = cell(*(a + c) / 2); w = XH; ya, yc = DY[i], DY[i + 1]; l = np.hypot(*(c - a)); A0, A1, C0, C1 = a - NV[i] * w, a + NV[i] * w, c - NV[i + 1] * w, c + NV[i + 1] * w; k5 = 1 / 5; low = min(XL[i], XL[i + 1]) < 4.7
-    Pq = [(A0[0], ya, A0[1]), (A1[0], ya, A1[1]), (C1[0], yc, C1[1]), (C0[0], yc, C0[1])]; o.ground.quad(*Pq, (0, 1, 0), [(0, i * 8 * k5), (2 * w * k5, i * 8 * k5), (2 * w * k5, (i + 1) * 8 * k5), (0, (i + 1) * 8 * k5)], (0, 0), (0.95, 0.95, 0.95, 1)); o.collide(Pq, [(0, 1, 2), (0, 2, 3)])
+    if i == 0: A0, A1 = A0 - DV[0] * 0.5, A1 - DV[0] * 0.5          # a little under the street at both ends, so that no slit is left
+    if i == n - 2: C0, C1 = C0 + DV[-1] * 0.5, C1 + DV[-1] * 0.5
+    Pq = [(A0[0], ya, A0[1]), (A1[0], ya, A1[1]), (C1[0], yc, C1[1]), (C0[0], yc, C0[1])]; o.ground.quad(*Pq, (0, 1, 0), [(0, i * 8 * k5), (2 * w * k5, i * 8 * k5), (2 * w * k5, (i + 1) * 8 * k5), (0, (i + 1) * 8 * k5)], (0, 0), (0.95, 0.95, 0.95, 1)); o.solid(Pq, (0, 1, 0))
+    ha, hb = WALLH[i], WALLH[i + 1]                                 # height of the walls: they slope up from nothing where the junction ends
     for sgn, P0, P1 in ((-1, A0, C0), (1, A1, C1)):
-        nn = NV[i] * sgn; q0, q1 = P0 + nn * 0.45, P1 + nn * 0.45; prof = [(P0 - nn * 0.05, P1 - nn * 0.05, 0.0), (P0 + nn * 0.16, P1 + nn * 0.16, 0.95), (q0, q1, 0.95), (q0, q1, -1.25 if not low else None)]
-        for (u0, u1, h0), (v0_, v1_, h1) in zip(prof, prof[1:]):
-            y00, y01 = ya + h0, yc + h0; y10, y11 = (ya + h1, yc + h1) if h1 is not None else (float(H(*v0_)) - 1.0, float(H(*v1_)) - 1.0); V_ = [(u0[0], y00, u0[1]), (u1[0], y01, u1[1]), (v1_[0], y11, v1_[1]), (v0_[0], y10, v0_[1])]; N_ = np.array([-nn[0], 0.3, -nn[1]]) if h0 == 0 else ((0, 1, 0) if h1 == 0.95 else np.array([nn[0], 0, nn[1]])); N_ = np.asarray(N_, float); N_ /= np.linalg.norm(N_); hh_ = abs(y10 - y00) if h1 != 0.95 or h0 == 0 else 0.3; o.trim.quad(*V_, N_, [(i * 8 * kk, 0), ((i + 1) * 8 * kk, 0), ((i + 1) * 8 * kk, hh_ * kk), (i * 8 * kk, hh_ * kk)], (con.layer, con.rough), (*con.col, 0.95)); o.collide(V_, [(0, 1, 2), (0, 2, 3)])
-    M_ = (a + c) / 2; yw = math.atan2(-(c - a)[1], (c - a)[0]); M = Mesh(); M.box((-l / 2 - 0.05, -0.3, -0.05), (l / 2 + 0.05, 0.3, 0.35), 0, con, skip='zxX'); M.box((-l / 2 - 0.05, -0.12, 0.35), (l / 2 + 0.05, 0.12, 0.95), 0, con, skip='zxX'); put(o.trim, kit_arrays(M), (M_[0], (ya + yc) / 2, M_[1]), yw); o.cbox((M_[0], (ya + yc) / 2 + 0.4, M_[1]), (l / 2, 0.55, 0.2), yw)
+        nn = NV[i] * sgn; q0, q1 = P0 + nn * 0.45, P1 + nn * 0.45; prof = [(P0 - nn * 0.05, P1 - nn * 0.05, 0.0, 0.0), (P0 + nn * 0.16, P1 + nn * 0.16, ha, hb), (q0, q1, ha, hb), (q0, q1, *((-1.25, -1.25) if not low else (None, None)))]
+        for (u0, u1, h0, k0), (v0_, v1_, h1, k1) in zip(prof, prof[1:]):
+            y00, y01 = ya + h0, yc + k0; y10, y11 = (ya + h1, yc + k1) if h1 is not None else (float(H(*v0_)) - 1.0, float(H(*v1_)) - 1.0); V_ = [(u0[0], y00, u0[1]), (u1[0], y01, u1[1]), (v1_[0], y11, v1_[1]), (v0_[0], y10, v0_[1])]
+            top = h1 is not None and h0 == h1 and h1 > 0; N_ = np.array([-nn[0], 0.3, -nn[1]]) if h0 == 0 else ((0, 1, 0) if top else np.array([nn[0], 0, nn[1]])); N_ = np.asarray(N_, float); N_ /= np.linalg.norm(N_); hh_ = 0.3 if top else max(abs(y10 - y00), abs(y11 - y01)); o.trim.quad(*V_, N_, [(i * 8 * kk, 0), ((i + 1) * 8 * kk, 0), ((i + 1) * 8 * kk, hh_ * kk), (i * 8 * kk, hh_ * kk)], (con.layer, con.rough), (*con.col, 0.95)); o.solid(V_, N_)
+    if max(ha, hb) > 0.1:                                           # the barrier in the middle: wide foot, slanting sides
+        fa, fb = ha / 0.95, hb / 0.95; pr_ = [(-0.31, -0.05), (-0.31, 0.08), (-0.17, 0.33), (-0.09, 0.95), (0.09, 0.95), (0.17, 0.33), (0.31, 0.08), (0.31, -0.05)]
+        for (u0, h0), (u1, h1) in zip(pr_, pr_[1:]):
+            f0, f1 = (fa if h0 > 0 else 1, fb if h0 > 0 else 1), (fa if h1 > 0 else 1, fb if h1 > 0 else 1); t0_, t1_ = np.array([u1 - u0, h1 - h0]), 0; m_ = np.array([-t0_[1], t0_[0]]) / np.hypot(*t0_); N_ = (NV[i][0] * m_[0], m_[1], NV[i][1] * m_[0])
+            V_ = [(a[0] + NV[i][0] * u0, ya + h0 * f0[0], a[1] + NV[i][1] * u0), (c[0] + NV[i + 1][0] * u0, yc + h0 * f0[1], c[1] + NV[i + 1][1] * u0), (c[0] + NV[i + 1][0] * u1, yc + h1 * f1[1], c[1] + NV[i + 1][1] * u1), (a[0] + NV[i][0] * u1, ya + h1 * f1[0], a[1] + NV[i][1] * u1)]
+            l0 = float(np.hypot(*t0_)); o.trim.quad(*V_, N_, [(i * 8 * kk, 0), ((i + 1) * 8 * kk, 0), ((i + 1) * 8 * kk, l0 * kk), (i * 8 * kk, l0 * kk)], (con.layer, con.rough), (*con.col, 0.75 if h1 < 0.1 or h0 < 0.1 else 0.95))
+        for sgn in (-1, 1): w0, w1 = a + NV[i] * 0.22 * sgn, c + NV[i + 1] * 0.22 * sgn; o.solid([(w0[0], ya - 0.1, w0[1]), (w1[0], yc - 0.1, w1[1]), (w1[0], yc + hb, w1[1]), (w0[0], ya + ha, w0[1])], (NV[i][0] * sgn, 0, NV[i][1] * sgn))
+        w0, w1, w2, w3 = a - NV[i] * 0.22, c - NV[i + 1] * 0.22, c + NV[i + 1] * 0.22, a + NV[i] * 0.22; o.solid([(w0[0], ya + ha, w0[1]), (w1[0], yc + hb, w1[1]), (w2[0], yc + hb, w2[1]), (w3[0], ya + ha, w3[1])], (0, 1, 0))
     if not low:
-        ug = 1.25; B_ = [(A0[0] - NV[i][0] * 0.45, ya - ug, A0[1] - NV[i][1] * 0.45), (A1[0] + NV[i][0] * 0.45, ya - ug, A1[1] + NV[i][1] * 0.45), (C1[0] + NV[i + 1][0] * 0.45, yc - ug, C1[1] + NV[i + 1][1] * 0.45), (C0[0] - NV[i + 1][0] * 0.45, yc - ug, C0[1] - NV[i + 1][1] * 0.45)]; o.trim.quad(*B_, (0, -1, 0), [(0, 0), (20 * kk, 0), (20 * kk, 8 * kk), (0, 8 * kk)], (con.layer, con.rough), (*con.col, 0.55))
+        ug = 1.25; B_ = [(A0[0] - NV[i][0] * 0.45, ya - ug, A0[1] - NV[i][1] * 0.45), (A1[0] + NV[i][0] * 0.45, ya - ug, A1[1] + NV[i][1] * 0.45), (C1[0] + NV[i + 1][0] * 0.45, yc - ug, C1[1] + NV[i + 1][1] * 0.45), (C0[0] - NV[i + 1][0] * 0.45, yc - ug, C0[1] - NV[i + 1][1] * 0.45)]; o.trim.quad(*B_, (0, -1, 0), [(0, 0), (20 * kk, 0), (20 * kk, 8 * kk), (0, 8 * kk)], (con.layer, con.rough), (*con.col, 0.55)); o.solid(B_, (0, -1, 0))
 for s in np.arange(120, XP.shape[0] * 8 - 120, 30.0):
     i = int(s / 8)
     if XL[i] < 4.7: continue
@@ -149,7 +161,7 @@ for a, c in zip(prom, prom[1:]):
     d = (c - a) / l; nn = np.array([d[1], -d[0]]); nn = nn if nn[1] > 0 else -nn; opening = int((m_[0] + 700) // 42) % 3 == 0 and (m_[0] + 700) % 42 < 7
     if abs(m_[0] - PX) > 9.5 and not opening: prop('rail_prom', *(m_ - nn * 0.25), yawof(nn), 1.0, hy(*(m_ - nn * 0.5)))
     if opening and (m_[0] + 700) % 42 < 2.5:                # steps down to the sand
-        o = cell(*m_); y1 = hy(*(m_ - nn * 0.5)); y0 = float(H(*(m_ + nn * 4.5))); ns = max(2, int(math.ceil((y1 - y0) / 0.17))); M = Mesh(); [M.box((-2.8, -0.34 * (i + 1), -(i + 1) * 0.17 - 0.9), (2.8, -0.34 * i, -(i + 0) * 0.17 - (0.17 if i else 0.0)), 0, con, skip='zY') for i in range(ns)]; mm_ = m_ + d * 2.2; put(o.trim, kit_arrays(M), (mm_[0], y1, mm_[1]), yawof(nn)); q = [mm_ - d * 2.8, mm_ + d * 2.8, mm_ + d * 2.8 + nn * 0.34 * ns, mm_ - d * 2.8 + nn * 0.34 * ns]; o.collide([(q[0][0], y1, q[0][1]), (q[1][0], y1, q[1][1]), (q[2][0], y0 - 0.1, q[2][1]), (q[3][0], y0 - 0.1, q[3][1])], [(0, 1, 2), (0, 2, 3)])
+        o = cell(*m_); y1 = hy(*(m_ - nn * 0.5)); y0 = float(H(*(m_ + nn * 4.5))); ns = max(2, int(math.ceil((y1 - y0) / 0.17))); M = Mesh(); [M.box((-2.8, -0.34 * (i + 1), -(i + 1) * 0.17 - 0.9), (2.8, -0.34 * i, -(i + 0) * 0.17 - (0.17 if i else 0.0)), 0, con, skip='zY') for i in range(ns)]; mm_ = m_ + d * 2.2; put(o.trim, kit_arrays(M), (mm_[0], y1, mm_[1]), yawof(nn)); q = [mm_ - d * 2.8, mm_ + d * 2.8, mm_ + d * 2.8 + nn * 0.34 * ns, mm_ - d * 2.8 + nn * 0.34 * ns]; o.solid([(q[0][0], y1, q[0][1]), (q[1][0], y1, q[1][1]), (q[2][0], y0 - 0.1, q[2][1]), (q[3][0], y0 - 0.1, q[3][1])], (0, 1, 0))
 r = np.random.default_rng(66)
 def sandy(x, z): y = float(H(x, z)); return 0.7 < y < 3.0 and land.contains(sg.Point(x, z)) and not zone.buffer(3).contains(sg.Point(x, z)) and abs(x - PX) > 14
 UC = SUNNED

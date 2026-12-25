@@ -14,6 +14,25 @@ var melt_t := 0.0; var melt_n := 1.0; var melt_r: Array[Quaternion] = []; var me
 func melt(secs := 0.4) -> void:
 	var s := rig.sk; melt_r.clear(); melt_t = secs; melt_n = secs; melt_x = s.global_transform * s.get_bone_global_pose(0)
 	for i in s.get_bone_count(): melt_r.append(s.get_bone_pose_rotation(i))
+## Feet on the ground they really stand on. Two rays a tick look under the ankles; the hips sink to the lower foot and the knees do the rest
+var legs := 0.0; var foot := [0.0, 0.0]; var hip := 0.0; var nrm: Array[Vector3] = [Vector3.UP, Vector3.UP]
+func plant(dt: float, on: bool, y0: float) -> void:
+	legs = move_toward(legs, 1.0 if on else 0.0, dt * (5.0 if on else 10.0)); if legs <= 0.0: foot = [0.0, 0.0]; hip = 0.0; return
+	var s := rig.sk; var sp: PhysicsDirectSpaceState3D = rig.get_world_3d().direct_space_state; var k := 1.0 - exp(-22.0 * dt)
+	for i in 2:
+		var p := s.global_transform * s.get_bone_global_pose(27 + 4 * i).origin; var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, y0 + 0.55, p.z), Vector3(p.x, y0 - 0.55, p.z), 1); var h := sp.intersect_ray(q); var t := 0.0; var n := Vector3.UP
+		if h.size() and h.normal.y > 0.6: t = clampf(h.position.y - y0, -0.42, 0.42); n = h.normal
+		foot[i] = lerpf(foot[i], t, k); nrm[i] = nrm[i].lerp(n, k).normalized()
+	hip = lerpf(hip, minf(minf(foot[0], foot[1]), 0.0), 1.0 - exp(-13.0 * dt))
+func _legs(s: Skeleton3D) -> void:
+	var k := legs; if absf(foot[0]) + absf(foot[1]) + absf(hip) < 0.006 and nrm[0].y + nrm[1].y > 1.998: return
+	var inv := s.global_basis.inverse().orthonormalized(); var g0 := [s.get_bone_global_pose(27), s.get_bone_global_pose(31)]; s.set_bone_pose_position(0, s.get_bone_pose_position(0) + Vector3(0, hip * k, 0))
+	for i in 2:
+		var b := 25 + 4 * i; var P := s.get_bone_global_pose(0); var u := s.get_bone_global_pose(b); var f := s.get_bone_global_pose(b + 1); var h: Transform3D = g0[i]; var S := u.origin; var E := f.origin; var W := s.get_bone_global_pose(b + 2).origin
+		var up_ := clampf(1.0 - (h.origin.y - 0.10) / 0.22, 0.0, 1.0); var T := h.origin + Vector3(0, foot[i] * k, 0); var a := S.distance_to(E); var c := E.distance_to(W); var d := T - S; var l := clampf(d.length(), 0.2, (a + c) * 0.998); d = d.normalized(); T = S + d * l
+		var pole := E - (S + W) * 0.5; pole -= d * pole.dot(d); pole = pole.normalized() if pole.length() > 0.012 else Vector3(0, 0, 1); var x := (a * a - c * c + l * l) / (2.0 * l); var E2 := S + d * x + pole * sqrt(maxf(a * a - x * x, 0.0))
+		var qu := Quaternion((E - S).normalized(), (E2 - S).normalized()) * u.basis.get_rotation_quaternion(); var qf := Quaternion((W - E).normalized(), (T - E2).normalized()) * f.basis.get_rotation_quaternion(); var n: Vector3 = (inv * nrm[i]).normalized(); var qh := Quaternion(Vector3.UP, Vector3.UP.lerp(n, up_ * k).normalized()) * h.basis.get_rotation_quaternion()
+		s.set_bone_pose_rotation(b, P.basis.get_rotation_quaternion().inverse() * qu); s.set_bone_pose_rotation(b + 1, qu.inverse() * qf); s.set_bone_pose_rotation(b + 2, qf.inverse() * qh)
 const HOLDS := ["raimp", "raim", "rshoot", "tubep", "carry"]
 func build() -> void:
 	root = Node3D.new(); root.name = "Upper"; rig.add_child(root); s2 = Rig.skeleton(rig.female); s2.name = "Skel"; s2.visible = false; root.add_child(s2); ap = AnimationPlayer.new(); ap.add_animation_library("", Rig.lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; root.add_child(ap); ap.root_node = NodePath(".."); influence = 1.0
@@ -48,6 +67,7 @@ func _process_modification_with_delta(_d: float) -> void:
 		var u := melt_t / melt_n; var m := u * u * (3.0 - 2.0 * u); var x := s.global_transform.affine_inverse() * melt_x
 		s.set_bone_pose_position(0, s.get_bone_pose_position(0).lerp(x.origin, m)); s.set_bone_pose_rotation(0, s.get_bone_pose_rotation(0).slerp(x.basis.get_rotation_quaternion(), m))
 		for i in range(1, melt_r.size()): s.set_bone_pose_rotation(i, s.get_bone_pose_rotation(i).slerp(melt_r[i], m))
+	if legs > 0.0: _legs(s)
 	if w > 0.001 and s2:
 		var e := w * w * (3.0 - 2.0 * w)
 		for b: int in Rig.UPPER:

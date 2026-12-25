@@ -67,6 +67,7 @@ func fire(who: Object, gun: String, from: Vector3, dir: Vector3, spread := 0.01,
 	if Game.fx:
 		Game.fx.muzzle(from, dir, k); var r := dir.cross(Vector3.UP).normalized()
 		if I.kind == "gun" and gun != "revolver": Game.fx.casing(from - dir * 0.35, r, gun == "shotgun")
+		if who == Game.player and I.kind == "gun" and gun != "revolver" and Game.audio: Game.audio._late("shell", from - dir * 0.35 + r - Vector3(0, 1.3, 0), 0.0, 0.7 if gun == "shotgun" else 1.0, randf_range(0.42, 0.62))
 	if Game.audio: Game.audio.shot(I.get("snd", "pistol"), from)
 	if Game.amb: Game.amb.noise(from, 60.0)
 	if I.kind == "rocket": _launch(who, from, cone(dir, spread)); return
@@ -94,7 +95,6 @@ func _bullet(who: Object, from: Vector3, d: Vector3, dmg: float, rng: float, ski
 ## Something hit something: works for bullets (shot) and for swung objects
 func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := false) -> void:
 	var c: Object = h.collider; var p: Vector3 = h.position; var n: Vector3 = h.normal
-	if OS.has_environment("SHOTS"): print("   shot by ", by, " hits ", c, " at ", p.snappedf(0.01), " n ", n.snappedf(0.1), " dmg ", snappedf(dmg, 0.1), " me at ", Game.player.global_position.snappedf(0.01), " hp ", snappedf(Game.player.hp, 0.1))
 	if not shot and c is StaticBody3D and c != Game.world.props and Game.rooms and Game.rooms.pane(p, d * 3.0, true, by): return
 	if c is Vehicle:
 		var gone_: bool = c.dead; c.damage(dmg * (1.0 if shot else 1.4), p, d, by)
@@ -103,7 +103,7 @@ func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := fa
 		if Game.fx:
 			if shot: Game.fx.bullet(p, n, d, "car")
 			else: Game.fx.sparks(p, n * 2.0, 4); Game.fx.impact(p)
-		if Game.audio: Game.audio.at("ricochet" if shot else "clang", p)
+		if Game.audio: Game.audio.hit("metal", shot, p)
 	elif c == null: return
 	elif c.has_meta("player"): c.damage(dmg * (1.0 if shot else 0.6), p, d * 2.5, by, "bullet" if shot else "blunt")
 	elif c.has_meta("ped"):
@@ -116,7 +116,7 @@ func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := fa
 		c.get_meta("hit").call(dmg * (1.0 if shot else 0.6), p, by)
 		if Game.fx and shot: Game.fx.bullet(p, n, d, "metal")
 		elif Game.fx: Game.fx.impact(p)
-		if Game.audio: Game.audio.at("ricochet" if shot else "clang", p)
+		if Game.audio: Game.audio.hit("metal", shot, p)
 		if by == Game.player and Game.hud: Game.hud.hitmark(false)
 	elif c == Game.world.props: _prop(h, d, dmg, shot)
 	elif c is RigidBody3D:
@@ -124,7 +124,9 @@ func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := fa
 		if Game.fx: Game.fx.bullet(p, n, d, "metal")
 	elif Game.fx:
 		if not shot: Game.fx.impact(p)
-		else: Game.fx.bullet(p, n, d, "dirt" if n.y > 0.5 and Nav.district(p) == "" and absf(p.y - Game.world.height(p.x, p.z)) < 0.2 else "stone")
+		else:
+			var soil: bool = n.y > 0.5 and Nav.district(p) == "" and absf(p.y - Game.world.height(p.x, p.z)) < 0.2; Game.fx.bullet(p, n, d, "dirt" if soil else "stone")
+			if Game.audio: Game.audio.hit("dirt" if soil else "stone", true, p)
 ## Shots through a window reach whoever sits behind it
 func _through(v: Vehicle, p: Vector3, d: Vector3, dmg: float, by: Object) -> void:
 	var l := v.global_transform.affine_inverse() * p
@@ -138,7 +140,7 @@ func _prop(h: Dictionary, d: Vector3, dmg: float, shot: bool) -> void:
 	if Game.fx:
 		if shot: Game.fx.bullet(p, h.normal, d, {"metal": "metal", "wood": "wood", "leaf": "wood"}.get(snd, "stone"))
 		else: Game.fx.impact(p)
-	if Game.audio: Game.audio.at({"metal": "ricochet" if shot else "clang", "glass": "glass"}.get(snd, "knock"), p)
+	if Game.audio: Game.audio.hit({"metal": "metal", "glass": "glass", "leaf": "dirt", "wood": "wood", "plastic": "wood", "paper": "wood"}.get(snd, "stone"), shot, p)
 	if m.phys in ["fix", "tree", "hedge"]: return
 	var id: int = F.rid_id[h.rid]; hurt[id] = float(hurt.get(id, 0.0)) + dmg * (1.0 if shot else 1.6); var need := 45.0 if m.phys == "boom" else (28.0 if m.has("brk") else (26.0 + float(m.mass) * (1.5 if m.phys == "loose" else 6.0)))
 	if hurt[id] >= need: hurt.erase(id); F.smash(h.rid, d * clampf(90.0 / maxf(float(m.mass), 8.0), 0.8, 5.0) + Vector3.UP * 1.2, p)

@@ -1,6 +1,6 @@
 SALTLINE
 An original game set in the invented city of Port Maren.
-Story, city, vehicles, characters, sound effects and music were made for this game.
+Story, city, vehicles, characters and music were made for this game. Some surfaces start from photographs and most sound effects from recordings that their authors gave to the public domain; they are named below.
 
 BUILT WITH
 Godot Engine, copyright 2014-present Godot Engine contributors, copyright 2007-2014 Juan Linietsky, Ariel Manzur. MIT licence, text below.
@@ -12,6 +12,14 @@ Movement: The data used in this project was obtained from mocap.cs.cmu.edu. The 
 
 VOICES
 Every spoken line was generated with Kokoro-82M by hexgrad, an open speech model under the Apache License 2.0. No real person's voice was recorded or imitated.
+
+SURFACES
+Many of the walls, streets, metals and woods start from photographed materials by Poly Haven (polyhaven.com), released under CC0.
+
+SOUND
+Engines, music and many small sounds were synthesised for this game. The rest is mixed and reworked from recordings released under CC0.
+Firearms: the Free Firearm Library by Still North Media.
+From opengameart.org, by: Aharabada, alxl, AntumDeluge, Badre-Eddine, bart, BMacZero, cicifyre, EmoPreben, Exewin, EZduzziteh, Ferk, GboxMikeFozzy, GGBotNet, HaelDB, IgnasD, isaiah658, Joth, LFA, looneybits, Luke.RUSTLTD, mieki256, NenadSimic, Nocturnal_Vanguard, PagDev, pauliuw, qubodup, Rango Mango, rubberduck, Spring Spring, SpringySpringo, StarNinjas, thebardofblasphemy, Thimras, Timopy, TinyWorlds, Wolfgang_, wolfwoot, WuxiaScrub, yd, Ylmir, Zane Little Music, zer0_sol.
 
 LETTERING
 Menus and captions: Barlow by Jeremy Tribby and Saira Stencil One by Hector Gatti and the Omnibus-Type Team.
