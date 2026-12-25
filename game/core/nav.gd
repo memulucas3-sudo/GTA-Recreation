@@ -84,6 +84,9 @@ func walk_route(a: Vector3, b: Vector3) -> PackedVector3Array: var i := near_wal
 var pois := []
 func _pois() -> void:
 	for q in g.places.poi: var d: Dictionary = q.duplicate(); d.pos = Vector3(float(q.x), float(q.get("y", 0.0)), float(q.z)); d.yaw = float(q.get("yaw", 0.0)); d.district = district(d.pos); pois.append(d)
+func all_() -> Array:
+	if pois.is_empty(): _pois()
+	return pois
 func all(kind: String) -> Array:
 	if pois.is_empty(): _pois()
 	return pois.filter(func(q): return q.kind == kind)

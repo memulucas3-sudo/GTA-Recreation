@@ -1,6 +1,6 @@
 extends Node
 ## First scene: puts the loading screen up, fetches the big files on background threads, then hands over to the game.
-const DIRS := ["res://art/cars", "res://art/people", "res://art/props", "res://art/arms"]
+const DIRS := ["res://art/cars", "res://art/people", "res://art/props", "res://art/arms", "res://art/rooms"]
 var keep: Array[Resource] = []
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color(0.043, 0.063, 0.078)); Boot.up(get_tree()); await get_tree().process_frame; await get_tree().process_frame

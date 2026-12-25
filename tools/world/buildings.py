@@ -1,6 +1,6 @@
 """Lots -> buildings. Every wall is emitted as whole window bays so facades never get sliced."""
 from wmesh import *
-import roofkit as rk, json, shapely, shapely.geometry as sg, shapely.affinity as af, mapbox_earcut as ec
+import roofkit as rk, fronts as FR, json, shapely, shapely.geometry as sg, shapely.affinity as af, mapbox_earcut as ec
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'art'))
 TI = json.load(open(os.path.join(ROOT, 'build', 'tiles.json'))); TX = {t['name']: i for i, t in enumerate(TI)}
 UVS = json.load(open(os.path.join(ROOT, 'build', 'signs', 'signs.json')))
@@ -27,8 +27,6 @@ HMIX = {'downtown': (12, 40), 'midtown': (4, 10), 'oldquay': (3, 5), 'beach': (5
 
 def ccw(poly):
     P = np.array(sg.polygon.orient(poly, 1).exterior.coords)[:-1]; return P
-# shop sign -> picture behind the glass (0 grocer 1 clothes 2 cafe 3 records and books 4 bar 5 pharmacy 6 barber 7 lobby)
-ROOM_OF = [4, 3, 0, 2, 5, 7, 2, 4, 7, 7, 1, 0, 3, 7, 7, 3, 3, 2, 7, 4, 2, 3, 0, 0, 4, 7, 5, 7, 6, 4, 2, 2, 2, 4, 1, 2, 0, 3, 3, 7, 0, 3, 7, 1, 7, 7, 5, 7]
 def wall(S, A, B, y0, y1, layer, nu, v0, v1, tint, seed, ya, uoff=0):
     """tint = (cladding index, linear colour of the wall)"""
     d = B - A; L_ = np.hypot(*d); n = np.array([d[1], 0, -d[0]]) / L_; a = lambda y: min(max((y - ya) / 20, 0), 1); layer = layer + 32 * tint[0]; tint = tint[1]
@@ -93,27 +91,44 @@ def emit(o, B, H, party, r):
     kinds = [party(a, b) for a, b in E]                   # 'street', 'rear' or 'party'
     base = float(hs.min()) - 1.6
     B['y0'] = y0; B['gh'] = gh
-    for (a, b), k in zip(E, kinds):
-        L_ = np.hypot(*(b - a)); 
+    bays = []; ways = {}; low = 'shutter_plain' if B['main'] in ('stucco_shutter', 'panel_block', 'factory_steel', 'metal_highwin') else ('brick_entry' if B['main'] in ('brick_sash', 'brick_loft', 'brick_arch', 'brick_grey_modern') else 'stone_base')
+    for ei, ((a, b), k) in enumerate(zip(E, kinds)):
+        L_ = np.hypot(*(b - a))
         if L_ < 0.2: continue
-        wall(o.facade, a, b, base, y0, TX['render_blank'], max(L_ / 3.2, 0.2), 0, (y0 - base) / 3.2, found, seed, ya)
-        nor = np.array([(b - a)[1], -(b - a)[0]]) / L_; right = -(b - a) / L_
-        if k != 'street' or L_ < gw * 0.55: wall(o.facade, a, b, y0, y0 + gh, bl, max(1, round(L_ / 3.2)) if L_ > 1.6 else L_ / 3.2, 0, gh / 3.3, btint, seed, ya); continue
-        nb = max(1, int(round(L_ / gw))); bw = L_ / nb; alt = st[0]; run = None
+        nor = np.array([(b - a)[1], -(b - a)[0]]) / L_
+        if k != 'street' or L_ < gw * 0.55: wall(o.facade, a, b, base, y0, TX['render_blank'], max(L_ / 3.2, 0.2), 0, (y0 - base) / 3.2, found, seed, ya); wall(o.facade, a, b, y0, y0 + gh, bl, max(1, round(L_ / 3.2)) if L_ > 1.6 else L_ / 3.2, 0, gh / 3.3, btint, seed, ya); continue
+        nb = max(1, int(round(L_ / gw))); alt = st[0]
         for q in range(nb):
-            t0, t1 = q / nb, (q + 1) / nb; A_ = a + (b - a) * t0; B_ = a + (b - a) * t1; lay = gi
-            if q % 3 == 2 and len(alt) > 1 and g not in ('lobby', 'dock_door') and nb > 2 and not (B.get('sign') and q == nb // 2): lay = TX[alt[(alt.index(g) + 1) % len(alt)]] if g in alt else gi
-            nm = TI[lay]['name']; c = (A_ + B_) / 2; yaw = yawof(nor); si = None
-            if nm in ('shop_glass', 'shop_wood', 'cafe_steel'): s = B.get('sign'); si = s if s is not None and q == nb // 2 else f'shop{int(r.integers(0, 41)):02d}'
-            wall(o.facade, A_, B_, y0, y0 + gh, lay, 1, 0, 1, gst if nm == 'stone_base' else tint, seed if si is None else 1 + ROOM_OF[int(si[4:])] + min(max(seed % 1.0, 0.08), 0.92), ya, q)      # the whole number says which room lies behind the glass
-            if nm in ('shop_glass', 'shop_wood', 'cafe_steel'):
-                sy = {'shop_glass': 3.77, 'shop_wood': 3.63, 'cafe_steel': 3.86}[nm] * gh / TI[lay]['h']; off = {'shop_glass': 0.03, 'shop_wood': 0.1, 'cafe_steel': 0.05}[nm]; w = min(bw * 0.86, 4.6)
-                p = c + nor * off; atlas(o.atlas, si, (p[0], y0 + sy, p[1]), (right[0], 0, right[1]), (0, 1, 0), w, w / 8 * 1.05, 0.55); fronts.append((c, nor, si)); o.lights.append((c[0] + nor[0] * 2.2, c[1] + nor[1] * 2.2, 9.0, [(1.0, 0.82, 0.58), (1.0, 0.90, 0.74), (0.88, 0.95, 1.0)][int(si[4:]) % 3], 0.75))
-                if r.random() < 0.42 and nm != 'cafe_steel': cc = [('#6e302a', '#b3a98f'), ('#2c4640', '#b3a98f'), ('#34465a', '#b0ada2'), ('#8f6632', '#c0b496'), ('#2d2d2b', '#2d2d2b')][r.integers(5)]; p = c + nor * 0.02; put(o.trim, rk.get('awning', round(bw * 0.9, 1), *cc), (p[0], y0 + sy - 0.42, p[1]), yaw)
-                if r.random() < 0.2: 
-                    p = A_ + nor * 0.75 + (B_ - A_) * 0.02; bn = f'blade{r.integers(8)}'; atlas(o.atlas, bn, (p[0], y0 + gh + 1.6, p[1]), (nor[0], 0, nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); atlas(o.atlas, bn, (p[0], y0 + gh + 1.6, p[1]), (-nor[0], 0, -nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); m = Mesh(); m.box((-0.05, -1.2, -0.05), (0.05, 0.05, 0.05), 0, rk.BLK); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, y0 + gh + 2.9, p[1] - nor[1] * 0.7), yaw); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, y0 + gh + 0.3, p[1] - nor[1] * 0.7), yaw)
-            elif nm == 'lobby': (fronts.append((c, nor, None)) if q == nb // 2 else None); o.lights.append((c[0] + nor[0] * 2.4, c[1] + nor[1] * 2.4, 9.5, (1.0, 0.93, 0.8), 0.70 if q == nb // 2 else 0.45))
-            elif nm in ('brick_entry', 'stone_base'): fronts.append((c, nor, None)); o.lights.append((c[0] + nor[0] * 1.4, c[1] + nor[1] * 1.4, 6.5, (1.0, 0.75, 0.45), 0.55))
+            v = FR.Bay(a + (b - a) * (q / nb), a + (b - a) * ((q + 1) / nb), nor); lay = gi; v.k = q; v.i = len(bays); v.edge = ei; v.y0 = y0; v.mid = q == nb // 2; v.si = v.awn = v.blade = None; v.first = False; v.kind = None; bays.append(v)
+            if q % 3 == 2 and len(alt) > 1 and g not in ('lobby', 'dock_door') and nb > 2 and not (B.get('sign') and v.mid): lay = TX[alt[(alt.index(g) + 1) % len(alt)]] if g in alt else gi
+            v.nm = TI[lay]['name']
+            if v.nm == 'shutter_mural' and (seed * 91.7 + q * 0.381) % 1.0 < 0.7: v.nm = 'shutter_plain'
+            if v.nm in ('shop_glass', 'shop_wood', 'cafe_steel'):
+                s = B.get('sign'); v.first = s is not None and v.mid; v.si = s if v.first else f'shop{int(r.integers(0, 41)):02d}'
+                if r.random() < 0.42 and v.nm != 'cafe_steel': v.awn = [('#6e302a', '#b3a98f'), ('#2c4640', '#b3a98f'), ('#34465a', '#b0ada2'), ('#8f6632', '#c0b496'), ('#2d2d2b', '#2d2d2b')][r.integers(5)]
+                if r.random() < 0.2: v.blade = int(r.integers(8))
+                v.kind = 'flat' if v.first and B.get('poi') == 'home' else FR.SIGN[int(v.si[4:])]; v.kind = 'office' if v.kind == 'flat' and not v.first else v.kind; ok = [s_ for s_ in FR.have(v.kind) if s_ != 'lobby']; v.style = FR.TILE[v.nm] if FR.TILE[v.nm] in ok else ok[int(v.si[4:]) % len(ok)]
+            elif v.nm == 'lobby' and v.mid: v.kind = 'lobby'; v.style = 'lobby'
+    FR.choose(bays, B['poly'], H, r); fr_ = min(max(seed % 1.0, 0.08), 0.92); yt = y0 + gh
+    for v in bays:
+        a, b, nor = v.A, v.B, v.n; c = (a + b) / 2; yaw = yawof(nor); right = v.R; yf = v.yb if v.room else y0; bw = v.w
+        if v.first and not v.room: print('  no room behind', v.si, 'at %.0f %.0f, bay %.2f m:' % (*c, bw), v.why, 'depth of the house %.1f' % (B['poly'].area / max(L_, 1) if False else B['poly'].minimum_rotated_rectangle.length / 2), flush=True)
+        if v.nm in ('shop_glass', 'shop_wood', 'cafe_steel') and not v.room and not v.first: v.nm = low; v.si = None
+        wall(o.facade, a, b, base, yf, TX['render_blank'], max(bw / 3.2, 0.2), 0, (yf - base) / 3.2, found, seed, ya)
+        if v.room:
+            w_, h_, holes, stay, sy = FR.CUT[v.style]; lay = TX[FR.NAME[v.style]]; sd = 1 + FR.KINDS.index(v.kind) + fr_; hv = [FR.pic(o.facade, v, q_, lay, yf, yt, tint, sd, ya, v.k) for q_ in holes]; [FR.pic(o.facade, v, q_, lay, yf, yt, tint, sd, ya, v.k) for q_ in stay]
+            if yt - yf - h_ > 0.01: wall(o.facade, a, b, yf + h_, yt, bl, bw / 3.2, 0, (yt - yf - h_) / 3.3, tint, seed, ya)
+            nm_ = f'{v.kind}_{v.style}'; x0_, x1_, hd_, _ = FR.WAY[v.style]; ways.setdefault(v.edge, []).append((v, x0_ * bw / 5, x1_ * bw / 5, yf, hd_)); FR.inside(o, v, nm_); v.rec = FR.record(o, v, nm_, v.si, hv, '')
+        else: wall(o.facade, a, b, y0, yt, TX[v.nm], 1, 0, 1, gst if v.nm == 'stone_base' else tint, 32 + fr_ if v.nm == 'lobby' else (seed if v.si is None else 1 + FR.KINDS.index(v.kind) + fr_), ya, v.k)      # the whole number says which room lies behind the glass; 31 = blinds
+        if v.si is not None:
+            sy = min(yf + FR.CUT[v.style][4], yt - 0.06 - min(bw * 0.86, 4.6) / 8 * 0.53); off = {'glass': 0.03, 'wood': 0.1, 'steel': 0.05}[v.style]; w = min(bw * 0.86, 4.6)
+            p = c + nor * off; atlas(o.atlas, v.si, (p[0], sy, p[1]), (right[0], 0, right[1]), (0, 1, 0), w, w / 8 * 1.05, 0.55); fronts.append((c, nor, v.si, v)); o.lights.append((c[0] + nor[0] * 2.2, c[1] + nor[1] * 2.2, 9.0, [(1.0, 0.82, 0.58), (1.0, 0.90, 0.74), (0.88, 0.95, 1.0)][int(v.si[4:]) % 3], 0.75))
+            if v.awn and v.style != 'steel': p = c + nor * 0.02; put(o.trim, rk.get('awning', round(bw * 0.9, 1), *v.awn), (p[0], sy - 0.42, p[1]), yaw)
+            if v.blade is not None:
+                p = a + nor * 0.75 + (b - a) * 0.02; bn = f'blade{v.blade}'; atlas(o.atlas, bn, (p[0], yt + 1.6, p[1]), (nor[0], 0, nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); atlas(o.atlas, bn, (p[0], yt + 1.6, p[1]), (-nor[0], 0, -nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); m = Mesh(); m.box((-0.05, -1.2, -0.05), (0.05, 0.05, 0.05), 0, rk.BLK); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, yt + 2.9, p[1] - nor[1] * 0.7), yaw); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, yt + 0.3, p[1] - nor[1] * 0.7), yaw)
+        elif v.nm == 'lobby': (fronts.append((c, nor, None, v)) if v.mid else None); o.lights.append((c[0] + nor[0] * 2.4, c[1] + nor[1] * 2.4, 9.5, (1.0, 0.93, 0.8), 0.70 if v.mid else 0.45))
+        elif v.nm in ('brick_entry', 'stone_base'): fronts.append((c, nor, None, v)); o.lights.append((c[0] + nor[0] * 1.4, c[1] + nor[1] * 1.4, 6.5, (1.0, 0.75, 0.45), 0.55))
+    B['bays'] = bays
     # belt course over the street level
     ring(o.trim, P, y0 + gh - 0.02, [(0, 0), (0.14, 0.05), (0.14, 0.2), (0.05, 0.28), (0, 0.28)], trim, [k == 'street' for k in kinds])
     y = y0 + gh + (0.22 if st[4] in ('classic', 'deco') else 0); poly = B['poly']; tiers = B.get('tiers') or [(0, B['floors'])]; prev = None
@@ -142,7 +157,10 @@ def emit(o, B, H, party, r):
                     for f in range(6, fl, 7): ring(o.trim, np.array([a, b]), y + f * fh - 0.12, [(0, 0), (0.22, 0.06), (0.22, 0.2), (0, 0.26)], trim, [True, False])
         cr = {'classic': [(0, -0.75), (0.08, -0.72), (0.1, -0.4), (0.32, -0.3), (0.55, -0.05), (0.6, 0.12), (0, 0.16)], 'metal': [(0, -0.9), (0.12, -0.85), (0.12, -0.3), (0.42, -0.1), (0.42, 0.06), (0, 0.1)], 'eave': [(0, -0.2), (0.6, -0.1), (0.66, 0.02), (0, 0.12)], 'deco': [(0, -1.1), (0.1, -1.0), (0.1, -0.7), (0.18, -0.65), (0.18, -0.3), (0.26, -0.25), (0.26, 0.05), (0, 0.08)], 'plain': [(0, -0.12), (0.1, -0.1), (0.1, 0.05), (0, 0.06)], 'glass': [(0, -0.06), (0.06, -0.05), (0.06, 0.04), (0, 0.05)]}[st[4]]
         ring(o.trim, Q, top, cr, trim); ph = 1.05 if st[4] != 'glass' else 1.3; ring(o.trim, Q, top, [(0, 0.0), (0, ph), (-0.28, ph), (-0.28, 0)], trim, ao=0.9); flat(o.roof, pl.buffer(-0.02, join_style='mitre'), top + 0.02, Mat('#5b5853' if r.random() < 0.6 else '#8a857b', 0.95, 0, 'tar'), 0.85)
-        o.cprism(Q, base if ti_ == 0 else y - 0.5, top + ph); prev = (pl, top); y = top
+        if ti_ == 0 and ways:                               # doorways: the street level is made of single walls
+            o.cprism(Q, y0 + gh, top + ph); [FR.shell(o, *e_, base, y0 + gh, ways.get(i, [])) for i, e_ in enumerate(E) if np.hypot(*(e_[1] - e_[0])) > 0.01]
+        else: o.cprism(Q, base if ti_ == 0 else y - 0.5, top + ph)
+        prev = (pl, top); y = top
     pl, top = prev; tall = B['floors'] > 14; B['top'] = top; rooftop(o, pl, top + 0.02, r, 'old' if st[4] in ('classic', 'metal') else 'new', tall)
     if tall:                                                # mechanical crown, sometimes a spire
         c = pl.centroid; s = math.sqrt(pl.area); cr = pl.buffer(-s * 0.2, join_style='mitre')
@@ -160,13 +178,13 @@ def emit(o, B, H, party, r):
 def house(o, c, yaw, w, d, H, r):
     """Detached house: two gabled volumes, porch, garage, chimney."""
     ca, sa = math.cos(yaw), math.sin(yaw); rot = lambda x, z: np.array([c[0] + x * ca + z * sa, c[1] - x * sa + z * ca]); st = int(r.integers(1, 3)); fh = 2.9; seed = r.random(); y0 = float(H(*c)) + 0.45; r.integers(8); q_ = np.random.default_rng(int(seed * 1e9) + 17); col = clad(('boards', HOUSEC), q_.random(), q_.uniform(0.88, 1.06)); ya = y0 - 0.45; roof = Mat(['#4a4542', '#5f4a40', '#3d4448', '#6b5a4b'][r.integers(4)], 0.92, 0, 'shingle'); wh = Mat('#d6d3c9', 0.6, 0, 'grain')
-    if r.random() < 0.3: tiles = ('brick_blank', 'brick_sash'); col = clad([RED_, MIX_, BUFF_, ('painted', BRICKP)][int(q_.integers(4))], q_.random(), q_.uniform(0.88, 1.06))
+    if r.random() < 0.3: tiles = ('render_blank', 'brick_sash'); col = clad([RED_, MIX_, BUFF_, ('painted', BRICKP)][int(q_.integers(4))], q_.random(), q_.uniform(0.88, 1.06))
     else: tiles = ('clapboard', 'clapboard_window')
     plan = []
     def vol(x0, x1, z0, z1, fl, front, gable, sides=True):
         cs = [rot(x0, z1), rot(x1, z1), rot(x1, z0), rot(x0, z0)]; plan.append(sg.Polygon(cs)); top = y0 + fl * fh                      # front-left, front-right, back-right, back-left
         for i, (a, b) in enumerate(((cs[1], cs[0]), (cs[2], cs[1]), (cs[3], cs[2]), (cs[0], cs[3]))):
-            L_ = np.hypot(*(b - a)); nb = max(1, round(L_ / 3.2)); wall(o.facade, a, b, y0 - 1.6, y0, TX['brick_blank'], nb, 0, 0.5, (WI['blocks'], srgb('#6f695e')), seed, ya)
+            L_ = np.hypot(*(b - a)); nb = max(1, round(L_ / 3.2)); wall(o.facade, a, b, y0 - 1.6, y0, TX['render_blank'], nb, 0, 0.5, (WI['blocks'], srgb('#6f695e')), seed, ya)
             for f in range(fl):
                 for q in range(nb):
                     A, B_ = a + (b - a) * q / nb, a + (b - a) * (q + 1) / nb; t = tiles[1] if (i == 0 or (q + i + f) % 2 == 0) else tiles[0]

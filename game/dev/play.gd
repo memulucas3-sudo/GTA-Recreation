@@ -1,6 +1,6 @@
 extends Node
 ## Scripted play-testing: loads the real game, then runs steps like "at x z yaw", "wait 2", "hold move 0 1", "press car", "shot name", "say".
-var main: Node; var rec := {}; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true
+var main: Node; var rec := {}; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true; var shop_i := -1
 func _ready() -> void:
 	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); Store.boot = "test"; main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); _limit(); _run()
 func _limit() -> void:                       # by the clock on the wall: with fixed steps the game's own time races ahead while loading
@@ -34,6 +34,73 @@ func _run() -> void:
 			"cam": main.cam.yaw = deg_to_rad(float(a[1])); main.cam.pitch = deg_to_rad(float(a[2]) if a.size() > 2 else -8.0)
 			"car": var v: Vehicle = Game.traffic.take(a[1], Transform3D(Basis(Vector3.UP, pl.yaw + deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)), _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.0, float(a[3])))), Vehicle.PHYS, a[5] if a.size() > 5 else null); v.owner_tag = "test"
 			"gun": pl.give_gun(a[1], 200)
+			"shop":                                 # shop kind [style|-] [n-th nearest] [name...] : stand on the pavement before it
+				var L := []; var W: Rooms = Game.rooms; var o := pl.global_position; var nm := " ".join(a.slice(4))
+				for i in W.rows.size(): var r: Array = W.rows[i]; if (a[1] == "-" or Rooms.KIND[int(r[6])] == a[1]) and (a.size() < 3 or a[2] == "-" or Rooms.STYLE[int(r[5])] == a[2]) and (nm == "" or r[12] == nm): L.append([Vector2(r[0] - o.x, r[2] - o.z).length(), i])
+				L.sort(); var i_: int = L[int(a[3]) if a.size() > 3 else 0][1]; var r_: Array = W.rows[i_]; var R := Rooms.Room.new(); R.xf = Transform3D(Basis(Vector3.UP, float(r_[3])), Vector3(r_[0], r_[1], r_[2])); R.k = float(r_[4]) / 5.0; R.style = int(r_[5]); var q := R.spot(R.mid(), -1.7); shop_i = i_
+				await main.place(q + Vector3(0, 0.2, 0), R.yaw(180.0)); main.cam.yaw = R.yaw(180.0); main.cam.pitch = -0.06; print("  shop ", i_, " ", Rooms.KIND[int(r_[6])], " ", Rooms.STYLE[int(r_[5])], " sign ", r_[7], " '", r_[12], "' at ", Vector3(r_[0], r_[1], r_[2]).snappedf(0.1), " width ", r_[4], " player ", pl.global_position.snappedf(0.1))
+			"go":                                   # go desk|keeper|out|x y : walk there through the shop
+				var R: Rooms.Room = Game.rooms.live.get(shop_i)
+				if R == null: print("  no such room standing"); continue
+				var g := R.step(); if a[1] == "desk": g = R.spot(R.K.meta.desk[0], R.K.meta.desk[1])
+				elif a[1] == "keeper": g = R.spot(R.K.meta.keeper[0], R.K.meta.keeper[1])
+				elif a[1] != "out": g = R.spot(float(a[1]), float(a[2]))
+				var P: PackedVector3Array = Game.rooms.way(R, pl.global_position, g); var pi := 0; var t0: float = Game.time
+				while pi < P.size() and Game.time - t0 < 14.0:
+					var d := P[pi] - pl.global_position; d.y = 0.0; if d.length() < 0.22: pi += 1; continue
+					main.cam.yaw = lerp_angle(main.cam.yaw, atan2(d.x, d.z), 0.25); var u := Basis(Vector3.UP, -main.cam.yaw) * d.normalized(); held.move = [-u.x * 0.55, u.z * 0.55]; await get_tree().physics_frame
+				held.erase("move"); print("  walked to ", a[1], " in ", snappedf(Game.time - t0, 0.1), " s, now ", R.at(pl.global_position).snappedf(0.01), " in the room: ", Game.rooms.here == R, " offer ", Game.act.best.get("label", "-"))
+			"tour":                                 # tour part parts : into every place with a name, up to the counter, opens it, buys the first thing, out again
+				var W: Rooms = Game.rooms; var L := []; for i in W.rows.size(): if W.rows[i][12] != "": L.append(i)
+				Game.econ.cash = 90000.0; Game.law.enabled = false; var good := 0; var all_ := 0
+				for n in L.size():
+					if n % int(a[2]) != int(a[1]): continue
+					var rr: Array = W.rows[L[n]]; var R0 := Rooms.Room.new(); R0.xf = Transform3D(Basis(Vector3.UP, float(rr[3])), Vector3(rr[0], rr[1], rr[2])); R0.k = float(rr[4]) / 5.0; R0.style = int(rr[5]); shop_i = L[n]; all_ += 1
+					await main.place(R0.spot(R0.mid(), -1.7) + Vector3(0, 0.2, 0), R0.yaw(180.0)); main.cam.yaw = R0.yaw(180.0); var t0: float = Game.time; var why := ""
+					while Game.time - t0 < 5.0 and not (W.live.has(shop_i) and W.live[shop_i].lv == 2 and W.live[shop_i].staffed): await get_tree().physics_frame
+					var R: Rooms.Room = W.live.get(shop_i); if R == null or R.lv != 2: print("  %-26s room does not open" % rr[12]); continue
+					for part in 2:
+						var g: Vector3 = R.spot(R.K.meta.desk[0], R.K.meta.desk[1]) if part == 0 else R.step(); var P := W.way(R, pl.global_position, g); var pi := 0; t0 = Game.time
+						while pi < P.size() and Game.time - t0 < 9.0:
+							var d := P[pi] - pl.global_position; d.y = 0.0; if d.length() < 0.25: pi += 1; continue
+							main.cam.yaw = atan2(d.x, d.z); held.move = [0.0, 0.6]; await get_tree().physics_frame
+						held.erase("move"); var e := g - pl.global_position; e.y = 0.0
+						if e.length() > 0.7: why += " %s not reached (%.1f m off)" % [["counter", "street"][part], e.length()]
+						if part == 1: continue
+						for q in 14: await get_tree().physics_frame
+						var B: Dictionary = Game.act.best; var cash: float = Game.econ.cash; var lab: String = B.get("label", "")
+						if lab == "" or not B.has("call"): why += " nothing offered"; continue
+						(B.call as Callable).call(); for q in 12: await get_tree().process_frame
+						if not Game.hud.screens.open_: why += " no menu opens"; continue
+						var bt := []; var st := [Game.hud.screens.body]
+						while st.size():
+							var c: Node = st.pop_back()
+							if c == null: continue
+							if c is Button and not c.disabled: bt.append(c)
+							st.append_array(c.get_children())
+						var nm: String = Game.hud.screens.name_; why += "  [%s, %d buttons]" % [lab, bt.size()]; if bt.is_empty(): why += " EMPTY MENU"
+						Game.hud.screens.close(); for q in 4: await get_tree().process_frame
+						if nm == "": why += " ?"
+					if not why.contains("not reached") and not why.contains("nothing") and not why.contains("no menu") and not why.contains("EMPTY"): good += 1
+					print("  %-26s %-14s%s" % [rr[12], R.K.meta.name, why])
+				print("  named places fine: ", good, " of ", all_)
+			"mug":                                  # mug secs: keeps the gun on whoever stands behind the counter and logs what they do
+				var R: Rooms.Room = Game.rooms.live.get(shop_i); var t0: float = Game.time; held["aim"] = []; var was := ""
+				while R and Game.time - t0 < float(a[1]):
+					var K: Ped = R.keeper if is_instance_valid(R.keeper) else null
+					if K:
+						var d: Vector3 = K.chest() - main.cam.global_position; main.cam.yaw = lerp_angle(main.cam.yaw, atan2(d.x, d.z), 0.3); main.cam.pitch = lerpf(main.cam.pitch, atan2(d.y, Vector2(d.x, d.z).length()), 0.3)
+					var st := "mood %d keeper %s hp %s cash %d heat %.2f level %d" % [R.mood, (str(K.state) + "/" + K.act + "/" + K.gun if K else "none"), (str(roundi(K.hp)) if K else "-"), int(Game.econ.cash), Game.law.heat, Game.law.level]
+					if K: var to_ := K.chest() - pl.eye(); st += " | %s aiming %s act '%s' reload %.1f floor %s dot %.2f l %.1f fright %.1f" % [pl.gun, pl.aiming, pl.act, pl.reload_t, pl.is_on_floor(), snappedf(to_.normalized().dot(-main.cam.global_basis.z), 0.05), to_.length(), snappedf(R.fright, 0.5)]; st += " los %s cd %.1f duck %.1f move %.0f burst %d aim %.1f ammo %d" % [K.los, snappedf(K.cd, 0.5), snappedf(K.duck, 0.5), K.move_t, K.burst, snappedf(K.aim_acc, 0.5), K.ammo]
+					if st != was: was = st; print("  %.1f " % (Game.time - t0), st, " me ", roundi(pl.hp))
+					await get_tree().physics_frame
+				held.erase("aim")
+			"rview":                                # free camera in the coordinates of the shop: x y z, facing (180 = into the room), pitch, fov
+				var rr: Array = Game.rooms.rows[shop_i]; var R: Rooms.Room = Game.rooms.live.get(shop_i); if R == null: R = Rooms.Room.new(); R.xf = Transform3D(Basis(Vector3.UP, float(rr[3])), Vector3(rr[0], rr[1], rr[2])); R.k = float(rr[4]) / 5.0
+				var c: FollowCam = main.cam; c.cine = true; c.position = R.spot(float(a[1]), float(a[2]), float(a[3])); c.rotation = Vector3(deg_to_rad(float(a[5])), R.yaw(float(a[4])) + PI, 0); c.fov = float(a[6]) if a.size() > 6 else 70.0
+			"face": pl.yaw = Game.rooms.live[shop_i].yaw(float(a[1])); pl.want = pl.yaw; main.cam.yaw = pl.yaw      # turn on the spot: 180 = into the room
+			"rooms":
+				for R: Rooms.Room in Game.rooms.live.values(): print("  room ", R.i, " ", R.K.meta.name, " lv ", R.lv, " d ", snappedf(R.d, 0.1), " open ", snappedf(R.open, 0.01), " mood ", R.mood, " folk ", R.folk.map(func(p): return ("K:" if p == R.keeper else "") + str(p.state) + "/" + p.act + "@" + str(R.at(p.global_position).snappedf(0.1))))
 			"jack":                                 # jack [kind] [ahead]: a car with a driver stops on the nearest lane, the player goes for its door
 				var e: Array = Game.nav.nearest_lane(pl.global_position, Vector3.ZERO, 80.0); var rc: RoadCar = Game.traffic.spawn(a[1] if a.size() > 1 else "corvane", e[0], e[1], null); rc.hold = true; rc.keep = true
 				var cv: Vehicle = rc.v

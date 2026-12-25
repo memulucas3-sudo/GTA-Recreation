@@ -8,7 +8,7 @@ global uniform float g_clock;
 global uniform vec4 g_wind;
 global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; global uniform vec4 g_l1c;      // two passing lights: position + reach, colour
 global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
-global uniform vec4 g_in; global uniform vec4 g_inb;                                                                  // lamplit room around the camera: colour + ceiling height, plan x0 z0 x1 z1
+global uniform vec4 g_in; global uniform vec4 g_inb; global uniform vec4 g_ind;                                       // lamplit room around the player: colour + ceiling height; middle x z + long axis / half length; cross axis / half width + floor height
 const float WORLD = 3072.0;
 vec3 spark_light(vec4 l, vec3 c, vec3 p, vec3 n) { vec3 d = l.xyz - p; float q = dot(d, d); float a = max(1.0 - q / (l.w * l.w), 0.0); return c * a * a * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(q + 0.01), 0.0)); }
 vec3 dyn_sparks(vec3 p, vec3 n) {
@@ -19,7 +19,7 @@ vec3 dyn_sparks(vec3 p, vec3 n) {
 	}
 	return c;
 }
-vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); if (p.y < g_in.w && p.x > g_inb.x && p.z > g_inb.y && p.x < g_inb.z && p.z < g_inb.w) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
+vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); vec2 q = p.xz - g_inb.xy; if (p.y < g_in.w && p.y > g_ind.z && abs(dot(q, g_inb.zw)) < 1.0 && abs(dot(q, g_ind.xy)) < 1.0) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
 #define DYN(a) EMISSION += (a) * dyn_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 // lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder: between two lamps the pavement keeps about half the light it has under them.
 vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }

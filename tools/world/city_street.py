@@ -15,7 +15,13 @@ WARM_L, COOL_L, SOD = (1.0, 0.78, 0.48), (0.86, 0.93, 1.0), (1.0, 0.62, 0.28)
 LAMP = {'downtown': ('lamp_mod', COOL_L), 'midtown': ('lamp_street', WARM_L), 'oldquay': ('lamp_old', WARM_L), 'beach': ('lamp_old', WARM_L), 'northside': ('lamp_street', SOD), 'industrial': ('lamp_street', SOD), 'port': ('lamp_street', SOD), 'suburb': ('lamp_street', WARM_L)}
 TREE = {'downtown': ['tree_plane'], 'midtown': ['tree_maple', 'tree_plane'], 'oldquay': ['tree_birch'], 'beach': ['palm', 'palm', 'palm_b'], 'northside': ['tree_plane', 'tree_birch'], 'industrial': [], 'port': [], 'suburb': ['tree_maple', 'tree_birch', 'tree_plane']}
 wires = {}; frontpts = []
-for _, B in BUILD: frontpts += [(f[0], f[1], f[2]) for f in B.get('fronts', [])]
+for _, B in BUILD: frontpts += [tuple(f[:4]) for f in B.get('fronts', [])]
+import fronts as SF
+DOORS = [(np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5, 0, 0))[[0, 2]], v.n) for _, B in BUILD for v in B.get('bays', []) if v.room]      # nothing may stand in front of a door
+[mark(*(c_ + n_ * 0.3), 1.3) for c_, n_ in DOORS]                       # 2.5 m wide, 1.5 m deep
+def beside(v, c, u, half):                                               # a place along the shop front that leaves the way to the door free
+    d = float((np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5, 0, 0))[[0, 2]] - c) @ u) if v.room else 0.0; L = [t for t in np.arange(-v.w / 2 + 0.45, v.w / 2 - 0.44, 0.1) if abs(t - d) > 1.0 + half]
+    return float(L[rs.integers(len(L))]) if L else None
 def wire(p, q, sag, r=0.012, bulbs=0, n=7, mat=None):
     p, q = np.asarray(p, float), np.asarray(q, float); o = cell(*((p + q) / 2)[[0, 2]]); t = np.linspace(0, 1, n); P = p + (q - p) * t[:, None]; P[:, 1] -= sag * 4 * t * (1 - t); M = Mesh(); M.tube(P * (1, 1, 1), r, 3, mat or rk.BLK, False)
     for k in range(bulbs): s_ = (k + 0.5) / bulbs; c = p + (q - p) * s_; c[1] -= sag * 4 * s_ * (1 - s_) + 0.09; M.sphere(0.055, 4, c, mat=SP.GLW)
@@ -76,14 +82,15 @@ for n, L_ in deg.items():
         if ax_ == 0 and rs.random() < 0.5: c2 = p - rh * (e['hw'] + 0.9) - v * 1.4; put_('sign_street', c2, v, 0.35, 1.0, (1, 1, 1), int(rs.integers(8)))
         if e['cls'] in ('ave', 'blvd') and end == 0 and rs.random() < 0.4: p2, v2 = along(e, min(t + 26, e['len'] / 2)); r2 = np.array([-v2[1], v2[0]]); put_(['sign_limit', 'sign_nopark'][rs.integers(2)], p2 + r2 * (e['hw'] + 0.55), -v2, 0.3)
 # shop fronts and doorways: cafe tables, a-boards, plants, sacks
-for c, n, s_ in frontpts:
+for c, n, s_, v_ in frontpts:
     if rs.random() < 0.55: continue
     u = np.array([n[1], -n[0]]); k = rs.random(); food = s_ in ('shop00', 'shop02', 'shop03', 'shop06', 'shop17', 'shop20', 'shop30', 'shop31', 'shop32', 'shop33', 'shop35', 'shop36')
-    if food: put_('cafe', c + n * 1.5 + u * rs.uniform(-1.4, 1.4), n, 1.0, 1.0, CANVAS[rs.integers(6)])
-    elif s_ and k < 0.3: put_('aboard', c + n * 1.0 + u * rs.uniform(-1.6, 1.6), n, 0.45, 1.0, (1, 1, 1), int(rs.integers(4)))
-    elif s_ and k < 0.42: put_('crate_fruit', c + n * 0.7 + u * rs.uniform(-1, 1), n, 0.6)
-    elif s_ is None and k < 0.7: [put_('potplant', c + n * 0.5 + u * e_, n, 0.3, rs.uniform(0.8, 1.2)) for e_ in (-1.15, 1.15)]
-    elif k < 0.85: put_(['trash', 'boxes', 'milkcrate'][rs.integers(3)], c + n * 0.6 + u * rs.uniform(-1.6, 1.6), n, 0.4, 1.0, (1, 1, 1), int(rs.integers(4)))
+    kd, out_, half, r_ = ('cafe', 1.5, 0.75, 0.75) if food else ('aboard', 1.0, 0.35, 0.45) if s_ and k < 0.3 else ('crate_fruit', 0.7, 0.45, 0.45) if s_ and k < 0.42 else ('potplant', 0.5, 0.2, 0.3) if s_ is None and k < 0.7 else (['trash', 'boxes', 'milkcrate'][rs.integers(3)], 0.6, 0.35, 0.4)
+    if k >= 0.85 and not food: continue
+    if kd == 'potplant': [put_('potplant', c + n * 0.5 + u * e_, n, 0.3, rs.uniform(0.8, 1.2)) for e_ in (-1.35, 1.35)]; continue
+    e_ = beside(v_, c, u, half)
+    if e_ is None: continue
+    put_(kd, c + n * out_ + u * e_, n, r_, 1.0, CANVAS[rs.integers(6)] if food else (1, 1, 1), 0.0 if kd in ('cafe', 'crate_fruit') else int(rs.integers(4)))
 # courtyards and back lanes
 for b in blocks:
     r = np.random.default_rng(b['id'] + 50); gr_ = b.get('green', [])

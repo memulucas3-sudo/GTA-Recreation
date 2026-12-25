@@ -4,7 +4,7 @@ var yaw := 0.0; var pitch := -0.12; var dist := 3.4; var at := Vector3.ZERO; var
 func _ready() -> void: near = 0.08; far = 3200.0; fov = fov0; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; process_priority = 50
 func add_shake(k: float) -> void: shake = minf(shake + k, 1.4)
 func bump(n: float) -> void: kick += n
-var jab_ := Vector3.ZERO; var tight := 0.0
+var jab_ := Vector3.ZERO; var tight := 0.0; var indoors := 0.0; var tipsy := 0.0; var sway := 0.0
 func punch(d: Vector3, k: float) -> void: jab_ += d * 0.05 * k * shake_k; fov -= 1.6 * k
 func _process(dt: float) -> void:
 	if pl == null or cine: Vehicle.cam_pos = global_position; return
@@ -24,6 +24,11 @@ func _process(dt: float) -> void:
 		elif pl.swing.size() or pl.guard: tight = 2.5; want = 2.85; sh = Vector3(0.46 * side, -0.06, 0); _brawl(dt)
 		elif tight > 0.0: tight -= dt; want = 2.95; sh = Vector3(0.40 * side, -0.03, 0); _brawl(dt)
 		else: sh = Vector3(0.24 * side, 0, 0); fv = fov0 + clampf(pl.vel().length() - 4.0, 0, 3) * 1.6
+	indoors = move_toward(indoors, 1.0 if Game.rooms and Game.rooms.here and v == null else 0.0, dt * 2.5)
+	if indoors > 0.0 and not pl.aiming: want = lerpf(want, minf(want, 2.3), indoors); fv += 5.0 * indoors; sh.x += 0.12 * indoors * side
+	if tipsy > 0.0:                             # a few too many: the world leans, and so does the road
+		tipsy = maxf(tipsy - dt / 55.0, 0.0); sway += dt; var u := minf(tipsy / 4.0, 1.4); yaw += (sin(sway * 0.83) * 0.10 + sin(sway * 1.71 + 1.0) * 0.06) * u * dt; roll = lerpf(roll, (sin(sway * 0.61) * 0.075 + sin(sway * 1.13) * 0.035) * u, 1.0 - exp(-2.0 * dt)); fv += sin(sway * 0.9) * 4.0 * u
+	elif absf(roll) > 0.0002: roll = lerpf(roll, 0.0, 1.0 - exp(-2.0 * dt))
 	at = at.lerp(base + h, 1.0 - exp(-(26.0 if v or pl.aiming else 16.0) * dt)) if at.distance_to(base + h) < 6.0 else base + h
 	_sh = _sh.lerp(sh, 1.0 - exp(-11.0 * dt)); kick = lerpf(kick, 0.0, 1.0 - exp(-10.0 * dt)); var b := Basis.from_euler(Vector3(pitch + kick, yaw + PI, 0)); var piv := at + b * Vector3(_sh.x, _sh.y, 0); dist = lerpf(dist, want, 1.0 - exp(-7.0 * dt)); var back := b.z
 	var skip: Array[RID] = []
@@ -33,9 +38,10 @@ func _process(dt: float) -> void:
 		if s0.size(): piv = at + (piv - at) * 0.3
 		var r := Game.ray(piv, piv + back * (dist + 0.25), 1 | (2 if v == null else 0), skip); var lim := dist
 		if r.size(): lim = maxf(piv.distance_to(r.position) - 0.25, 0.35)
-		_d = lim if lim < _d else lerpf(_d, lim, 1.0 - exp(-5.0 * dt)); var g := Game.world.height((piv + back * _d).x, (piv + back * _d).z) + 0.25; var q := piv + back * _d; q.y = maxf(q.y, g); position = q
+		_d = lim if lim < _d else lerpf(_d, lim, 1.0 - exp(-5.0 * dt)); var g := Game.world.height((piv + back * _d).x, (piv + back * _d).z) + 0.25; var q := piv + back * _d; if indoors < 0.5: q.y = maxf(q.y, g)
+		position = q
 	else: position = piv + back * dist
-	jab_ = jab_.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * dt)); position += jab_; shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09 * shake_k; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
+	jab_ = jab_.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * dt)); position += jab_; shake = maxf(shake - dt * 1.9, 0.0); var t := Time.get_ticks_msec() * 0.001; var s := shake * shake * 0.09 * shake_k; var j := Vector3(sin(t * 47.0), sin(t * 53.0 + 1.0), sin(t * 41.0 + 2.0)) * s; basis = b * Basis.from_euler(j + Vector3(0, 0, roll)); fov = lerpf(fov, fv, 1.0 - exp(-8.0 * dt)); Vehicle.cam_pos = global_position
 ## In a fight the view swings round until both can be seen, one beside the other, unless a thumb is steering it
 func _brawl(dt: float) -> void:
 	var foe: Node3D = pl.lock if is_instance_valid(pl.lock) else null

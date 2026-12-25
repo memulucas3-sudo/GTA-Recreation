@@ -2,6 +2,12 @@ class_name Shops extends RefCounted
 ## The counters: food, clothes, weapons, paint, garage, dealer, bank, property, clinic, market, taxi.
 var S; var q := {}; var demo: Vehicle; var dress0 := {}; var focus := Vector3.INF; var ang := 0.0; var dist := 4.0; var high := 1.2; var shift := 0.6; var tab := ""; var kind_i := 0; var pick := {}
 const MENU := {"Perch Burger": [["Double perch stack", 13, 55, "Two fillets, one bad decision"], ["Cheese perch", 9, 35, "The classic"], ["Salt fries", 5, 18, "With actual salt"], ["Lime float", 4, 12, "Mostly foam"]], "Slab Pizza": [["Whole slab", 16, 70, "Feeds four, or you"], ["Anchovy slice", 6, 26, "An acquired taste"], ["Garlic knots", 5, 18, "Six in a bag"]], "Copperline Coffee": [["Flat white", 5, 12, "You'll run for longer"], ["Cinnamon bun", 5, 22, "Still warm"], ["Breakfast roll", 9, 40, "Egg, bacon, regret"]], "Noodle Pier": [["Harbour ramen", 14, 62, "Whatever came in this morning"], ["Chilli noodles", 10, 42, "Bring a napkin"], ["Prawn crackers", 4, 14, "Loud"]], "Cinder BBQ": [["Rack of ribs", 19, 80, "Smoked since yesterday"], ["Brisket roll", 11, 46, "Falls apart. So will you"], ["Burnt ends", 8, 30, "The best bit"]], "Kettle & Crumb": [["Pot of tea", 4, 12, "Strong"], ["Cheese toastie", 7, 32, "Cut in triangles"], ["Lemon cake", 6, 24, "Gran's recipe, allegedly"]], "Osei's Kitchen": [["Jollof and chicken", 12, 65, "Abena's mother doesn't do small plates"], ["Kelewele", 6, 26, "Spiced fried plantain"], ["Ginger beer", 4, 14, "It bites"]], "Saffron House": [["Lamb biryani", 17, 78, "Lift the lid slowly"], ["Butter chicken", 14, 60, "With two naans"], ["Mango lassi", 5, 18, "Cold"]], "Beacon Stop": [["Hot dog", 5, 22, "Been turning since noon"], ["Energy drink", 4, 10, "Tastes blue"], ["Crisps", 3, 9, "Air, mainly"]]}
+## What the places without a menu of their own serve; a fifth number = how strong it is
+const HOUSE := {"bar": [["Slipway lager", 5, 6, "Cold, at least", 1.0], ["Harbour stout", 7, 10, "A meal, in its way", 1.2], ["Dark rum", 8, 4, "What sailors swear by, and at", 1.7], ["Fisherman's breakfast", 11, 2, "Whisky, an egg, no questions", 2.4], ["Salted peanuts", 3, 8, "Everybody's hands have been in these"], ["Ginger beer", 4, 14, "You're driving"]],
+	"cafe": [["Black coffee", 3, 10, "Hot, brown, honest"], ["Bacon roll", 7, 36, "Brown sauce or go home"], ["Slice of cake", 5, 20, "It was fresh this morning"]], "diner": [["Fish supper", 13, 62, "In yesterday's Ledger"], ["All-day breakfast", 11, 55, "Also served at night"], ["Milkshake", 5, 16, "The spoon stands up"]],
+	"grocer": [["Cheese and pickle roll", 5, 24, "Mostly pickle"], ["Tinned sardines", 3, 14, "Eat them outside, please"], ["Pint of milk", 2, 10, "Goes off tomorrow"], ["Bottle of rum", 16, 3, "Paper bag included", 2.8]], "Salt Scoop": [["Sea salt caramel, two scoops", 6, 22, "People queue for this"], ["Liquorice cone", 4, 14, "People don't queue for this"], ["Hot chocolate", 5, 18, "With a biscuit"]],
+	"Paper Lantern": [["Pork dumplings", 9, 40, "Eight, unless you look hungry"], ["Hot and sour soup", 7, 32, "Clears the head"], ["Jasmine tea", 3, 10, "Pot for one"]], "Hook Line Bait": [["Tub of ragworm", 4, -3, "That is bait. You know that"], ["Flask of soup", 5, 24, "What the regulars drink"], ["Bottle of rum", 16, 3, "For the cold", 2.8]], "Gannet News": [["Chocolate bar", 2, 9, "Slightly melted"], ["Energy drink", 4, 10, "Tastes blue"], ["Mints", 1, 2, "You could use one"]],
+	"Night Heron": [["Night Heron", 14, 5, "Gin, and something the colour of the harbour", 2.0], ["Wrong Boat", 13, 5, "Tequila. You'll wake up on it", 2.2], ["Tap water", 0, 6, "The barman sighs"]], "Moth & Flame": [["Candle Snuffer", 13, 4, "It's on fire. Blow first", 2.3], ["House red", 8, 6, "From a box, with dignity", 1.3], ["Olives", 6, 14, "Four of them"]]}
 const WEAR := {
 	"jude": [["work", "Work clothes", 0, []], ["tee", "Harbour tee", 35, ["tee_m", "arms_m", "jeans_m", "sneaker_m"], ["#8d3a32", "#31435c", "#d0cfca"]], ["shorts", "Strand shorts", 48, ["tee_m", "arms_m", "shorts_m", "legs_m", "sneaker_m"], ["#d8d2c4", "#4a5a74", "#d0cfca"]], ["hoodie", "Dock hoodie", 85, ["hoodie_m", "hands_m", "jeans_m", "sneaker_m"], ["#3d5a45", "#26303f", "#1c1c1e"]], ["track", "Night shift set", 110, ["hoodie_m", "hands_m", "joggers_m", "sneaker_m"], ["#2c2f36", "#2b2a2e", "#d0cfca"]], ["flannel", "Foundry flannel", 125, ["flannel_m", "arms_m", "chinos_m", "boot_m"], ["#7a2f28", "#5b523f", "#5a3d28"]], ["bomber", "Quay bomber", 260, ["bomber_m", "hands_m", "cargo_m", "boot_m"], ["#39443a", "#33342f", "#2a1d16"]], ["suit", "Crownpoint suit", 980, ["suit_m", "hands_m", "chinos_m", "oxford_m"], ["#23262c", "#23262c", "#1a1210"]]],
 	"wren": [["work", "Work clothes", 0, []], ["tee", "Harbour tee", 35, ["tee_f", "arms_f", "jeans_f", "sneaker_f"], ["#2f4a68", "#31435c", "#d0cfca"]], ["shorts", "Strand shorts", 48, ["tee_f", "arms_f", "shorts_f", "legs_f", "sneaker_f"], ["#d8d2c4", "#4a5a74", "#d0cfca"]], ["run", "Runner's kit", 90, ["tank_f", "armsfull_f", "leggings_f", "sneaker_f"], ["#b55f3c", "#2b2a2e", "#d0cfca"]], ["hoodie", "Undertow hoodie", 85, ["hoodie_f", "hands_f", "jeans_f", "sneaker_f"], ["#5b3b62", "#26303f", "#1c1c1e"]], ["dress", "Saturday dress", 160, ["dress_f", "armsfull_f", "legs_f", "flat_f"], ["#7a2f28", "#7a2f28", "#2a1d16"]], ["coat", "Long coat", 420, ["coat_f", "hands_f", "trousers_f", "oxford_f"], ["#8a7450", "#26282d", "#1a1414"]], ["blazer", "Crownpoint blazer", 860, ["blazer_f", "hands_f", "trousers_f", "oxford_f"], ["#2f3547", "#26282d", "#1a1414"]]]}
@@ -12,11 +18,20 @@ var P: Player:
 	get: return Game.player
 var E: Econ:
 	get: return Game.econ
-func shop(p: Dictionary) -> void: q = p; tab = ""; S.show_("shop", p)
+## Somebody stands at the counter of a room (world/rooms.gd)
+const WHAT := {"cafe": "food", "diner": "food", "bar": "food", "grocer": "food", "clothes": "clothes", "pharmacy": "pharmacy", "clinic": "clinic", "books": "books", "records": "records", "guns": "weapons", "pawn": "pawn", "bank": "bank", "office": "office", "laundry": "laundry", "arcade": "arcade", "gym": "gym", "hardware": "hardware", "florist": "florist", "flat": "home", "lobby": "lobby"}
+var room: Rooms.Room
+func counter(R: Rooms.Room) -> void:
+	room = R; var p := R.poi.duplicate(); if p.is_empty(): p = {name = R.title(), kind = WHAT[R.kind], x = R.xf.origin.x, z = R.xf.origin.z, district = Nav.district(R.xf.origin)}
+	if p.name == "": p.name = {"cafe": "Corner cafe", "diner": "Diner", "bar": "Bar", "grocer": "Corner shop", "clothes": "Clothes", "pharmacy": "Pharmacy", "clinic": "Surgery", "books": "Books", "records": "Records", "guns": "Guns", "pawn": "Pawnbroker", "bank": "Bank", "laundry": "Laundry", "arcade": "Arcade", "gym": "Gym", "hardware": "Hardware", "florist": "Flowers"}.get(R.kind, "Reception")
+	p.room = R.kind; q = p; tab = ""; S.show_("shop", p)
+func closet(p: Dictionary) -> void: q = p; tab = "wardrobe"; S.show_("shop", p)
+func shop(p: Dictionary) -> void: room = null; q = p; tab = ""; S.show_("shop", p)
 func market(n: String) -> void: S.show_("market", n)
 func use_medkit() -> void: if E.meds > 0 and P.hp < P.max_hp: E.meds -= 1; P.hp = minf(P.hp + 60.0, P.max_hp); Game.hud.toast("Patched up. %d left" % E.meds, "medic")
 func say(k: String) -> String:
-	var l := Lines.pick(k, {voice = "fa" if hash(q.get("name", "")) % 2 else "mb"}, "shop"); if Game.audio and l[1]: Game.audio.voice(l[1], null)
+	var she: bool = hash(q.get("name", "")) % 2 == 1; if room and is_instance_valid(room.keeper): she = room.keeper.look.sex == 0
+	var l := Lines.pick(k, {voice = "fa" if she else "mb"}, "shop"); if Game.audio and l[1]: Game.audio.voice(l[1], null)
 	return l[0]
 # ------------------------------------------------------------------ looking at things while the game is paused
 func stage(p: Vector3, d: float, h: float, a: float, side := 0.6) -> void: focus = p; dist = d; high = h; ang = a; shift = side; Game.cam.cine = true; tick(0.0)
@@ -32,10 +47,16 @@ func end() -> void:
 func _shop(p: Dictionary) -> void: q = p; call("s_" + {"station": "police", "hospital": "clinic"}.get(p.kind, p.kind))
 func at() -> Vector3: return Vector3(float(q.x), 0, float(q.z))
 func s_food() -> void:
-	var v: VBoxContainer = S.panel(520, q.name, say("food"), 1, "food", true); var c: VBoxContainer = S.scroll(v); for m in MENU.get(q.name, MENU["Perch Burger"]): var pr := E.price(m[1], "food", at()); S.item(c, m[0], "%s  (+%d health)" % [m[3], m[2]], UI.money(pr), eat.bind(m, pr))
+	var v: VBoxContainer = S.panel(520, q.name, say("food"), 1, "food", true); var c: VBoxContainer = S.scroll(v); for m in MENU.get(q.name, HOUSE.get(q.name, HOUSE.get(q.get("room", ""), MENU["Perch Burger"]))): var pr := E.price(m[1], "food", at()) if m[1] > 0 else 0.0; S.item(c, m[0], "%s  (%s%d health)" % [m[3], "+" if m[2] >= 0 else "−", absi(m[2])], UI.money(pr) if pr > 0.0 else "Free", eat.bind(m, pr))
+var drinks := 0
 func eat(m: Array, pr: float) -> void:
+	if m.size() > 4 or m[2] < 5:
+		if pr > 0.0 and not E.pay(pr, m[0], "food"): return
+		P.hp = clampf(P.hp + m[2], 5.0, P.max_hp); S.cash_now(); if Game.audio: Game.audio.ui("eat")
+		if m.size() > 4: P.rig.upper().play("drink", 0.2, false); Game.cam.tipsy = minf(Game.cam.tipsy + float(m[4]), 9.0); if Game.cam.tipsy > 7.6: S.close(); blackout()
+		return
 	if P.hp >= P.max_hp and P.stamina > 95.0: Game.hud.toast("You're full", "food"); return
-	if E.pay(pr, m[0], "food"): P.hp = minf(P.hp + m[2], P.max_hp); P.stamina = 100.0; S.cash_now(); if Game.audio: Game.audio.ui("eat")
+	if E.pay(pr, m[0], "food"): P.hp = minf(P.hp + m[2], P.max_hp); P.stamina = 100.0; Game.cam.tipsy = maxf(Game.cam.tipsy - 1.0, 0.0); S.cash_now(); if Game.audio: Game.audio.ui("eat")
 func s_fuel() -> void:
 	var v: VBoxContainer = S.panel(520, "Beacon Stop", "Open all hours", 1, "fuel", true); var c: VBoxContainer = S.scroll(v); var car := E.hold_car()
 	if car: S.item(c, "Nitro bottle", "Three shots for your " + car.label(), UI.money(180), func(): if E.pay(180, "Nitro", "car"): car.set_meta("nitro", int(car.get_meta("nitro", 0)) + 3); S.cash_now(), UI.tex("bolt")); S.item(c, "Car wash", "Get the harbour off it", UI.money(8), func(): if E.pay(8, "Car wash", "car"): car.dirt = 0.0; car._dirty = true; S.cash_now(), UI.tex("spray")); fix_row(c, car)
@@ -43,7 +64,7 @@ func s_fuel() -> void:
 	S.item(c, "Fire bottle", "For the barbecue, obviously", UI.money(140), func(): if E.pay(140, "Fire bottle", "weapons"): P.give_gun("molotov", 1, true); S.cash_now(), UI.arm_tex("molotov"))
 func fix_row(c: Control, car: Vehicle) -> void: var k := 1.0 - car.hp / car.hp0; var pr := roundf(k * (Vehicle.PRICE.get(car.id, 9000) * 0.04 + 80.0)) + (0.0 if k < 0.02 else 20.0); S.item(c, "Repair", car.label() + (" is in good shape" if k < 0.02 else ": %d%% damaged" % int(k * 100)), UI.money(pr), func(): if E.pay(pr, "Repairs", "car"): car.fix(); S.again(), UI.tex("wrench"), k < 0.02)
 func s_weapons() -> void:
-	var v: VBoxContainer = S.panel(640, "Bulwark Supply", say("weapons"), 1, "gun", true); var c: VBoxContainer = S.scroll(v); var need := 0.0
+	var v: VBoxContainer = S.panel(640, q.name, say("weapons"), 1, "gun", true); var c: VBoxContainer = S.scroll(v); var need := 0.0
 	for n in P.guns: var I: Dictionary = Arms.INFO[n]; if int(I.mag) > 0 and I.kind != "throw": need += maxf(float(I.max) - P.guns[n].ammo, 0.0) * E.price(I.ammo * 10.0, "weapons", at()) * 0.1
 	if need > 1.0: S.item(c, "Fill everything up", "All the ammunition you can carry", UI.money(need), func(): if E.pay(need, "Ammunition", "weapons"): fill_up(); S.again(), UI.tex("reload"))
 	S.item(c, "Body armour", "Stops most of a bullet", UI.money(E.price(320, "weapons", at())), func(): if P.armor < 99.0 and E.pay(E.price(320, "weapons", at()), "Body armour", "weapons"): P.armor = 100.0; S.again(), UI.arm_tex("vest"), P.armor >= 99.0)
@@ -61,6 +82,7 @@ func look_of(w: Array) -> Dictionary:
 func s_clothes() -> void: wardrobe(true)
 func wardrobe(sell: bool) -> void:
 	var v: VBoxContainer = S.panel(470, q.name if sell else "Wardrobe", say("clothes") if sell else "Everything you own", 1, "shirt", sell); var c: VBoxContainer = S.scroll(v); if dress0.is_empty(): dress0 = current_look()
+	if room and Game.rooms.here == room: P.yaw = room.yaw(0.0); P.want = P.yaw; P.rotation.y = P.yaw                # turned to the room, where there is space to look at oneself
 	stage(P.global_position + Vector3(0, 0.95, 0), 2.7, 0.35, P.yaw + 0.25, 0.9)
 	for w in WEAR[P.who]:
 		var mine: bool = w[0] in E.outfits; if not sell and not mine: continue
@@ -70,7 +92,7 @@ func _wear(w: Array, pr: float) -> void:
 	if not w[0] in E.outfits:
 		if not E.pay(pr, w[1], "clothes"): return
 		E.outfits.append(w[0])
-	E.wearing = w[0]; dress0 = look_of(w); P.dress(dress0); S.again()
+	E.wearing = w[0]; dress0 = look_of(w); P.dress(dress0); _unseen("Nobody is looking for those clothes"); S.again()
 func current_look() -> Dictionary:
 	for w in WEAR[P.who]: if w[0] == E.wearing: return look_of(w)
 	return Looks.cast(P.who)
@@ -121,17 +143,19 @@ func buy_car(n: String, pr: float, _a: Dictionary, p: Vector3) -> void:
 	preview(n, p, _a.yaw); if not E.pay(pr, Vehicle.LABEL[n], "car"): return
 	demo.owner_tag = "mine"; Game.hud.blip("mine", demo, "car", UI.TIDE, false, "Your " + demo.label()); demo = null; S.close(); Game.hud.big("YOURS", Vehicle.LABEL[n], 3.0, UI.BRASS)
 func s_pawn() -> void:
-	var v: VBoxContainer = S.panel(540, "Pilot Pawn", say("pawn"), 1, "tag", true); var c: VBoxContainer = S.scroll(v); var car := E.hold_car()
+	var v: VBoxContainer = S.panel(540, q.name, say("pawn"), 1, "tag", true); var c: VBoxContainer = S.scroll(v); var car := E.hold_car()
 	if car and car.owner_tag == "player": var w := roundf(Vehicle.PRICE.get(car.id, 9000) * 0.14 * lerpf(0.3, 1.0, car.hp / car.hp0) / 10.0) * 10.0; S.item(c, "Sell the %s outside" % car.label(), "No papers, no questions", UI.money(w), func(): _part_with(car); E.earn(w, "Sold a car, no papers", "crime"); S.again(), UI.tex("car"), false, UI.GREEN)
 	for n in P.guns.keys():
 		if n == "fist": continue
 		var I: Dictionary = Arms.INFO[n]; var w := roundf(I.price * 0.4); S.item(c, "Sell " + I.label, "", UI.money(w), func(): _sell_gun(n, w); S.again(), UI.arm_tex(n), false, UI.GREEN)
+	if q.name == "Volt Electronics": _perk(c, "scanner", "Police scanner", "You shake them off a third faster", 380, "radio")
+	if q.name == "Key & Lock": _perk(c, "lock", "Set of picks", "Locked cars open without a sound", 220, "lock")
 	for n in ["bat", "crowbar", "wrench", "pistol"]: if not P.guns.has(n): var I: Dictionary = Arms.INFO[n]; var pr := roundf(I.price * 0.8); S.item(c, I.label, "Second hand", UI.money(pr), func(): if E.pay(pr, I.label, "weapons"): P.give_gun(n, 15, true); S.again(), UI.arm_tex(n))
 func _sell_gun(n: String, w: float) -> void:
 	P.guns.erase(n); E.earn(w, "Sold " + Arms.INFO[n].label, "weapons")
 	if P.gun == n: P.select("fist")
 func s_pharmacy() -> void:
-	var v: VBoxContainer = S.panel(500, "Tidewell Pharmacy", say("clinic"), 1, "pill", true); var k := 0.5 if E.card.tier >= 3 else 1.0; var a := E.price(18 * k, "clinic"); var b := E.price(55 * k, "clinic")
+	var v: VBoxContainer = S.panel(500, q.name, say("clinic"), 1, "pill", true); var k := 0.5 if E.card.tier >= 3 else 1.0; var a := E.price(18 * k, "clinic"); var b := E.price(55 * k, "clinic")
 	S.item(v, "Painkillers", "+25 health now", UI.money(a), func(): if P.hp < P.max_hp and E.pay(a, "Painkillers", "health"): P.hp = minf(P.hp + 25, P.max_hp); S.cash_now(), UI.tex("pill")); S.item(v, "Medkit to go", "+60 health when you need it. You carry %d of 5" % E.meds, UI.money(b), func(): if E.meds < 5 and E.pay(b, "Medkit", "health"): E.meds += 1; S.again(), UI.arm_tex("medkit"), E.meds >= 5); S.para(v, "Use medkits from the weapon ring.")
 func s_clinic() -> void:
 	var v: VBoxContainer = S.panel(560, q.name, say("clinic"), 1, "medic", true); var free: bool = E.card.tier >= 2; var pr := 0.0 if free else roundf((P.max_hp - P.hp) * 1.1); S.item(v, "See a doctor", "Back to full health", UI.money(pr) if pr > 0 else "Covered", func(): if pr <= 0.0 or E.pay(pr, "Doctor", "health"): P.hp = P.max_hp; S.again(), UI.tex("heart"), P.hp >= P.max_hp); cover(v)
@@ -157,7 +181,9 @@ func _sleep(_d) -> void:
 func rest(h: float) -> void:
 	S.close(); P.input.locked = true; Game.hud.fade(1.0, 0.6); await Game.main.get_tree().create_timer(0.9).timeout; var d: float = fposmod(h - Game.sky.hour, 24.0); E.skip(d); P.hp = P.max_hp; P.stamina = 100.0; Game.sky._sky_t = 0.0; Store.save(0); await Game.main.get_tree().create_timer(0.7).timeout; Game.hud.fade(0.0, 0.9); P.input.locked = false; Game.hud.toast("Rested. Game saved", "save")
 func s_biz() -> void:
+	if tab == "serve": call("s_" + WHAT[q.room]); return
 	var n: String = q.name; var v: VBoxContainer = S.panel(540, n, "Yours" if E.own.has(n) else "For sale", 1, "case", true)
+	if q.has("room"): S.item(v, Rooms.DESK[q.room][0], "What everybody else comes in for", "", func(): tab = "serve"; S.again(), UI.tex(Rooms.DESK[q.room][1]))
 	if not E.own.has(n): S.item(v, "Buy the business", "About %s a day" % UI.money(Econ.BIZ[n][1]), UI.money(E.prop_price(n)), func(): if E.buy_prop(n): S.close(), UI.tex("check"))
 	else:
 		var o: Dictionary = E.own[n]; S.row(v, "Takings per day", UI.money(E.daily(n)), UI.GREEN); S.row(v, "How business is going", "Slow" if o.mood < 0.8 else ("Busy" if o.mood > 1.2 else "Steady")); S.item(v, "Empty the till", "It fills up after four days", UI.money(o.till), func(): E.collect(n); S.again(), UI.tex("cash"), o.till < 1.0, UI.GREEN); var up: float = roundf(Econ.BIZ[n][0] * 0.4 * o.lv / 50.0) * 50.0
@@ -192,3 +218,59 @@ func _taxi(_d) -> void:
 	for o in L: var d: float = P.global_position.distance_to(o[1]); if d > 90.0: var pr := roundf(6.0 + d * 0.022); S.item(c, o[0], "%.1f km" % (d * 0.001), UI.money(pr), func(): if E.pay(pr, "Taxi", "travel"): ride(o[1], d), UI.tex(o[2]))
 func ride(p: Vector3, d: float) -> void:
 	S.close(); P.input.locked = true; Game.hud.fade(1.0, 0.6); await Game.main.get_tree().create_timer(0.8).timeout; E.skip(d / 9000.0); var i: int = Game.nav.near_walk(p); var w: Vector3 = Game.nav.g.walk[i] if i >= 0 and Game.nav.g.walk[i].distance_to(p) < 60.0 else p; await Game.main.place(w, 0.0); await Game.main.get_tree().create_timer(0.5).timeout; Game.hud.fade(0.0, 0.7); P.input.locked = false
+# ------------------------------------------------------------------ the smaller trades
+## Changed, washed, gone: whoever was looking for you is looking for somebody else
+func _unseen(why: String) -> void: if Game.law.level in [1, 2] and Game.law.searching: Game.law.clear(true); Game.hud.toast(why, "shirt")
+## One drink too many
+func blackout() -> void:
+	P.input.locked = true; Game.hud.fade(1.0, 1.6); await Game.main.get_tree().create_timer(2.0).timeout; E.skip(fposmod(7.4 - Game.sky.hour, 24.0)); Game.cam.tipsy = 1.6; P.hp = maxf(P.hp * 0.6, 25.0); var lost := floorf(minf(E.cash * 0.2, randf_range(12.0, 90.0))); if lost > 0.0: E.cash -= lost; E.note(-lost, "Last night", "other"); E.changed.emit()
+	var L := [Vector3(209, 10.4, -72), Vector3(-136, 3.8, 790), Vector3(-448, 6.3, 214), Vector3(-1010, 3.4, 80), Vector3(20, 2.6, 712)]; L.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(P.global_position) < b.distance_to(P.global_position)); await Game.main.place(L[randi() % 2], randf() * TAU); await Game.main.get_tree().create_timer(0.8).timeout
+	Game.hud.fade(0.0, 1.8); P.input.locked = false; P.rig.play("up_back", 0.0, 1.0, true); Game.hud.big("THE MORNING AFTER", "You don't remember walking here" + (". %s is missing too" % UI.money(lost) if lost > 0.0 else ""), 4.5, UI.BRASS); if P.stats is Dictionary: P.stats["blackouts"] = int(P.stats.get("blackouts", 0)) + 1
+func s_laundry() -> void:
+	var v: VBoxContainer = S.panel(500, q.name, "Forty minutes, warm", 1, "shirt", true); var bad: bool = P.rig.wounds.size() > 0 or P.hp < P.max_hp * 0.8
+	S.item(v, "Wash what you're wearing", "Blood comes out if you're quick" if bad else "It could do with it", UI.money(4), func(): if E.pay(4, "Laundry", "other"): S.close(); _wait(0.67, func(): P.rig.heal(); P.rig.fx(0.0, 0.0, 0.0); _unseen("Clean clothes. Nobody remembers a clean shirt"); Game.hud.toast("Clean and dry", "shirt")), UI.tex("shirt")); S.para(v, "Bloodstained clothes get talked about. Clean ones don't.")
+## The clock moves on while the picture is dark
+func _wait(hours: float, then: Callable) -> void: P.input.locked = true; Game.hud.fade(1.0, 0.5); await Game.main.get_tree().create_timer(0.9).timeout; E.skip(hours); then.call(); await Game.main.get_tree().create_timer(0.3).timeout; Game.hud.fade(0.0, 0.7); P.input.locked = false
+func s_gym() -> void:
+	var fit := int(E.perk("fit")); var today: bool = int(E.perks.get("trained", -1)) == int(Game.sky.day); var v: VBoxContainer = S.panel(540, q.name, "Towels are extra", 1, "fist", true); S.row(v, "Strength", "%d of 5" % fit, UI.GREEN, 24); S.row(v, "Your blows land", "%d%% harder" % (fit * 6)); S.row(v, "Health", "up to %d" % (100 + fit * 5))
+	for o in [["Heavy bag", "An hour on the bag. Your hands will hate you", 20], ["Free weights", "An hour under the bar. So will your back", 20]]: S.item(v, o[0], o[1] if fit < 5 else "There's nothing left to teach you", UI.money(o[2]), func(): if E.pay(o[2], "Training", "health"): S.close(); _wait(1.0, _trained), UI.tex("fist"), today or fit >= 5)
+	if today and fit < 5: S.para(v, "Enough for today. Come back tomorrow.")
+func _trained() -> void: E.perks["fit"] = E.perk("fit") + 1.0; E.perks["trained"] = int(Game.sky.day); fitness(); P.stamina = 20.0; P.hp = P.max_hp; Game.hud.big("STRONGER", "Strength %d of 5" % int(E.perk("fit")), 3.0, UI.GREEN)
+func fitness() -> void: P.max_hp = 100.0 + 5.0 * E.perk("fit")
+func s_hardware() -> void:
+	var v: VBoxContainer = S.panel(560, q.name, "Mind the ladder", 1, "wrench", true); var c: VBoxContainer = S.scroll(v)
+	for n in ["wrench", "crowbar", "bat", "molotov"]: var I: Dictionary = Arms.INFO[n]; var has: bool = P.guns.has(n) and I.kind == "melee"; var pr := E.price(I.price, "weapons", at()); S.item(c, I.label, {"wrench": "For pipes, mostly", "crowbar": "Opens things", "bat": "The sports shelf is over there", "molotov": "Lamp oil, a bottle and a rag. Sold separately"}[n], "Yours" if has else UI.money(pr), func(): if E.pay(pr, I.label, "weapons"): P.give_gun(n, 1, true); S.again(), UI.arm_tex(n), has)
+	_perk(c, "lock", "Set of picks", "Locked cars open without a sound", 220, "lock"); var car := E.hold_car(); if car: fix_row(c, car)
+func _perk(c: Control, k: String, n: String, t: String, base: float, ic: String) -> void: var has := E.perk(k) > 0.0; var pr := E.price(base, "", at()); S.item(c, n, t, "Yours" if has else UI.money(pr), func(): if E.pay(pr, n, "other"): E.perks[k] = 1.0; S.again(), UI.tex(ic), has)
+func s_florist() -> void:
+	var v: VBoxContainer = S.panel(500, q.name, "Cut this morning", 1, "tag", true); var n := int(E.perk("flowers")); var pr := E.price(12, "", at()); S.item(v, "Bunch of flowers", "Give them to somebody in the street. You carry %d of 5" % n, UI.money(pr), func(): if E.pay(pr, "Flowers", "other"): E.perks["flowers"] = E.perk("flowers") + 1.0; S.again(), UI.tex("heart"), n >= 5); S.para(v, "People tell you things when you hand them flowers.")
+func s_books() -> void:
+	var v: VBoxContainer = S.panel(540, q.name, "No reading without buying", 1, "chart", true); var c: VBoxContainer = S.scroll(v); var left: Array = _floats_left()
+	S.item(c, "Tide tables, 1926", "Somebody has marked where a glass float washed up" if left.size() else "You've found every float in it", UI.money(45), func(): if E.pay(45, "Tide tables", "other"): var p: Vector3 = left[0]; Game.hud.waypoint(p); S.close(); Game.hud.toast("Glass float marked on your map", "float"), UI.tex("float"), left.is_empty())
+	S.item(c, "The quiet lock", "By a retired gentleman of Foundry Reach. Locked cars open without a sound", "Yours" if E.perk("lock") > 0.0 else UI.money(180), func(): if E.pay(180, "The quiet lock", "other"): E.perks["lock"] = 1.0; S.again(), UI.tex("lock"), E.perk("lock") > 0.0)
+	S.item(c, "A paperback", "Two hours gone, and you feel better for it", UI.money(8), func(): if E.pay(8, "Paperback", "other"): S.close(); _wait(2.0, func(): P.hp = minf(P.hp + 20.0, P.max_hp); Game.hud.toast(["The butler did it", "It was the lighthouse keeper all along", "You liked the dog best", "Nobody marries anybody in the end"][randi() % 4], "chart")), UI.tex("chart")); S.item(c, "The Maren Ledger", "Today's news and prices", UI.money(2), func(): if E.pay(2.0, "The Maren Ledger", "other"): S.show_("news"), UI.tex("chart"))
+func _floats_left() -> Array:
+	var F: Array = Game.nav.g.places.floats; var have: Dictionary = Game.story.side.floats; var L := []; for i in F.size(): if not have.has(i) and not have.has(str(i)): L.append(Vector3(F[i][0], F[i][1], F[i][2]))
+	var o := P.global_position; L.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(o) < b.distance_to(o)); return L
+func s_records() -> void:
+	var v: VBoxContainer = S.panel(560, q.name, "You break it, you like it", 1, "radio", true); var c: VBoxContainer = S.scroll(v); S.para(c, "Pick a record and it goes on the shop's turntable.", 18)
+	for st in Sound.STN: for g in st.songs: S.item(c, g[1], g[2] + "   " + st.n, "Listen", func(): Game.rooms.put_on(g[0]); Game.hud.toast(g[1] + "  ·  " + g[2], "radio"); S.close(), UI.tex("disc"))
+func s_arcade() -> void:
+	var v: VBoxContainer = S.panel(500, q.name, "Change machine is broken", 1, "disc", true); S.row(v, "Your best", str(int(E.perk("best"))), UI.BRASS, 26); S.item(v, "Tide Runner", "One coin, one boat, no brakes", UI.money(1), func(): if E.pay(1, "Arcade", "other"): S.show_("cabinet"), UI.tex("float")); S.para(v, "Beat 40 for a prize. Beat 100 and the owner stops smiling.")
+func _cabinet(_d) -> void: var g := Cabinet.new(S, _scored); S.add_child(g); S.body = g
+func _scored(n: int) -> void:
+	var best := int(E.perk("best")); if n <= best: return
+	E.perks["best"] = float(n); for m in [[40, 60.0], [100, 250.0], [200, 1000.0]]: if best < m[0] and n >= m[0]: E.earn(m[1], "Arcade prize", "job"); Game.hud.toast("Prize: " + UI.money(m[1]), "cash")
+## Offices: insurers, printers, a hostel, the harbour company. What they do depends on the name over the door
+func s_office() -> void:
+	var n: String = q.name
+	if n == "Port Maren Police": s_police(); return
+	var v: VBoxContainer = S.panel(560, n, {"Halyard Insurance": "Health cards while you wait", "Quill Print Co.": "Proofs by noon", "Blue Door Hostel": "Lockout at ten", "Pell Maritime": "By appointment only", "Brandt Motors": "Accounts department", "Calloway Tow & Salvage": "Accounts department"}.get(n, "Please take a seat"), 1, "case", true); var free_: bool = not (Game.story and Game.story.on_job()) and int(E.perks.get("temp", -1)) != int(Game.sky.day)
+	match n:
+		"Halyard Insurance": cover(v); return
+		"Blue Door Hostel": S.item(v, "A bed for the night", "Bunk nine. Somebody snores", UI.money(15), func(): if E.pay(15, "Hostel", "travel"): S.show_("sleep"), UI.tex("moon"))
+		"Quill Print Co.": S.item(v, "Deliver this morning's leaflets", "A parcel round, paid by the drop", "", func(): S.close(); Game.story.side.start("parcel"), UI.tex("parcel"), Game.story == null or Game.story.on_job())
+		"Pell Maritime": S.para(v, "\"Mr Pell does not see people without an appointment. Mr Pell does not give appointments.\"")
+	var pay := 38.0 + float(hash(n + str(Game.sky.day)) % 30); S.item(v, "Three hours of filing", "They're short of people today" if free_ else "Nothing more today", UI.money(pay), func(): E.perks["temp"] = int(Game.sky.day); S.close(); _wait(3.0, func(): E.earn(pay, "Temp work", "job"); Game.hud.toast("Your eyes hurt. The money's real", "case")), UI.tex("case"), not free_, UI.GREEN)
+func s_lobby() -> void:
+	var v: VBoxContainer = S.panel(520, q.name, "The porter looks up from the crossword", 1, "talk", true); S.item(v, "Heard anything?", "He hears everything", UI.money(10), func(): if E.pay(10, "The porter", "other"): S.close(); if room and is_instance_valid(room.keeper): room.keeper.tell(Lines.pick("gossip", room.keeper.look), 4.0); Game.hud.toast(E.tip(), "chart"), UI.tex("talk")); S.item(v, "Is the roof open?", "\"The lift goes all the way up. I didn't say that.\"", "", func(): S.close(), UI.tex("arrow"))

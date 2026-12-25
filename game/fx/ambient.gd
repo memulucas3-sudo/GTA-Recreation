@@ -119,7 +119,7 @@ func _put(i: int, b: Bird) -> void:
 	bm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(b.pitch, b.yaw, b.roll)).scaled_local(Vector3.ONE * maxf(k, 0.001)), b.p + Vector3(0, 0.125 * b.k * b.fold, 0))); bm.set_instance_custom_data(i, Color(b.ph, b.flap, b.kind, b.fold))
 # ------------------------------------------------------------------ paper and leaves
 func _litter(dt: float) -> void:
-	var w := Vector3(wind.x, 0, wind.y) * gust * 4.2; var n := int(NL * clampf(Game.fx.q if Game.fx else 1.0, 0.4, 1.0)); lm.visible_instance_count = n
+	var w := Vector3(wind.x, 0, wind.y) * gust * 4.2; var n := int(NL * clampf(Game.fx.q if Game.fx else 1.0, 0.4, 1.0)); lm.visible_instance_count = n if Game.rooms == null or Game.rooms.here == null else 0
 	for i in n:
 		var b := bits[i]; var d2 := (b.p - me).length_squared(); b.t -= dt
 		if not b.on or d2 > 2300.0:

@@ -176,6 +176,7 @@ func _bang(dv: float, at: Vector3, other: Object) -> void:
 	if mode != PHYS: return
 	last_hit = Time.get_ticks_msec() * 0.001; hit(dv, _surface(global_transform.affine_inverse() * at), other); crashed.emit(self, dv, at, other)
 	if Game.fx: Game.fx.crash(at, dv, linear_velocity)
+	if dv > 3.2 and Game.rooms: Game.rooms.shake(at, 1.3, linear_velocity + (at - global_position).normalized() * 3.0, driver)
 func hit(dv: float, lp: Vector3, other: Object) -> void:
 	if dead: return
 	var tough := 1.0 + float(tuned.get("armour", 0)) * 0.35; var d := dv / tough; hp -= maxf(d - 1.2, 0.0) * 21.0; if other is Vehicle and other.driver: last_by = other.driver

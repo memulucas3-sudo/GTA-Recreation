@@ -37,9 +37,21 @@ func _init() -> void:
 			c.kinds.append(kind); c.bufs.append(b); c.tiles.append(tl)
 		if not (only.size() and only[0] == "far"): ResourceSaver.save(c, DST + key + ".res", ResourceSaver.FLAG_COMPRESS); bytes += FileAccess.get_file_as_bytes(DST + key + ".res").size()
 		if isl: n += 1; continue
-		far.cells.append(ij); far.base.append(build(d, ["facade", "roof"], true)); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
+		var bm := build(d, ["facade", "roof"], true); far.holes.append(holes(bm, ij))
+		far.cells.append(ij); far.base.append(bm); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
 	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, "res://world/far.res", ResourceSaver.FLAG_COMPRESS)
 	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
+## The packed corners of the shop fronts that make way for walk-in rooms, so that the game can fold them away and bring them back
+var shops_ := {}
+func holes(m: ArrayMesh, c: Vector2i) -> PackedByteArray:
+	if shops_.is_empty():
+		shops_[Vector2i(-9, -9)] = []
+		for s: Array in JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../build/world/maps/places.json"))).get("shops", []): shops_.get_or_add(Vector2i(int(s[8]), int(s[9])), []).append([int(s[10]), int(s[11])])
+	var out := PackedByteArray()
+	if not shops_.has(c): return out
+	var q: Dictionary = RenderingServer.mesh_get_surface(m.get_rid(), 0); var v: PackedByteArray = q.vertex_data
+	for s: Array in shops_[c]: out.append_array(v.slice(s[0] * 8, (s[0] + s[1] * 4) * 8))
+	return out
 ## where the light comes out of a lamp (the double one has two heads)
 var lens_ := {}
 func lens(kind: String) -> Array:
@@ -91,7 +103,7 @@ func build(d: Dictionary, names: Array, squash: bool) -> ArrayMesh:
 	return m if m.get_surface_count() else null
 func make_materials() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/mat")); var T := "res://art/tex/"
-	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], held = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png", wa = "wall_a.png", wb = "wall_b.png", rooms = "rooms.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], room = ["room", {ta = "kit_a.png", tb = "kit_b.png"}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
+	var defs := {ground = ["ground", {ta = "ground_a.png", tb = "ground_b.png"}], terrain = ["terrain", {ta = "ground_a.png", tb = "ground_b.png"}], decal = ["decal", {tex = "marks.png"}], trim = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], roof = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], held = ["kit", {ta = "kit_a.png", tb = "kit_b.png"}], atlas = ["atlas", {tex = "signs.png"}], facade = ["facade", {ta = "facade_a.png", tb = "facade_b.png", wa = "wall_a.png", wb = "wall_b.png", rooms = "rooms.png"}], far = ["far", {}], chain = ["chain", {tex = "chainlink.png"}], leaf = ["leaf", {ta = "leaf_a.png", tb = "leaf_b.png"}], room = ["room", {ta = "kit_a.png", tb = "kit_b.png", goods = "goods.png"}], pane = ["pane", {}], bark = ["bark", {ta = "bark_a.png", tb = "bark_b.png"}]}
 	for k in defs:
 		var p := "res://art/mat/%s.tres" % k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % defs[k][0])
 		for u in defs[k][1]: m.set_shader_parameter(u, load(T + defs[k][1][u]))

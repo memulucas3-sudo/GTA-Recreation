@@ -13,14 +13,19 @@ const NEWS := [
 	["Storm damage at the breakwater. Boats are staying in and fish is scarce.", "fish", 1.6, 2], ["Record catch overnight. Fish is going for next to nothing.", "fish", 0.55, 2], ["A container ship has unloaded four hundred tonnes of coffee at Marl Docks.", "coffee", 0.6, 2], ["Roasters are fighting over the last sacks of coffee in town.", "coffee", 1.5, 2],
 	["Copper thieves have stripped the Foundry Reach substation. Scrap prices are up.", "copper", 1.45, 3], ["Ridge Quarry opens a second shift. Copper gets cheaper.", "copper", 0.65, 2], ["Ferry strike, day two. Denim is stuck on the wrong side of the water.", "cloth", 1.45, 2], ["The coastguard replaces its fleet. Ship radios are in demand.", "radios", 1.4, 2], ["Frost at Harrow Farm. Greens will cost you.", "greens", 1.7, 2],
 	["Festival on the Strand. Bars and arcades expect a busy few nights.", "biz", 1.5, 2], ["Rain keeps people at home. Shopkeepers grumble.", "biz", 0.7, 1], ["Pell Maritime buys another block in Marl Docks. Property prices climb.", "prop", 1.12, 3], ["A buyer pulls out of the Crownpoint tower deal. Property dips.", "prop", 0.86, 3], ["Burger prices hit a new high. Owners blame the beef.", "food", 1.35, 2], ["Bulwark Supply holds its autumn sale.", "weapons", 0.75, 2]]
+## Things learnt and carried that are neither guns nor money: lock (picks), scanner, fit (0-5 from the gym), trained/temp (day last done), flowers, best (arcade score)
+var perks := {}
+func perk(k: String) -> float: return float(perks.get(k, 0.0))
 func _ready() -> void:
 	rng.randomize(); for k in ["food", "clothes", "weapons", "paint", "clinic", "dealer", "fuel", "pawn"]: idx[k] = 1.0
 	for p in POSTS: goods[p] = {}; for g in GOODS: goods[p][g] = rng.randf_range(0.92, 1.08)
 	if Game.act: _spots.call_deferred()
 func _spots() -> void:
-	for q: Dictionary in Game.nav.pois:
+	for q: Dictionary in Game.nav.all_():
+		if Game.rooms and Game.rooms.serves(q): continue            # has a counter one can walk up to
 		if KIND.has(q.kind): var p := Nav.spot(q, "door"); var a: Dictionary = door(q); Game.act.spot("shop:" + q.name + str(int(p.x)), a.pos, 2.6 if q.kind not in ["paint", "garage", "fuel", "dealer"] else 7.0, KIND[q.kind][0], KIND[q.kind][1], Game.hud.screens.shops.shop.bind(q), {car = q.kind in ["paint", "garage", "fuel", "dealer"], label = _label(q)})
 	for n in POSTS: var p := post_pos(n); Game.act.spot("post:" + n, p, 7.0, "Trade at " + n, "crate", Game.hud.screens.shops.market.bind(n), {car = true})
+func label_of(q: Dictionary, other: String) -> String: return other if q.kind in ["food", "clothes", "weapons", "clinic", "pharmacy", "pawn", "bank"] else q.name
 func _label(q: Dictionary) -> String: return q.name if q.kind in ["food", "biz", "home", "clothes", "clinic", "hospital", "bank", "pawn", "pharmacy", "dealer", "paint", "garage", "fuel", "radio"] else KIND[q.kind][0]
 func door(q: Dictionary) -> Dictionary:
 	var p := Nav.spot(q, "door"); var y := 0.0; var d = q.get("door"); if d is Array and d.size() > 3: y = float(d[3])
@@ -154,8 +159,8 @@ func marks(p: Vector3, r: float) -> Array:
 	for q: Dictionary in Game.nav.pois: if KIND.has(q.kind): var a := Vector3(float(q.x), float(q.get("y", p.y)), float(q.z)); if Vector2(a.x - p.x, a.z - p.z).length() < r: o.append({w = a, ic = KIND[q.kind][1], c = UI.BRASS if own.has(q.name) else UI.SALT, pin = false, l = q.name, s = 17.0})
 	for n in POSTS: var a := post_pos(n); if Vector2(a.x - p.x, a.z - p.z).length() < r: o.append({w = a, ic = "crate", c = UI.TIDE, pin = false, l = n, s = 17.0})
 	return o
-func save() -> Dictionary: return {cash = cash, bank = bank, loan = loan, own = own, idx = idx, goods = goods, news = news, card = card, evidence = evidence, impound = impound, outfits = outfits, wearing = wearing, garage = garage, meds = meds, floats = floats, prop_k = prop_k, totals = totals, ledger = ledger.slice(0, 40), days = days}
+func save() -> Dictionary: return {cash = cash, bank = bank, loan = loan, own = own, idx = idx, goods = goods, news = news, card = card, evidence = evidence, impound = impound, outfits = outfits, wearing = wearing, garage = garage, meds = meds, floats = floats, prop_k = prop_k, totals = totals, perks = perks, ledger = ledger.slice(0, 40), days = days}
 func restore(d: Dictionary) -> void:
-	for k in ["cash", "bank", "loan", "own", "idx", "goods", "card", "evidence", "impound", "outfits", "wearing", "meds", "floats", "prop_k", "totals"]: if d.has(k): set(k, d[k])
+	for k in ["cash", "bank", "loan", "own", "idx", "goods", "card", "evidence", "impound", "outfits", "wearing", "meds", "floats", "prop_k", "totals", "perks"]: if d.has(k): set(k, d[k])
 	news.assign(d.get("news", [])); ledger.assign(d.get("ledger", [])); garage.assign(d.get("garage", [])); days = {}; for k in d.get("days", {}): days[int(k)] = d.days[k]
 	card.tier = int(card.tier); card.until = int(card.until); meds = int(meds); last_h = Game.sky.hour; changed.emit()

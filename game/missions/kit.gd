@@ -303,7 +303,7 @@ func _watch(dt: float) -> void:
 		if alarm: q.foe = P; q.state = Ped.CHASE; continue
 		if q.state == Ped.STAND and g.pts.size() > 1:
 			g.w -= dt; if g.w <= 0.0: g.w = randf_range(2.0, 5.0); g.i = (g.i + 1) % g.pts.size(); q.go(g.pts[g.i])
-		var d := P.global_position - q.global_position; var l := d.length(); var far := (17.0 if not P.crouch else 9.0) * (0.8 if Vehicle.night > 0.5 else 1.0)
+		var d := P.global_position - q.global_position; var l := d.length(); var far := (17.0 if not P.crouch else 9.0) * (0.8 if Game.sky.night > 0.5 else 1.0)
 		if P.noise > 0.0 and l < 45.0: alarm = true
 		if l < far and absf(d.y) < 4.0 and (Vector3(sin(q.yaw), 0, cos(q.yaw)).dot(d.normalized()) > 0.38 or l < 1.6) and Game.ray(q.chest() + Vector3(0, 0.35, 0), P.global_position + Vector3(0, 0.7 if P.crouch else 1.3, 0), 1 | 2 | 8).is_empty(): see = maxf(see, 1.5 - l / far)
 		elif l < 5.0 and P.vel().length() > 3.4: see = maxf(see, 0.5)

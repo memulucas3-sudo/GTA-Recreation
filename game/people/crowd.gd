@@ -25,14 +25,14 @@ func _physics_process(dt: float) -> void:
 func _populate() -> void:
 	for i in range(peds.size() - 1, -1, -1):
 		var p := peds[i]
-		if p.keep: continue
+		if p.keep or p.room >= 0: continue
 		var d := p.global_position.distance_to(center); var lim := 92.0 + center_v.length()
 		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (p.state == Ped.DEAD and d > 45.0 and not _seen(p.global_position)): remove(p)
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
 	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
 	if world.sky and world.sky.rain > 0.3: tod *= 0.6
 	var n := int(target * density * tod * float(BUSY[dist])); var have := 0
-	for p in peds: if not p.keep and p.state != Ped.DEAD: have += 1
+	for p in peds: if not p.keep and p.room < 0 and p.state != Ped.DEAD: have += 1
 	if have < n + 9 and _hangers(h): return
 	if have >= n: return
 	var fast := center_v.length() > 8.0; var ids := nav.walks_in(center + center_v * 1.6, 24.0 if not fast else 45.0, 82.0)
@@ -84,6 +84,7 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 	elif night and dist in ["beach", "oldquay"] and r < 0.60: p.walk_clip = "walk_drunk"; p.gait = 0.65
 	p.start_walk(i)
 func recovered(p: Ped) -> void:
+	if p.room >= 0 and Game.rooms and p.team == "civ" and not (p.foe and p.brave > 0.55 and not p.hurting()): Game.rooms.recovered(p); return
 	if p.team != "civ": p.state = Ped.CHASE if p.foe else Ped.STAND; return
 	if p.foe and p.brave > 0.55 and not p.hurting(): p.state = Ped.CHASE; return
 	if p.age - p.hurt_at < 14.0: p.fear = 0.0; p.brave = maxf(p.brave, 0.25); p.scare(Game.player.global_position, 1.2); return          # gets away as well as the legs allow

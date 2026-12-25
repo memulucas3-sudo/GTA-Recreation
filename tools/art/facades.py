@@ -173,8 +173,17 @@ def t15(M, w, h):
     q = (1.08, 0.82, 2.12, 2.3); lap(M, w, h, [(0.96, 0.7, 2.24, 2.44)], W('#d5d2c8', 0.72, 'planks', 0.05)); fill(M, w, h, [q], 0.02, 0.12, WHITE, 0, 0)
     for a, b in (((0.96, 0.8), (1.08, 2.3)), ((2.12, 0.8), (2.24, 2.3)), ((0.92, 2.3), (2.28, 2.45))): M.box((a[0], -0.04, a[1]), (b[0], 0.05, b[1]), 0.008, WHITE)
     M.box((0.9, -0.085, 0.72), (2.3, 0.08, 0.815), 0.01, WHITE); M.box((0.9, -0.07, 2.44), (2.3, 0.02, 2.48), 0.008, WHITE); sash(M, *q, 0.05, WHITE, (2, 1)); s = T('#2f3c46', 0.6, 'grain'); louvre(M, 0.5, 0.8, 0.94, 2.34, -0.02, s, 18); louvre(M, 2.26, 0.8, 2.7, 2.34, -0.02, s, 18)
-@tile('brick_blank', 3.2, 3.4)
-def t16(M, w, h): bricks(M, w, h, [], red(), 14, 46); M.box((0, 0.012, 0), (w, 0.2, h), 0, MORT)
+def shutter(M, w, h, paint, n=44):
+    """Rolled-down shop shutter in its guides, with the box it rolls into; paint(u, v) = colour of a point"""
+    q = (0.40, 0.0, w - 0.40, 3.22); fill(M, w, h, [q], 0.012, 0.25, W('#bdb7aa', 0.93)); g = T('#83878a', 0.5, 'galv'); W_ = q[2] - q[0]; xs = np.linspace(0, 1, 661); xc = (xs[1:] + xs[:-1]) / 2
+    for j in range(n):                                             # every slat is a shallow arch of four strips
+        for k in range(4):
+            z0, z1 = (j + k / 4) * q[3] / n, (j + (k + 1) / 4) * q[3] / n; y = lambda t: 0.108 - 0.030 * math.sin(math.pi * min(max(t, 0.0), 1.0)); y0, y1 = y(k / 4), y((k + 1) / 4); c = [paint(u, (z0 + z1) / 2 / q[3]) for u in xc]; a = 0
+            for i in range(1, len(c) + 1):
+                if i == len(c) or c[i] != c[a]: u0, u1 = q[0] + W_ * xs[a], q[0] + W_ * xs[i]; M.quad((u0, y0, z0), (u1, y0, z0), (u1, y1, z1), (u0, y1, z1), T(c[a], 0.62, 'paintworn' if c[a] != '#8b8f90' else 'galv')); a = i
+    [M.box((x, -0.02, 0), (x + 0.09, 0.12, 3.22), 0.006, g) for x in (q[0] - 0.05, q[2] - 0.04)]; M.box((q[0] - 0.10, -0.24, 3.16), (q[2] + 0.10, 0.10, 3.56), 0.02, g); M.box((q[0] + 0.03, 0.045, 0.0), (q[2] - 0.03, 0.11, 0.09), 0.006, T('#3c4042', 0.5)); [M.box((x, 0.03, 0.03), (x + 0.11, 0.05, 0.075), 0.004, T('#26292a', 0.4)) for x in (1.0, w - 1.11)]
+@tile('shutter_plain', 4.2, 4.3)
+def t16(M, w, h): shutter(M, w, h, lambda u, v: '#8b8f90')
 @tile('render_blank', 3.2, 3.2)
 def t17(M, w, h): M.box((0, 0, 0), (w, 0.1, h), 0, W('#bdb7aa', 0.93, 'concrete'))
 @tile('fins_white', 3.0, 3.7)
@@ -221,16 +230,11 @@ def t24(M, w, h):
     for x in (0.9, 2.1, 4.1): M.tube([(x, 0, 3.95), (x, -0.25, 4.02), (x, -0.32, 3.9)], 0.014, 6, s); M.lathe([(0.03, 0.1), (0.05, 0.08), (0.15, 0)], 14, 'z', (x, -0.32, 3.78), s)
 @tile('shutter_mural', 4.2, 4.3)
 def t25(M, w, h):
-    b = W('#7d6a5c', 0.9, 'brick', 0.2); q = (0.45, 0.0, 3.75, 3.2); bricks(M, w, h, [q], b, 18, 58); fill(M, w, h, [q], 0.012, 0.25, MORT); s = T('#8c8f8e', 0.5, 'galv'); n = 64
-    cols = ['#c9683f', '#2f7f7a', '#e0b64c', '#3b4d7a', '#b84a5a', '#d9d3c2']
-    for j in range(n):
-        z0, z1 = j * 3.2 / n, (j + 1) * 3.2 / n; zc = (z0 + z1) / 2; xs = np.linspace(q[0], q[2], 111)
-        for a, b_ in zip(xs, xs[1:]):
-            xc = (a + b_) / 2; u, v = (xc - 0.45) / 3.3, zc / 3.2                # abstract tide-and-gull mural
-            wave = 0.32 + 0.1 * math.sin(u * 9 + 0.6) + 0.04 * math.sin(u * 21); wave2 = 0.17 + 0.07 * math.sin(u * 7 + 2.4); d = math.hypot(u - 0.68, (v - 0.66) * 0.97)
-            c = cols[3] if v < wave2 else cols[1] if v < wave else cols[2] if d < 0.17 else cols[0] if d < 0.2 or (0.27 < d < 0.3) else cols[5] if abs(v - 0.72 - 0.35 * abs(u - 0.25) + 0.05) < 0.018 and abs(u - 0.25) < 0.14 else cols[4] if v > 0.93 else '#d8b9a0'
-            M.add([(a, 0.1, z0), (b_, 0.1, z0), (b_, 0.075, zc), (a, 0.075, zc), (b_, 0.1, z1), (a, 0.1, z1)], [(0, 1, 2, 3), (3, 2, 4, 5)], False, T(c, 0.6, 'paintworn'))
-    M.box((0.4, -0.06, 3.2), (3.8, 0.2, 3.62), 0.012, s); M.box((0.4, -0.01, 0), (0.48, 0.15, 3.2), 0.006, s); M.box((3.72, -0.01, 0), (3.8, 0.15, 3.2), 0.006, s); M.box((0.48, 0.06, 0), (3.72, 0.12, 0.08), 0.01, T('#3b3b3a', 0.6)); lamp(M, 2.1, 3.75, 0)
+    def paint(u, v):                                               # sun over the harbour, sprayed years ago
+        wave = 0.32 + 0.09 * math.sin(u * 9 + 0.6) + 0.03 * math.sin(u * 21); wave2 = 0.17 + 0.06 * math.sin(u * 7 + 2.4); d = math.hypot((u - 0.66) * 1.055, v - 0.66)
+        return '#354463' if v < wave2 else '#3a6f6a' if v < wave else '#c4a252' if d < 0.17 else '#ab6647' if d < 0.2 or 0.27 < d < 0.3 else '#9a5058' if v > 0.93 else '#c0a792'
+    shutter(M, w, h, paint)
+    M.box((1.98, -0.12, 3.85), (2.22, 0.02, 4.1), 0.01, T('#24282a', 0.4)); M.box((2.0, -0.13, 3.80), (2.2, -0.02, 3.86), 0.004, T('#e8d9ac', 0.4))
 @tile('lobby', 5.0, 4.6)
 def t26(M, w, h):
     g = T('#3d3a38', 0.22, 'stone', 0.06); a = T('#a3a19b', 0.28, 'galv'); M.box((0, -0.1, 3.9), (w, 0.3, h), 0.01, g); M.box((0, -0.5, 3.72), (w, 0.3, 3.9), 0.02, a)

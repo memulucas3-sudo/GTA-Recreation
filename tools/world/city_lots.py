@@ -1,5 +1,5 @@
 # ============================================================ lots, landmarks, shops (runs inside city.py)
-import specials2 as SP
+import specials2 as SP, fronts as SF
 rl = np.random.default_rng(77); POI = []; PARK = []; LAWN = []; BUILD = []; WATER = []; PADK = []
 def geoms(g): return [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 0.5]
 def poi(kind, name, p, yaw=0.0, **k): POI.append(dict(kind=kind, name=name, x=round(float(p[0]), 2), y=round(float(p[1]), 2), z=round(float(p[2]), 2), yaw=round(float(yaw), 3), **k))
@@ -137,7 +137,7 @@ def lots(b, r):
         for q in rc:
             p = biggest(q.intersection(L_))
             if p is None or p.area < 60: continue
-            p = p.simplify(0.9); m = p.minimum_rotated_rectangle.exterior.coords; w = min(math.dist(m[0], m[1]), math.dist(m[1], m[2])); out.append(af.rotate(p, ang, origin=c, use_radians=True)) if w > 5.5 and p.geom_type == 'Polygon' else None
+            p = next((t for t in (p.simplify(k) for k in (0.9, 0.45, 0.2)) if t.difference(L_.buffer(0.05)).area < 1.5), p); m = p.minimum_rotated_rectangle.exterior.coords; w = min(math.dist(m[0], m[1]), math.dist(m[1], m[2])); out.append(af.rotate(p, ang, origin=c, use_radians=True)) if w > 5.5 and p.geom_type == 'Polygon' else None
     return out
 def gaplot(b, p, r):
     """Something other than a building: parking, a garden, a court or a vacant plot."""
@@ -193,14 +193,15 @@ for bid, idx in byb.items():
             elif r.random() < 0.5: q = int(fl * r.uniform(0.55, 0.8)); B['tiers'] = [(0, q), (3.5, fl - q)]
         elif dist == 'beach' and fl > 7 and r.random() < 0.5: B['tiers'] = [(0, 1), (2.8, fl - 1)]
         elif 3 <= fl <= 9 and r.random() < 0.16: B['billboard'] = True
-        if w: B['sign'] = w[2]; B['ground'] = 'shop_glass'; B['main'] = main if 'shop_glass' in STY[main][0] else {'oldquay': 'brick_sash', 'beach': 'deco_eyebrow', 'industrial': 'brick_loft'}.get(dist, 'ribbon_concrete'); B['billboard'] = False
+        if w: B['sign'] = w[2]; B['poi'] = w[0]; B['ground'] = 'shop_glass'; B['main'] = main if 'shop_glass' in STY[main][0] else {'oldquay': 'brick_sash', 'beach': 'deco_eyebrow', 'industrial': 'brick_loft'}.get(dist, 'ribbon_concrete'); B['billboard'] = False
         emit(cell(c.x, c.y), B, H, party, r); BUILD.append((p, B)); b['fp'].append(p); b['cut'].append(p); P = ccw(p); [strip_ao(q0, q1) for q0, q1 in zip(P, np.roll(P, -1, 0)) if party(q0, q1) != 'party']
         if w:
             f = [t for t in B['fronts'] if t[2] == w[2]]
             if not f: print('NO FRONT', w, p.area); continue
-            f = min(f, key=lambda t: np.hypot(*(t[0] - wp(*w[3])))); d_ = f[0] + f[1] * 1.3; poi(w[0], w[1], (d_[0], hy(*d_), d_[1]), yawof(f[1])); w[0] in ('clothes', 'weapons', 'food') and prop('aboard', *(f[0] + f[1] * 1.0 + np.array([f[1][1], -f[1][0]]) * 2.3), yawof(f[1]) + 0.2, 1.0, hy(*d_), (1, 1, 1), 0)
+            f = min([t for t in f if t[3].room] or f, key=lambda t: np.hypot(*(t[0] - wp(*w[3])))); d_ = f[0] + f[1] * 1.3; f[3].room and f[3].rec.update(poi=w[1]); poi(w[0], w[1], (d_[0], hy(*d_), d_[1]), yawof(f[1])); w[0] in ('clothes', 'weapons', 'food') and prop('aboard', *(f[0] + f[1] * 1.0 + np.array([f[1][1], -f[1][0]]) * (-2.3 if f[3].room and (np.array(f[3].at((SF.WAY[f[3].style][0] + SF.WAY[f[3].style][1]) / 2 * f[3].w / 5, 0, 0))[[0, 2]] - f[0]) @ np.array([f[1][1], -f[1][0]]) > 0.5 else 2.3)), yawof(f[1]) + 0.2, 1.0, hy(*d_), (1, 1, 1), 0)
 r = np.random.default_rng(12); [port_block(b, r) for b in blocks if b['dist'] == 'port' and not b.get('special')]
 print('lots', len(ALL), 'pois', len(POI), round(time.time() - t0, 1), 's', flush=True)
+__import__('fronts').tell(BUILD)
 for b in blocks:                                             # does any house stand on the pavement?
     for q in b['fp']:
         k = q.difference(b['inner'].buffer(0.05)).area

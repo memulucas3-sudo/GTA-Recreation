@@ -7,6 +7,7 @@ static func apply(q: int, scale: float, crowd: float) -> void:
 	if Game.sky and Game.sky.env: Game.sky.env.glow_enabled = q > 0
 	if Game.sky and Game.sky.sun: Game.sky.sun.directional_shadow_max_distance = [40.0, 58.0, 100.0, 130.0][q]; Game.sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	if Game.world: Game.world.radius = [130.0, 165.0, 200.0, 230.0][q]; Game.world.set_grass([600, 1600, 3200, 5200][q], [13.0, 18.0, 24.0, 30.0][q]); Game.world.props.rescale([0.6, 0.8, 1.0, 1.25][q])
+	if Game.rooms: Game.rooms.level(q)
 	Vehicle.lod_k = [0.55, 0.75, 1.0, 1.3][q]
 	if Game.traffic: Game.traffic.fyaw = INF; Game.traffic.density = crowd * float(CARS[q])
 	if Game.crowd: Game.crowd.density = crowd * float(PEOPLE[q])

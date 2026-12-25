@@ -7,7 +7,7 @@ const ALIAS := {"fire": "ignite", "eat": "ui_eat"}
 const DEF := {"pistol": [-6, 11, 330, 0.03], "magnum": [-4, 13, 380, 0.03], "smg": [-8, 10, 300, 0.05], "shotgun": [-4, 13, 380, 0.03], "rifle": [-7, 13, 420, 0.04], "sniper": [-2, 18, 600, 0.02], "rocket": [-3, 12, 300, 0.03],
 	"blast": [3, 24, 600, 0.05], "blast_small": [0, 18, 420, 0.06], "blast_far": [2, 90, 1500, 0.05], "ignite": [-3, 6, 90, 0.1], "crash_0": [-9, 5, 90, 0.1], "crash_1": [-4, 8, 150, 0.08], "crash_2": [0, 11, 220, 0.06], "glass": [-1, 5, 80, 0.12],
 	"thud": [-8, 4, 50, 0.12], "clang": [-7, 5, 70, 0.14], "crack": [-3, 4, 60, 0.12], "knock": [-7, 4, 45, 0.14], "ricochet": [-6, 4, 60, 0.18], "whiz": [-3, 3, 30, 0.15], "splash": [-3, 5, 60, 0.1], "punch": [-5, 3.5, 30, 0.08], "kick": [-4, 4, 34, 0.08], "crunch": [-5, 3.5, 28, 0.08], "gore": [-6, 3, 24, 0.1], "drop": [-4, 4, 36, 0.08], "bat": [-2, 4, 40, 0.08], "whoosh": [-12, 2.5, 18, 0.12],
-	"click": [-6, 2.5, 15, 0.05], "reload": [-4, 3, 20, 0.04], "door_open": [-6, 3, 25, 0.06], "door_close": [-9, 4, 40, 0.06], "ignition": [-11, 4, 35, 0.04], "winch": [-10, 5, 50, 0.03], "can": [-5, 3, 20, 0.03], "ui_eat": [-5, 2, 12, 0.05], "pop": [0, 7, 90, 0.06], "gull": [-10, 14, 160, 0.16], "thunder": [0, 200, 4000, 0.12], "step": [-16, 2.6, 22, 0.08], "grass": [-18, 2.4, 18, 0.1], "wood": [-14, 2.8, 24, 0.08], "static": [-14, 3, 10, 0.1], "flutter": [-9, 4, 45, 0.12], "groan": [4, 40, 400, 0.02]}
+	"click": [-6, 2.5, 15, 0.05], "reload": [-4, 3, 20, 0.04], "door_open": [-6, 3, 25, 0.06], "door_close": [-9, 4, 40, 0.06], "ignition": [-11, 4, 35, 0.04], "winch": [-10, 5, 50, 0.03], "can": [-5, 3, 20, 0.03], "ui_eat": [-5, 2, 12, 0.05], "pop": [0, 7, 90, 0.06], "gull": [-10, 14, 160, 0.16], "thunder": [0, 200, 4000, 0.12], "step": [-16, 2.6, 22, 0.08], "grass": [-18, 2.4, 18, 0.1], "wood": [-14, 2.8, 24, 0.08], "static": [-14, 3, 10, 0.1], "shopbell": [-13, 3, 24, 0.02], "shopdoor": [-13, 3, 22, 0.06], "shopalarm": [-4, 9, 160, 0.0], "shatter": [1, 7, 130, 0.07], "flutter": [-9, 4, 45, 0.12], "groan": [4, 40, 400, 0.02]}
 const UIDB := {"click": -9, "move": -14, "open": -9, "close": -10, "cash": -8, "no": -9, "win": -2, "pickup": -7, "heat": -4, "spotted": -6, "mark": -7, "tick": -4, "go": -3, "ring": -8, "shutter": -4, "eat": -8}
 const RPM := {"car": [850.0, 2300.0, 4600.0], "sport": [950.0, 3200.0, 6400.0], "muscle": [750.0, 2200.0, 4600.0], "truck": [620.0, 1400.0, 2300.0], "bike": [1100.0, 3600.0, 8000.0]}
 const CLASS := {"sport": "sport", "super": "sport", "muscle": "muscle", "police": "muscle", "suv": "car", "truck": "car", "tow": "truck", "van": "car", "ambulance": "truck", "bus": "truck", "bigtruck": "truck", "bike": "bike"}
@@ -70,6 +70,7 @@ func at(n: String, p: Vector3, db := 0.0, pitch := 1.0) -> AudioStreamPlayer3D:
 		var w := q.volume_db - 0.08 * q.global_position.distance_to(_ear()) - 5.0 * q.get_playback_position()
 		if w < worst: worst = w; b = q
 	b.stop(); b.stream = s; b.unit_size = d[1]; b.max_distance = far; b.volume_db = float(d[0]) + db; b.pitch_scale = pitch * (1.0 + randf_range(-1, 1) * float(d[3])); b.global_position = p; b.play(); return b
+func song(n: String) -> AudioStream: var p := "res://audio/music/%s.ogg" % n; return load(p) if ResourceLoader.exists(p) else null
 func ui(n: String) -> void:
 	var s: AudioStream = lib.get("ui_" + n)
 	if s == null: return
@@ -360,7 +361,7 @@ func _score(dt: float) -> void:
 	if spots.is_empty():
 		if Game.nav.pois.is_empty(): Game.nav._pois()
 		for q in [["Calloway Tow & Salvage", 0, 0], ["Night Heron Club", 1, 1], ["Strand Arcade", 1, 0], ["The Gull & Anchor", 2, 1], ["Noodle Pier", 3, 0], ["Osei's Kitchen", 3, 1], ["Copperline Coffee", 4, 0], ["Radio Undertow", 0, 1], ["Fathom Gym", 1, 2]]:
-			for p in Game.nav.pois: if p.name == q[0]: spots.append([p.pos + Vector3(0, 1.8, 0), STN[q[1]].songs[q[2]][0]]); break
+			for p in Game.nav.pois: if p.name == q[0] and not (Game.rooms and Game.rooms.serves(p)): spots.append([p.pos + Vector3(0, 1.8, 0), STN[q[1]].songs[q[2]][0]]); break
 	var e := _ear(); var j := -1
 	for i in spots.size(): if (spots[i][0] as Vector3).distance_to(e) < 34.0: j = i; break
 	if j != spot_i and j >= 0: var s: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % spots[j][1]); spot_.stream = s; spot_.global_position = spots[j][0]; spot_.play(randf() * s.get_length())

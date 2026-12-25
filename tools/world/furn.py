@@ -18,6 +18,36 @@ LEA = lambda c: Mat(c, 0.42, 0, 'leather')
 GLOW = lambda c: Mat(c, 0.5, 0, 'smooth', 1)
 BULB, TUBE = GLOW('#ffe2b0'), GLOW('#fff6e6')
 def D(M): M._t = 'd'; return M                                 # from here on details
+# ------------------------------------------------------------------ the same pieces with a fraction of the triangles, for rooms seen from across the street
+_M = Mesh; _full = dict(Mesh=Mesh, rbox=rbox, loft=loft)
+class LowMesh(Mesh):
+    def box(s, a, b, bevel=0.0, mat=None, R=None, at=None, seg=1, skip=''): return _M.box(s, a, b, 0.0, mat, R, at, seg, skip)
+    def lathe(s, prof, n=24, axis='z', at=(0, 0, 0), mat=None, caps=True, smooth=True, R=None, arc=360, mats=None):
+        n = max(5, int(round(n * 0.42))) if n > 5 else n; P = np.asarray(prof, float)
+        if len(P) > 4 and mats is None:                             # leave out the points of the outline that hardly matter
+            keep = [0]; tol = 0.05 * max(np.ptp(P[:, 0]), np.ptp(P[:, 1]))
+            for i in range(1, len(P) - 1):
+                a, b = P[keep[-1]], P[i + 1]; d = b - a; L_ = max(np.hypot(*d), 1e-9); (abs(d[0] * (P[i] - a)[1] - d[1] * (P[i] - a)[0]) / L_ > tol) and keep.append(i)
+            P = P[keep + [len(P) - 1]]
+        return _M.lathe(s, P, n, axis, at, mat, caps, smooth, R, arc, mats)
+    def sphere(s, r, n=16, at=(0, 0, 0), sc=(1, 1, 1), mat=None, half=False):
+        n = 4 if r < 0.05 else max(6, n // 2); a = np.linspace(0 if half else -90, 90, 2 if half and r < 0.05 else n // 2 + 1); p = np.stack([r * np.cos(np.radians(a)), r * np.sin(np.radians(a))], -1); p[-1, 0] = 0
+        if not half: p[0, 0] = 0
+        _M.lathe(s, p, n, 'z', (0, 0, 0), mat, caps=False); s.v[-1] = s.v[-1] * np.asarray(sc) + np.asarray(at); return s
+    def tube(s, path, r, n=8, mat=None, caps=True, closed=False, up=(0, 0, 1), sect=None):
+        P = np.asarray(path, float); k = len(P); i = np.arange(k)
+        if k > 5: i = np.unique(np.round(np.linspace(0, k - 1, max(4, (k + 1) // 2))).astype(int)) if not closed else np.arange(0, k, 2)
+        return _M.tube(s, P[i], np.broadcast_to(np.asarray(r, float), (k,))[i], 3, mat, False, closed, up, None)
+    def prism(s, poly, h, axis='z', at=(0, 0, 0), mat=None, bevel=0.0, R=None, smooth=False):
+        P = np.asarray(poly, float)
+        if len(P) > 7: a, b = P.min(0), P.max(0); q = (b - a) * (0.06, 0.0); P = np.array([(a[0] + q[0], a[1]), (b[0] - q[0], a[1]), (b[0] - q[0], b[1]), (a[0] + q[0], b[1])])
+        return _M.prism(s, P, h, axis, at, mat, 0.0, R, smooth)
+def _lrbox(M, w, d, z0, z1, r=0.03, b=0.012, mat=None, at=(0, 0), taper=1.0, n=3, smooth=True): return M.box((at[0] - w / 2 + b * 0.3, at[1] - d / 2 + b * 0.3, z0), (at[0] + w / 2 - b * 0.3, at[1] + d / 2 - b * 0.3, z1), 0, mat)
+def _lloft(M, rings, mat=None, cap=(True, True), smooth=True): k = len(rings[0]); i = np.unique(np.round(np.linspace(0, k, min(k, 6), endpoint=False)).astype(int)); R_ = [np.asarray(q, float)[i] for q in rings]; R_ = R_ if len(R_) < 4 else [R_[j] for j in sorted({0, *range(1, len(R_) - 1, 2), len(R_) - 1})]; return _full['loft'](M, R_, mat, cap, smooth)
+def low(on, *mods):
+    """Switch the kit (and the modules that borrowed its names) between the full and the light shapes"""
+    q = dict(Mesh=LowMesh, rbox=_lrbox, loft=_lloft) if on else _full
+    for g in (globals(), *mods): g.update({k: v for k, v in q.items() if k in g})
 def B_(M): M._t = ''; return M
 def pic(name, u0=0.0, u1=1.0, v0=0.0, v1=1.0, glow=False, rough=0.55):
     """Material that shows a part of the goods sheet over one quad (corners: lower left, lower right, upper right, upper left)"""
@@ -89,11 +119,11 @@ def chair(seat=OAKW, leg=None, back='bent'):
     return M
 def stool(h=0.74, seat=LEA('#5a2a20'), leg=CHROME):
     M = Mesh(); M.lathe([(0.0, h - 0.05), (0.165, h - 0.05), (0.18, h - 0.03), (0.175, h), (0.10, h + 0.012), (0, h + 0.014)], 16, 'z', (0, 0, 0), seat, caps=False); M.lathe([(0.21, 0), (0.21, 0.012), (0.04, 0.03), (0.026, 0.05), (0.026, h - 0.05)], 14, 'z', (0, 0, 0), leg, caps=False); D(M); M.tube([(0.16 * cos(a), 0.16 * sin(a), 0.26) for a in np.linspace(0, 2 * pi, 13)[:-1]], 0.010, 5, leg, False, True); return B_(M)
-def booth(w=1.15, mat=RED, base=DARK, h=1.08):
+def booth(w=1.15, mat=RED, base=DARK, h=1.08, cap=None):
     """Upholstered bench, back to +y"""
     M = Mesh(); M.box((-w / 2, -0.24, 0), (w / 2, 0.24, 0.30), 0, base, skip='z'); rbox(M, w, 0.50, 0.30, 0.46, 0.05, 0.04, mat, (0, -0.02), n=2); n = max(2, round(w / 0.23))
     for i in range(n): x = -w / 2 + (i + 0.5) * w / n; loft(M, [lift(rr(w / n - 0.004, 0.10, 0.045, 2, (x, 0.19 + 0.05 * t)), 0.44 + t * (h - 0.50)) for t in (0, 0.5, 1.0)], mat, (False, True))
-    M.box((-w / 2, 0.24, 0.0), (w / 2, 0.30, h - 0.02), 0, base, skip='z'); D(M).box((-w / 2, 0.17, h - 0.07), (w / 2, 0.31, h), 0.012, CHROME); return B_(M)
+    M.box((-w / 2, 0.24, 0.0), (w / 2, 0.30, h - 0.02), 0, base, skip='z'); D(M).box((-w / 2, 0.17, h - 0.07), (w / 2, 0.31, h), 0.012, cap or (WALNUT if base is not DARK else CHROME)); return B_(M)
 def sofa(w=1.7, mat=FAB('#4a5258'), leg=WALNUT, d=0.86):
     M = Mesh(); n = max(1, round(w / 0.75)); q = (w - 0.30) / n; rbox(M, w - 0.06, d - 0.06, 0.12, 0.30, 0.04, 0.02, mat, n=2); [rbox(M, q - 0.008, d - 0.22, 0.30, 0.45, 0.05, 0.035, mat, (-(w - 0.30) / 2 + (i + 0.5) * q, -0.09), n=2) for i in range(n)]
     for i in range(n): c = Mesh(); rbox(c, q - 0.01, 0.17, 0, 0.42, 0.06, 0.05, mat, n=2); M.merge(c, rotm('x', -12), (-(w - 0.30) / 2 + (i + 0.5) * q, d / 2 - 0.20, 0.42))
@@ -187,23 +217,28 @@ def dumbbells(w=1.4):
 def punchbag(H=3.2): M = Mesh(); M.lathe([(0, 0.62), (0.15, 0.62), (0.175, 0.66), (0.175, 1.72), (0.15, 1.78), (0, 1.78)], 16, 'z', (0, 0, 0), LEA('#3a1f1a'), caps=False); [M.lathe([(0.177, 0), (0.180, 0.01), (0.180, 0.05), (0.177, 0.06)], 16, 'z', (0, 0, z), DARK, caps=False) for z in (0.86, 1.50)]; [rod(M, (0.15 * cos(a), 0.15 * sin(a), 1.77), (0, 0, 2.15), 0.007, STEEL, 4) for a in np.arange(4) * pi / 2]; rod(M, (0, 0, 2.15), (0, 0, H), 0.010, STEEL, 5); return M
 # ------------------------------------------------------------------ plants, flowers, fruit
 def plant(kind=0, r=None, h=1.2, pot=None):
-    M = Mesh(); r = r or np.random.default_rng(3); pot = pot or m(['#8a5a40', '#c9c4b8', '#3a4448', '#4a4a48'][r.integers(4)], 0.7); R = 0.17; M.lathe([(R * 0.72, 0), (R, 0.30), (R * 1.04, 0.32), (R * 0.92, 0.32), (R * 0.88, 0.27), (0, 0.27)], 14, 'z', (0, 0, 0), pot, caps=False); g = ['#3b5a2a', '#4a6b32', '#2f4c2a']
+    M = Mesh(); few = M.__class__ is not _M; r = np.random.default_rng(int(r.integers(1 << 30)) if r is not None else 3); pot = pot or m(['#8a5a40', '#c9c4b8', '#3a4448', '#4a4a48'][r.integers(4)], 0.7); R = 0.17; M.lathe([(R * 0.72, 0), (R, 0.30), (R * 1.04, 0.32), (R * 0.92, 0.32), (R * 0.88, 0.27), (0, 0.27)], 14, 'z', (0, 0, 0), pot, caps=False); g = ['#3b5a2a', '#4a6b32', '#2f4c2a']
     def leaf(p, d, L, w, mt):
         d = np.asarray(d, float); d /= np.linalg.norm(d); s = np.cross(d, (0, 0, 1.0)); s /= max(np.linalg.norm(s), 1e-6); u = np.cross(s, d); p = np.asarray(p, float); V = [p, p + d * L * 0.35 + s * w + u * w * 0.25, p + d * L * 0.40 - u * w * 0.05, p + d * L * 0.35 - s * w + u * w * 0.25, p + d * L * 0.9 - np.array([0, 0, 0.22 * L])]; sheet(M, V, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)], mt, False)
     if kind == 0:                                                 # snake plant
-        for i in range(13): a = r.uniform(0, 2 * pi); q = r.uniform(0, 0.09); t = r.uniform(0.02, 0.16); L = h * r.uniform(0.45, 0.8); w = r.uniform(0.026, 0.04); p = np.array([q * cos(a), q * sin(a), 0.26]); e = p + np.array([t * cos(a), t * sin(a), 1.0]) * L; s = np.array([-sin(a), cos(a), 0]) * w; sheet(M, [p - s * 0.7, p + s * 0.7, (p + e) / 2 + s, (p + e) / 2 - s, e], [(0, 1, 2, 3), (3, 2, 4)], m(g[i % 3], 0.5, 'smooth', 0, 0.2), False)
+        for i in range(5 if few else 13): a = r.uniform(0, 2 * pi); q = r.uniform(0, 0.09); t = r.uniform(0.02, 0.16); L = h * r.uniform(0.45, 0.8); w = r.uniform(0.026, 0.04); p = np.array([q * cos(a), q * sin(a), 0.26]); e = p + np.array([t * cos(a), t * sin(a), 1.0]) * L; s = np.array([-sin(a), cos(a), 0]) * w; sheet(M, [p - s * 0.7, p + s * 0.7, (p + e) / 2 + s, (p + e) / 2 - s, e], [(0, 1, 2, 3), (3, 2, 4)], m(g[i % 3], 0.5, 'smooth', 0, 0.2), False)
     elif kind == 1:                                               # rubber tree
-        for k in range(3):
+        for k in range(2 if few else 3):
             a = r.uniform(0, 2 * pi); top = np.array([0.10 * cos(a), 0.10 * sin(a), h * r.uniform(0.8, 1.05)]); b = np.array([0.03 * cos(a), 0.03 * sin(a), 0.26]); rod(M, b, top, 0.011, m('#5a4632', 0.8), 5)
-            for i in range(9): t = 0.25 + 0.75 * i / 8; q = b + (top - b) * t; an = i * 2.4 + k; leaf(q, (cos(an), sin(an), 0.55), r.uniform(0.18, 0.26), r.uniform(0.045, 0.06), m(['#24402a', '#2f5230', '#3a5e34'][i % 3], 0.3, 'smooth', 0, 0.15))
+            for i in range(0, 9, 3 if few else 1): t = 0.25 + 0.75 * i / 8; q = b + (top - b) * t; an = i * 2.4 + k; leaf(q, (cos(an), sin(an), 0.55), r.uniform(0.18, 0.26), r.uniform(0.045, 0.06), m(['#24402a', '#2f5230', '#3a5e34'][i % 3], 0.3, 'smooth', 0, 0.15))
     else:                                                         # fern / palm
-        for i in range(16):
+        for i in range(0, 16, 3 if few else 1):
             a = i * 2.399; e = r.uniform(0.3, 1.0); P = bend((0, 0, 0.27), (0.20 * cos(a), 0.20 * sin(a), 0.27 + h * 0.55 * e), (0.46 * cos(a), 0.46 * sin(a), 0.27 + h * 0.30 * e), 5); s = np.array([-sin(a), cos(a), 0]); w = np.array([0.012, 0.055, 0.07, 0.06, 0.035, 0.004]); sheet(M, np.vstack([P - s * w[:, None], P + s * w[:, None]]), [(j, j + 6, j + 7, j + 1) for j in range(5)], m(g[i % 3], 0.6, 'smooth', 0, 0.2), False)
     return M
 def bucket(r, cols, h=0.42):
-    """A bucket of cut flowers"""
-    M = Mesh(); M.lathe([(0.10, 0), (0.14, 0.32), (0.145, 0.33), (0.13, 0.33), (0.12, 0.27), (0, 0.27)], 14, 'z', (0, 0, 0), STEEL, caps=False); c = cols[r.integers(len(cols))]
-    for i in range(15): a = i * 2.399; q = 0.032 * math.sqrt(i); p = np.array([q * 0.8 * cos(a), q * 0.8 * sin(a), 0.27]); e = np.array([q * 1.5 * cos(a), q * 1.5 * sin(a), 0.27 + h * r.uniform(0.75, 1.0)]); D(M); rod(M, p, e, 0.004, m('#3f5f2c', 0.7), 3); B_(M); M.sphere(r.uniform(0.026, 0.040), 7, e, (1, 1, 0.7), m(c, 0.8, 'fabric', 0, 0.25)); D(M); a2 = a + 1; sheet(M, [e - (0, 0, 0.12), e + np.array([0.05 * cos(a2), 0.05 * sin(a2), -0.07]), e + np.array([0.09 * cos(a2), 0.09 * sin(a2), -0.11])], [(0, 1, 2)], m('#4f7034', 0.7), False); B_(M)
+    """A bucket of cut flowers; every head is a small faceted cup, from afar the bunch is one coloured cushion"""
+    M = Mesh(); r = np.random.default_rng(int(r.integers(1 << 30))); M.lathe([(0.10, 0), (0.14, 0.32), (0.145, 0.33), (0.13, 0.33), (0.12, 0.27), (0, 0.27)], 10, 'z', (0, 0, 0), STEEL, caps=False); c = cols[r.integers(len(cols))]; mt = m(c, 0.8, 'fabric', 0, 0.25); gr = m('#3f5f2c', 0.7, 'smooth', 0, 0.15)
+    if M.__class__ is not _M: M.lathe([(0.10, 0.33), (0.19, 0.33 + h * 0.55), (0.12, 0.30 + h), (0, 0.31 + h)], 7, 'z', (0, 0, 0), mt, caps=False); return M
+    for i in range(12):
+        a = i * 2.399; q = 0.036 * math.sqrt(i); p = np.array([q * 0.8 * cos(a), q * 0.8 * sin(a), 0.27]); e = np.array([q * 1.5 * cos(a), q * 1.5 * sin(a), 0.27 + h * r.uniform(0.75, 1.0)]); R = r.uniform(0.030, 0.044); k = 6; t = a
+        V = [e - (0, 0, 0.012)] + [e + np.array([R * cos(t + 2 * pi * j / k), R * sin(t + 2 * pi * j / k), 0.012 + 0.012 * (j % 2)]) for j in range(k)] + [e + (0, 0, 0.026)]; M.add(V, [(0, 1 + (j + 1) % k, 1 + j) for j in range(k)] + [(k + 1, 1 + j, 1 + (j + 1) % k) for j in range(k)], True, mt)
+        s_ = np.array([-sin(a), cos(a), 0]) * 0.004; sheet(M, [p - s_, p + s_, e + s_, e - s_], [(0, 1, 2, 3)], gr)
+        if i % 2: a2 = a + 1; l = e - (0, 0, 0.13); d = np.array([cos(a2), sin(a2), 0.5]); u = np.array([-sin(a2), cos(a2), 0]) * 0.018; sheet(M, [l, l + d * 0.05 + u, l + d * 0.11, l + d * 0.05 - u], [(0, 1, 2, 3)], gr)
     return M
 def crate(r, col, w=0.52, d=0.36, h=0.16, R=0.038, tilt=0.0):
     """Wooden box of fruit"""
@@ -255,7 +290,7 @@ def tyres(n=4, r=0.32):
 def pendant(z, H, col=EBONY, R=0.17, k=1.5, warm=(1.0, 0.74, 0.46), style='cone'):
     M = Mesh(); rod(M, (0, 0, z + 0.2), (0, 0, H), 0.005, DARK, 4)
     if style == 'cone': M.lathe([(0.03, 0.22), (0.045, 0.16), (R, 0.02), (R, 0)], 18, 'z', (0, 0, z), col, caps=False); M.lathe([(R * 0.97, 0.002), (0.045, 0.15), (0, 0.15)], 18, 'z', (0, 0, z), WHITEL, caps=False); M.sphere(0.036, 8, (0, 0, z + 0.045), mat=BULB)
-    else: M.lathe([(0.02, R * 2 + 0.03), (0.03, R * 2), (R * 0.72, R * 1.7), (R, R), (R * 0.72, R * 0.3), (0, 0)], 16, 'z', (0, 0, z), GLOW('#f6d8a4'), caps=False)
+    else: M.lathe([(0.02, R * 2 + 0.03), (0.03, R * 2)] + [(R * math.sin(t), R + R * math.cos(t)) for t in np.linspace(0.35, math.pi * 0.96, 9)] + [(0, 0)], 20, 'z', (0, 0, z), GLOW('#f6d8a4'), caps=False)
     return M, dict(p=(0, 0, z + (0.03 if style == 'cone' else -0.02)), k=k, kind='cone' if style == 'cone' else 'bulb', col=warm, r=0.05 if style == 'cone' else R * 0.8)
 def ledpanel(H, w=1.16, d=0.56, k=2.6, col=(1.0, 0.95, 0.86)): M = Mesh(); M.box((-w / 2 - 0.02, -d / 2 - 0.02, H - 0.022), (w / 2 + 0.02, d / 2 + 0.02, H - 0.001), 0, WHITEL, skip='Z'); M.quad((-w / 2, d / 2, H - 0.024), (w / 2, d / 2, H - 0.024), (w / 2, -d / 2, H - 0.024), (-w / 2, -d / 2, H - 0.024), TUBE); return M, dict(p=(-w * 0.35, 0, H - 0.05), to=(w * 0.35, 0, H - 0.05), k=k, kind='tube', col=col, r=0.22)
 def spot(H, col=DARK, k=1.15, warm=(1.0, 0.80, 0.55)): M = Mesh(); M.cyl(0.05, 0.13, 10, (0, 0, H - 0.20), mat=col); M.cyl(0.040, 0.004, 10, (0, 0, H - 0.206), mat=BULB); rod(M, (0, 0, H - 0.08), (0, 0, H), 0.012, col, 5); return M, dict(p=(0, 0, H - 0.23), k=k, kind='cone', col=warm, r=0.04)

@@ -45,4 +45,4 @@ static func restore() -> void:
 	var P: Player = Game.player; P.who = d.who; Game.sky.hour = d.hour; Game.sky.day = int(d.day); Game.sky.rain_target = float(d.get("rain", 0.0)); Game.econ.restore(d.econ); P.dress(Game.hud.screens.shops.current_look()); P.guns = {}
 	for k in d.guns: P.guns[k] = {ammo = int(d.guns[k].ammo), mag = int(d.guns[k].mag)}
 	if not P.guns.has("fist"): P.guns["fist"] = {ammo = 0, mag = 0}
-	P.gun = "fist"; P.hp = maxf(d.hp, 20.0); P.armor = d.armor; P.stats.merge(d.stats, true); if Game.story and Game.story.has_method("restore"): Game.story.restore(d.get("story", {}))
+	P.gun = "fist"; Game.hud.screens.shops.fitness(); P.hp = maxf(d.hp, 20.0); P.armor = d.armor; P.stats.merge(d.stats, true); if Game.story and Game.story.has_method("restore"): Game.story.restore(d.get("story", {}))

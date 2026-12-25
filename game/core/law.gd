@@ -2,13 +2,13 @@ class_name Law extends Node
 ## Heat: who saw what, who comes for you, and how to lose them. Also the brain of everyone who fights on foot.
 signal changed(level: int)
 signal detained
-const PTS := {"assault": 0.22, "kill": 0.9, "shots": 0.14, "carjack": 0.55, "theft": 0.4, "blast": 0.95, "cop": 0.9, "copkill": 1.5}
+const PTS := {"assault": 0.22, "kill": 0.9, "shots": 0.14, "carjack": 0.55, "theft": 0.4, "blast": 0.95, "cop": 0.9, "copkill": 1.5, "robbery": 0.55, "vandal": 0.2}
 const STEP := [0.5, 1.4, 2.8, 4.6, 7.0]; const EVADE := [9.0, 15.0, 23.0, 32.0, 42.0]; const CARS := [1, 2, 3, 4, 5]
 var heat := 0.0; var level := 0; var top := 0; var enabled := true; var hidden := 0.0; var searching := false; var last_pos := Vector3.ZERO; var units: Array[Unit] = []; var cops: Array[Ped] = []; var reports := []; var hard := 0.42; var blocks_t := 20.0; var known_car: Vehicle; var hold := 0.0; var _t := 0.0; var _cool := {}; var _see_i := 0; var spawn_t := 0.0; var beat_t := 6.0; var busy := false; var contact := false
 func _ready() -> void:
 	Game.player.died.connect(func(_how): _knocked_out())
 func radius() -> float: return 70.0 + 38.0 * level
-func evade_left() -> float: return maxf(EVADE[level - 1] * (0.55 if known_car and Game.player.car != known_car else 1.0) - hidden, 0.0) if level > 0 else 0.0
+func evade_left() -> float: return maxf(EVADE[level - 1] * (0.65 if Game.econ and Game.econ.perk("scanner") > 0.0 else 1.0) * (0.55 if known_car and Game.player.car != known_car else 1.0) - hidden, 0.0) if level > 0 else 0.0
 # ------------------------------------------------------------------ crimes and witnesses
 func crime(kind: String, pos: Vector3, victim: Object = null) -> void:
 	if not enabled or busy: return
@@ -78,8 +78,8 @@ func _sees(P: Player) -> bool:
 	for c in cops: if not c.busy(): L.append(c.chest() + Vector3(0, 0.35, 0))
 	if L.is_empty(): return false
 	_see_i = (_see_i + 1) % L.size(); var a: Vector3 = L[_see_i]; var b := P.global_position + Vector3(0, 1.2 if not P.crouch else 0.8, 0); var far := 95.0 if P.seated() else 62.0
-	if a.distance_to(b) > far * (0.75 if Vehicle.night > 0.5 else 1.0): return false
-	return Game.ray(a, b, 1).is_empty()
+	if a.distance_to(b) > far * (0.75 if Game.sky.night > 0.5 else 1.0): return false
+	return Game.ray(a, b, 1).is_empty() or Game.rooms != null and Game.rooms.sees(a, b)
 func _pursue(dt: float, P: Player) -> void:
 	if P.state == Player.DEADS or busy: return
 	if _sees(P):
@@ -269,11 +269,12 @@ func fighter(p: Ped, dt: float) -> void:
 	if p.los_t <= 0.0:
 		p.los_t = 0.28 + randf() * 0.1; var skip: Array[RID] = [p.body.get_rid()]
 		if v: skip.append(v.get_rid())
-		var h := Game.ray(p.chest() + Vector3(0, 0.3, 0), mid(f), 1 | 2 | 8, skip); p.los = h.is_empty(); p.seen_t = p.age if p.los else p.seen_t
+		var h := Game.ray(p.chest() + Vector3(0, 0.3, 0), mid(f), 1 | 2 | 8, skip); p.los = h.is_empty() or Game.rooms != null and h.collider is StaticBody3D and Game.rooms.sees(p.chest() + Vector3(0, 0.3, 0), mid(f)); p.seen_t = p.age if p.los else p.seen_t
 	if p.gun != "" and Game.arms.INFO[p.gun].kind != "melee": _gunner(p, f, d, l, v, dt)
 	else: _brawler(p, f, d, l, v, dt)
 func _done(p: Ped) -> void:
 	p.foe = null; p.duck = 0.0
+	if p.room >= 0 and p.team == "civ" and Game.rooms: Game.rooms.recovered(p); return
 	if p.rig.mod: p.rig.mod.stop(0.3)
 	if p.team == "civ":
 		var i: int = Game.nav.near_walk(p.global_position); if i >= 0: p.act = ""; p.start_walk(i)
@@ -358,7 +359,7 @@ func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> 
 		return
 	if p.cd <= 0.0 and p.aim_acc > 0.45 and p.hurt_t <= 0.0:
 		if p.burst <= 0: p.burst = {"smg": randi_range(4, 8), "rifle": randi_range(3, 6), "shotgun": 1, "marksman": 1, "revolver": randi_range(1, 2)}.get(p.gun, randi_range(2, 4))
-		var mz: Vector3 = Game.arms.muzzle(p.gun_node); var vel: Vector3 = f.vel() if f is Player else f.vel; var off := (0.024 + 0.0011 * l) * (1.75 - clampf(p.skill, 0.4, 1.4)) * (1.0 + minf(vel.length(), 14.0) * 0.10) * (1.5 if p.aim_acc < 1.0 else 1.0); Game.arms.fire(p, p.gun, mz, (a + vel * l / 240.0 - mz).normalized(), float(I.spread) + off); m.kick = float(I.recoil); m.kick_up = 0.7 * float(I.recoil); p.ammo -= 1; p.burst -= 1; p.cd = float(I.rate) * randf_range(1.05, 1.5)
+		var mz: Vector3 = Game.arms.muzzle(p.gun_node); var vel: Vector3 = f.vel() if f is Player else f.vel; var off := (0.024 + 0.0011 * l) * (1.75 - clampf(p.skill, 0.4, 1.4)) * (1.0 + minf(vel.length(), 14.0) * 0.10) * (1.5 if p.aim_acc < 1.0 else 1.0); var o := p.chest() + Vector3(0, 0.25, 0); var near := l < 4.0; Game.arms.fire(p, p.gun, mz, (a + vel * l / 240.0 - (o if near else mz)).normalized(), float(I.spread) + off, o if near else Vector3.INF); m.kick = float(I.recoil); m.kick_up = 0.7 * float(I.recoil); p.ammo -= 1; p.burst -= 1; p.cd = float(I.rate) * randf_range(1.05, 1.5)
 		if p.burst <= 0: p.cd = randf_range(0.8, 1.9) / clampf(p.skill, 0.6, 1.5)
 		if p.ammo <= 0: var c := "rreload" if I.get("two", false) else "reload"; p.reload_t = Rig.length(c) * 1.1; m.play(c, 0.12, false, 0.9, true); p.burst = 0
 ## A place to shoot from: near the wanted distance, preferably behind something low

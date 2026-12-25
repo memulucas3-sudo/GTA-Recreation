@@ -1,6 +1,6 @@
 extends Node
 ## The running game: shared references and small helpers. Autoloaded as `Game`.
-var world: CityWorld; var sky: SkyRig; var fx; var hud; var player; var cam; var traffic; var crowd; var nav: Nav; var audio; var econ; var pace; var story; var law; var act; var arms; var amb: Ambient; var main; var time := 0.0; var paused := false; var mobile := false
+var world: CityWorld; var sky: SkyRig; var fx; var hud; var player; var cam; var traffic; var crowd; var nav: Nav; var audio; var econ; var pace; var story; var law; var act; var arms; var amb: Ambient; var rooms: Rooms; var main; var time := 0.0; var paused := false; var mobile := false
 func _process(dt: float) -> void:
 	time += dt
 	if slow_t > 0.0: slow_t -= dt / maxf(Engine.time_scale, 0.05); if slow_t <= 0.0: Engine.time_scale = 1.0

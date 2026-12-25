@@ -49,13 +49,18 @@ func talk(o: Ped) -> void:
 	if greeted.get(o, 0) > 3 or o.wary > 0.0: o.tell(Lines.pick("busy", o.look)); _end(o); return
 	greeted[o] = greeted.get(o, 0) + 1; o.tell(Lines.pick(k, o.look)); o.rig.play("talk", 0.25)
 	if o.team == "tally" or Game.hud.screens == null: return
-	var opts := ["Heard anything?", "Where can I find…", "Nice jacket.", "You smell of fish.", "Never mind."]; if o.team == "police": opts = ["Where can I find…", "Nice hat.", "Never mind."]
+	var fl: bool = Game.econ != null and Game.econ.perk("flowers") > 0.0 and o.team == "civ"; var opts := ["Heard anything?", "Where can I find…", "Nice jacket.", "You smell of fish.", "Never mind."]; if o.team == "police": opts = ["Where can I find…", "Nice hat.", "Never mind."]
+	if fl: opts.push_front("Give them flowers.")
 	var i: int = await Game.hud.screens.choose(o.look.name, opts, o); if not is_instance_valid(o) or o.busy(): return
 	match opts[i] if i >= 0 else "":
 		"Heard anything?": var q := Lines.pick("gossip", o.look); o.tell(q, 4.0); if randf() < 0.5 and Game.econ: Game.hud.toast(Game.econ.tip(), "chart")
 		"Where can I find…":
 			var W := [["Something to eat", "food"], ["A doctor", "clinic"], ["New paint", "paint"], ["A gun shop", "weapons"], ["Clothes", "clothes"], ["The bank", "bank"]]; var j: int = await Game.hud.screens.choose(o.look.name, W.map(func(x): return x[0]) + ["Never mind."], o)
 			if is_instance_valid(o) and not o.busy() and j >= 0 and j < W.size(): var q: Dictionary = Game.nav.poi(W[j][1], P.global_position); o.tell(Lines.pick("where", o.look)); o.rig.play("point", 0.2); Game.hud.waypoint(q.pos); Game.hud.toast(q.name + " marked", "pin")
+		"Give them flowers.":
+			Game.econ.perks["flowers"] = Game.econ.perk("flowers") - 1.0; P.rig.upper().play("give", 0.15, false); o.tell(Lines.pick("thanks", o.look)); o.rig.face("smile", 1.0); o.brave = 0.5; var F: Array = Game.hud.screens.shops._floats_left()
+			if F.size() and randf() < 0.6: Game.hud.waypoint(F[0]); Game.hud.toast("They tell you where a glass float is", "float")
+			else: Game.hud.toast(Game.econ.tip(), "chart")
 		"Nice jacket.", "Nice hat.": o.tell(Lines.pick("praise", o.look)); o.rig.face("smile", 0.8)
 		"You smell of fish.":
 			if randf() < 0.18 + o.brave * 0.4 and o.team == "civ": o.tell(Lines.pick("insult_fight", o.look)); o.foe = P; o.state = Ped.FIGHT; return
@@ -63,7 +68,7 @@ func talk(o: Ped) -> void:
 	_end(o)
 func _end(o: Ped) -> void:
 	buddy = null; await get_tree().create_timer(2.4).timeout
-	if is_instance_valid(o) and o.state == Ped.STAND and not o.keep: var i: int = Game.nav.near_walk(o.global_position); if i >= 0: o.start_walk(i)
+	if is_instance_valid(o) and o.state == Ped.STAND and not o.keep and o.room < 0: var i: int = Game.nav.near_walk(o.global_position); if i >= 0: o.start_walk(i)
 # ------------------------------------------------------------------ things in the street
 func _props(P: Player) -> void:
 	near_props.clear(); if P.state != Player.FOOT and P.state != Player.CAR: return

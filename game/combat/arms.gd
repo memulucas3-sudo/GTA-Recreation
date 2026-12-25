@@ -61,7 +61,8 @@ func _skip(who: Object) -> Array[RID]:
 		s.append(who.body.get_rid())
 		if who.seat_v: s.append(who.seat_v.get_rid())
 	return s
-func fire(who: Object, gun: String, from: Vector3, dir: Vector3, spread := 0.01) -> void:
+## o: where the shot really starts, when the muzzle may be stuck in a counter or already past the target
+func fire(who: Object, gun: String, from: Vector3, dir: Vector3, spread := 0.01, o := Vector3.INF) -> void:
 	var I: Dictionary = INFO[gun]; var k: float = I.get("flash", 1.0)
 	if Game.fx:
 		Game.fx.muzzle(from, dir, k); var r := dir.cross(Vector3.UP).normalized()
@@ -70,11 +71,15 @@ func fire(who: Object, gun: String, from: Vector3, dir: Vector3, spread := 0.01)
 	if Game.amb: Game.amb.noise(from, 60.0)
 	if I.kind == "rocket": _launch(who, from, cone(dir, spread)); return
 	var skip := _skip(who)
-	for i in int(I.get("pellets", 1)): _bullet(who, from, cone(dir, spread), I.dmg, float(I.get("range", 220.0)), skip, i < 3)
-func _bullet(who: Object, from: Vector3, d: Vector3, dmg: float, rng: float, skip: Array[RID], trace: bool) -> void:
+	for i in int(I.get("pellets", 1)): _bullet(who, from, cone(dir, spread), I.dmg, float(I.get("range", 220.0)), skip, i < 3, o)
+func _bullet(who: Object, from: Vector3, d: Vector3, dmg: float, rng: float, skip: Array[RID], trace: bool, o := Vector3.INF) -> void:
 	var b := from + d * rng; var h := {}
-	if who is Player or who is Ped: var e: Vector3 = who.eye() if who is Player else who.chest() + Vector3(0, 0.3, 0); h = Game.ray(e, from, 1 | 2, skip)
+	if o != Vector3.INF: h = Game.ray(o, o + d * rng, ALL, skip)
+	elif who is Player or who is Ped: var e: Vector3 = who.eye() if who is Player else who.chest() + Vector3(0, 0.3, 0); h = Game.ray(e, from, ALL, skip)      # somebody closer than the muzzle is hit as well
 	if h.is_empty(): h = Game.ray(from, b, ALL, skip)
+	for k in 3:                              # shop windows: the glass goes, the bullet goes on
+		if h.is_empty() or Game.rooms == null or not h.collider is StaticBody3D or h.collider == Game.world.props or not Game.rooms.pane(h.position, d * 5.0, true, who): break
+		h = Game.ray(h.position + d * 0.42, b, ALL, skip)
 	var e: Vector3 = h.position if h.size() else b
 	if d.y < -0.004:                       # water in the way?
 		var t := -from.y / d.y; var w := from + d * t
@@ -89,6 +94,8 @@ func _bullet(who: Object, from: Vector3, d: Vector3, dmg: float, rng: float, ski
 ## Something hit something: works for bullets (shot) and for swung objects
 func strike(h: Dictionary, d: Vector3, dmg: float, by: Object = null, shot := false) -> void:
 	var c: Object = h.collider; var p: Vector3 = h.position; var n: Vector3 = h.normal
+	if OS.has_environment("SHOTS"): print("   shot by ", by, " hits ", c, " at ", p.snappedf(0.01), " n ", n.snappedf(0.1), " dmg ", snappedf(dmg, 0.1), " me at ", Game.player.global_position.snappedf(0.01), " hp ", snappedf(Game.player.hp, 0.1))
+	if not shot and c is StaticBody3D and c != Game.world.props and Game.rooms and Game.rooms.pane(p, d * 3.0, true, by): return
 	if c is Vehicle:
 		var gone_: bool = c.dead; c.damage(dmg * (1.0 if shot else 1.4), p, d, by)
 		if by == Game.player and Game.hud and not gone_: Game.hud.hitmark(c.dead)
@@ -198,7 +205,7 @@ func scorch(p: Vector3, r: float, dmg: float, by: Object) -> void:
 	for v in Vehicle.live: if v.global_position.distance_to(p) < r + 1.4: v.damage(dmg * 1.8, Vector3.INF, Vector3.ZERO, by)
 	if Game.crowd: Game.crowd.alarm(p, 14.0)
 func blast(p: Vector3, rad: float, dmg: float, by: Object, source: Object = null) -> void:
-	var R := rad * 1.25; var o := p + Vector3(0, 0.35, 0)
+	var R := rad * 1.25; var o := p + Vector3(0, 0.35, 0); if Game.rooms: Game.rooms.shake(p, rad * 1.1, Vector3.ZERO, by)
 	for q: Ped in Game.crowd.peds.duplicate():
 		var d := q.chest() - p; var l := d.length()
 		if q.state == Ped.DEAD or q.state == Ped.RIDE or l > R or (l > 2.2 and Game.ray(o, q.chest(), 1).size()): continue

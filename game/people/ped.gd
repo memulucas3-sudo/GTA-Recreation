@@ -5,6 +5,8 @@ signal died(p: Ped, by: Object)
 var rig: Rig; var look := {}; var state := WALK; var hp := 60.0; var hp0 := 60.0; var body: AnimatableBody3D; var cs: CollisionShape3D; var vel := Vector3.ZERO; var yaw := 0.0; var want := 0.0; var gait := 1.2; var walk_clip := "walk"; var idle_clip := "idle"; var age := 0.0
 var hang := Vector3.INF; var hang_r := 0.0; var hang_t := 0.0
 var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var tight := 0.0; var dodge := 0.0; var dodge_t := 0.0; var trail := PackedVector3Array(); var ti := 0; var trail_t := 0.0; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false; var floor_hp := 0.0; var post := Vector3.INF
+## room = number of the shop this person belongs to at the moment (world/rooms.gd), snug = takes corners closely, stool = sits higher than a chair
+var room := -1; var snug := false; var stool := false
 ## mo = a whole-body clip that has the say (a blow, a reaction), mo_w = extra speed that carries a blow to its target; daze = out on the feet; lie_t = still on the ground
 var mo := ""; var mo_t := 0.0; var mo_w := 0.0; var mo_len := 0.0; var striking := false; var mark: Node3D; var daze := 0.0; var dazed_at := -99.0; var poise := 0.0; var lie_t := 0.0; var lame := false; var gutshot := false; var hurt_at := -99.0; var run_: Array = []; var drip_at := Vector3.INF; var circle := 0.0
 func _init() -> void:
@@ -13,7 +15,7 @@ func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk)
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; solid(); rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -56,8 +58,11 @@ func _next() -> void:
 	b = best[0]; phase = int(best[2]) if best[1] else -1; _aim_at()
 func _aim_at() -> void: var g: CityGraph = Game.nav.g; var d := g.walk[b] - g.walk[a]; to = g.walk[b] + Vector3.UP.cross(d.normalized()) * off
 func go(p: Vector3, run := false, done := Callable()) -> void:
-	state = GOTO; on_done = done; gait = 3.4 if run else 1.25; path = PackedVector3Array([p]) if clear_to(p) else Game.nav.walk_route(global_position, p); if path.is_empty() or path[-1].distance_to(p) > 0.4: path.append(p)
+	state = GOTO; on_done = done; gait = 3.4 if run else 1.25; path = PackedVector3Array([p]) if clear_to(p) else _route(p); if path.is_empty() or path[-1].distance_to(p) > 0.4: path.append(p)
 	pi = 0
+func _route(p: Vector3) -> PackedVector3Array:
+	var W := Game.rooms; if W and dist < 60.0 and (W.at(global_position) or W.at(p)): return W.route(global_position, p)
+	return Game.nav.walk_route(global_position, p)
 ## Wander about inside a circle: stroll to a spot, linger, stroll on
 func roam(c: Vector3, r: float) -> void:
 	hang = c; hang_r = r; var g := gait
@@ -77,15 +82,16 @@ func _steer(p: Vector3, sp: float, dt: float) -> float:
 	if dodge_t > 0.0: dodge_t -= dt; want += dodge * 1.15
 	vel = vel.lerp(Vector3(sin(want), 0, cos(want)) * minf(sp, l * 5.0), 1.0 - exp(-7.0 * dt)); return l
 ## Where to head right now to end up at p: straight there when nothing is in between, else round the houses along the pavements
+var cornering := 0.9
 func _way(p: Vector3, dt: float) -> Vector3:
 	trail_t -= dt
 	if trail_t <= 0.0:
 		trail_t = randf_range(0.4, 0.6)
 		if global_position.distance_to(p) < 1.7 or clear_to(p): trail.clear()
 		elif trail.is_empty() or ti >= trail.size() or trail[-1].distance_to(p) > 9.0:
-			trail = Game.nav.walk_route(global_position, p); ti = 0
+			trail = _route(p); ti = 0; cornering = 0.36 if Game.rooms and (Game.rooms.at(global_position, 0.8) or Game.rooms.at(p, 0.8)) else 0.9
 			for k in 4: if ti + 1 < trail.size() and clear_to(trail[ti + 1]): ti += 1
-	while ti < trail.size() and Vector2(trail[ti].x - global_position.x, trail[ti].z - global_position.z).length() < 0.9: ti += 1
+	while ti < trail.size() and Vector2(trail[ti].x - global_position.x, trail[ti].z - global_position.z).length() < cornering: ti += 1
 	return trail[ti] if ti < trail.size() else p
 ## Moves by d the way a body does: stops at walls, cars and fixed things and slides along them
 func _shove(d: Vector3) -> void:
@@ -200,11 +206,11 @@ func _move(dt: float) -> void:
 				if hang_t <= 0.0: act = ""; roam(hang, hang_r)
 		FLEE:
 			if pi < path.size():
-				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1) if not (hurting() or gutshot) else 1.25, dt) < 0.9: pi += 1
+				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1) if not (hurting() or gutshot) else 1.25, dt) < (0.9 if not snug else 0.4): pi += 1
 			else: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * dt))
 		GOTO:
 			if pi < path.size():
-				if _steer(path[pi], gait, dt) < (0.35 if pi == path.size() - 1 else 0.9): pi += 1
+				if _steer(path[pi], gait, dt) < (0.35 if pi == path.size() - 1 else (0.9 if not snug else 0.3)): pi += 1
 			else: vel = Vector3.ZERO; state = STAND; _finish()
 		CHASE, FIGHT, SHOOT, FOLLOW: _combat(dt)
 	if hurt_t > 0.0: vel *= 0.6
@@ -243,12 +249,15 @@ func _think() -> void:
 			if fear <= 0.0: state = STAND; Game.crowd.recovered(self)
 func scare(at: Vector3, k := 1.0) -> void:
 	if busy() or team != "civ" or state == SURRENDER: return
+	if tag == "keeper" and room >= 0 and Game.rooms: Game.rooms.spook(self, at); return
 	var first := fear <= 0.0; fear = maxf(fear, randf_range(6, 12) * k); home = at
 	if first: say("scream" if randf() < 0.6 else "help")
 	if brave < 0.22 and k >= 1.0: state = COWER; vel = Vector3.ZERO
+	elif room >= 0 and Game.rooms and Game.rooms.escape(self, at): pass
 	else: state = FLEE; _flee_from(at)
 ## Runs along the pavements, at every corner the way that leads further from the trouble
 func _flee_from(at: Vector3) -> void:
+	if room >= 0 and Game.rooms and Game.rooms.escape(self, at): return
 	var nv: Nav = Game.nav; var g: CityGraph = nv.g; var p := global_position; stuck = 0.0; path.clear(); pi = 0; var cur := -1; var bs := -1e9
 	for i in nv.walks_in(p, 0.0, 17.0): var q := g.walk[i]; var sc := q.distance_to(at) * 0.7 - q.distance_to(p) + randf() * 2.0; if sc > bs and clear_to(q): bs = sc; cur = i
 	if cur < 0: cur = nv.near_walk(p, 2)

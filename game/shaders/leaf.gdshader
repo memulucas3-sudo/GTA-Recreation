@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx;
 #include "res://shaders/plant.gdshaderinc"
 uniform sampler2D ta : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D tb : filter_linear_mipmap, repeat_disable;
+global uniform vec4 g_player;
 varying vec3 wp; varying vec3 tint; varying float ao; varying float hy;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz; float h = h21(o.xz * 1.37 + 3.1); vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec3 d = plant_wind(VERTEX, w, o, UV2.x, h, TIME); hy = w.y - o.y;
@@ -12,6 +13,11 @@ void vertex() {
 }
 void fragment() {
 	vec4 A = texture(ta, UV, -0.6); vec2 dx = dFdx(UV) * 2048.0, dy = dFdy(UV) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); ALPHA = A.a * (1.0 + mip * 0.07); ALPHA_SCISSOR_THRESHOLD = 0.5;
+	float nd = length(VERTEX);
+	if (nd < 6.0) {                                            // twigs right before the lens, or between it and the player, give way
+		vec3 cam = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec3 to = g_player.xyz + vec3(0.0, 1.15, 0.0) - cam; float t = clamp(dot(wp - cam, to) / max(dot(to, to), 0.01), 0.0, 1.0); float q = length(wp - cam - to * t);
+		float keep = smoothstep(0.7, 1.9, nd) * mix(1.0, smoothstep(0.35, 1.25, q), step(t, 0.93) * step(dot(to, to), 36.0)); ALPHA *= step(h21(floor(FRAGCOORD.xy) * 0.731), keep);
+	}
 	vec4 B = texture(tb, UV); vec3 N = normalize(FRONT_FACING ? NORMAL : -NORMAL); vec2 nxy = (B.xy * 2.0 - 1.0) * 0.55; mat3 F = frame(N, VERTEX, UV); vec3 n = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
 	vec3 alb = A.rgb * tint; alb = mix(vec3(dot(alb, vec3(0.30, 0.59, 0.11))), alb, 0.80) * vec3(0.90, 0.84, 0.84); vec4 L = street_light(wp.xz); vec3 nw_ = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz; float wet = g_wet; NORMAL = n; ALBEDO = alb * mix(1.0, 0.8, wet); ROUGHNESS = mix(0.62, 0.32, wet); SPECULAR = 0.3; BACKLIGHT = alb * vec3(1.0, 1.0, 0.5) * B.b * 0.60;
 	AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = alb * L.rgb * vec3(0.92, 0.88, 1.0) * g_night * exp(-max(hy - 4.2, 0.0) * 0.36) * (0.42 + 0.26 * clamp(-nw_.y, 0.0, 1.0)) * ao; DYN(alb)

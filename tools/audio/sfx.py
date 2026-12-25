@@ -338,6 +338,36 @@ def flutter():                                           # a handful of birds go
     return norm(tail(o, 0.2), 0.5)
 @reg()
 def static(): t = T(0.35); return norm(filt(noise(0.35, 10), 400, 6000) * np.hanning(len(t)) + np.sin(2 * pi * np.cumsum(500 + 2500 * t) / SR) * np.hanning(len(t)) * 0.25, 0.4)
+# ---------------------------------------------------------------- shops from the inside
+@reg()
+def shopbell():                                        # a small brass bell on a spring above the door, struck twice
+    o = np.zeros(int(1.5 * SR)); t = T(1.3); q = modal(t, [2093, 2111, 3420, 5580, 7230], [0.34, 0.30, 0.17, 0.08, 0.05], [1, 0.7, 0.5, 0.26, 0.14], 4); [place(o, q[:int((1.3 - a) * SR)], a, g) for a, g in ((0.0, 0.8), (0.13, 1.0), (0.29, 0.45), (0.47, 0.18))]; return norm(tail(o, 0.2), 0.42)
+@reg()
+def shopdoor():                                        # latch, then the breath of the closer
+    o = np.zeros(int(0.9 * SR)); t = T(0.12); place(o, modal(t, [410, 980, 2300], [0.03, 0.016, 0.008], [1, 0.7, 0.4], 3) + filt(noise(0.12, 31), 900, 6000) * np.exp(-t / 0.006) * 0.5, 0.0, 0.8); q = T(0.75); place(o, filt(noise(0.75, 32), 160, 900) * np.exp(-((q - 0.26) / 0.17) ** 2), 0.07, 0.5); place(o, sweep(q, 88, 60, 0.3) * np.exp(-((q - 0.22) / 0.14) ** 2), 0.07, 0.22); return norm(tail(o, 0.1), 0.5)
+@reg()
+def shopalarm():                                       # one ring of an old electromechanical burglar bell
+    t = T(1.7); g = (np.sin(2 * pi * 21 * t) > 0.2).astype(float); g = filt(g, None, 400); x = modal(t, [1480, 1523, 2790, 4120], [9, 9, 9, 9], [1, 0.8, 0.6, 0.35], 6) * (0.35 + g) + filt(noise(1.7, 33), 2500, 7000) * g * 0.12; k = np.minimum(t / 0.01, 1) * np.minimum((1.7 - t) / 0.22, 1); return norm(x * np.clip(k, 0, 1), 0.7)
+@reg()
+def washer_l():                                        # a row of drums: motor hum, water, something with buttons going round
+    n = 6.4; t = T(n); x = 0.5 * np.sin(2 * pi * 50 * t) + 0.22 * np.sin(2 * pi * 100 * t + 1) + filt(noise(n, 34), 60, 420) * (0.35 + 0.25 * np.sin(2 * pi * t / 1.5)) ; s = filt(noise(n, 35), 500, 2600) * np.clip(np.sin(2 * pi * t / 1.5 + 0.6), 0, 1) ** 2 * 0.30; o = x + s; r = rng(36)
+    for a in np.arange(0.2, n - 0.3, 0.75): place(o, filt(r.standard_normal(int(0.16 * SR)), 70, 330) * env(T(0.16), 0.004, 0.035), a + r.uniform(0, 0.05), r.uniform(0.8, 1.5)); place(o, modal(T(0.05), [2400, 3900], [0.006, 0.004], [1, 0.5], int(a * 9)), a + 0.09 + r.uniform(0, 0.08), 0.10)
+    return norm(loop(o, 0.4), 0.5)
+@reg()
+def arcade_l():                                        # four cabinets playing to nobody
+    n = 8.4; o = np.zeros(int(n * SR)); r = rng(37); sq = lambda f, d: np.sign(np.sin(2 * pi * f * T(d))) * np.exp(-T(d) / (d * 0.6))
+    for i, a in enumerate(np.arange(0, n - 0.3, 0.14)): place(o, sq([262, 330, 392, 523, 440, 349][(i * 5 + i // 8) % 6] * (2 if i % 16 < 8 else 1), 0.10), a, 0.22)
+    for k in range(9): a = r.uniform(0, n - 0.8); f0 = r.uniform(500, 1500); place(o, np.sign(sweep(T(0.35), f0, f0 * r.choice([0.3, 2.2]), 0.12)) * np.exp(-T(0.35) / 0.12), a, 0.35)
+    for k in range(5): a = r.uniform(0, n - 0.8); place(o, filt(r.standard_normal(int(0.4 * SR)), 200, 3000) * env(T(0.4), 0.002, 0.09), a, 0.8)
+    return norm(loop(filt(o, 120, 5200) + filt(noise(n, 38), 60, 260) * 0.10, 0.4), 0.42)
+@reg()
+def fridge_l():                                        # the cooler at the back
+    n = 4.4; t = T(n); return norm(loop(np.sin(2 * pi * 50 * t) + 0.6 * np.sin(2 * pi * 100 * t + 0.4) + 0.18 * np.sin(2 * pi * 200 * t) + filt(noise(n, 39), 90, 700) * 0.55, 0.4), 0.35)
+@reg()
+def shatter():                                         # a whole shop window coming down
+    o = np.zeros(int(1.9 * SR)); r = rng(40); t = T(0.5); place(o, filt(r.standard_normal(len(t)), 900, 12000) * env(t, 0.001, 0.05), 0.0, 1.6); place(o, sweep(t, 190, 70, 0.04) * env(t, 0.002, 0.06), 0.0, 0.9)
+    for i in range(70): a = 0.04 + r.exponential(0.30); f = r.uniform(2300, 8800); d = r.uniform(0.02, 0.10); place(o, modal(T(0.3), [f, f * 1.53, f * 2.21], [d, d * 0.6, d * 0.35], [1, 0.6, 0.35], i), min(a, 1.5), r.uniform(0.08, 0.42) * np.exp(-a * 1.3))
+    return norm(tail(room(o, 0.5, 0.12)[:len(o)], 0.2), 0.85)
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); L = sys.argv[1:] or list(REG); s = 0; b = 0
     for n in L:

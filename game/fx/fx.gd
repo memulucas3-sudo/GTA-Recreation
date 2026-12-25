@@ -34,12 +34,16 @@ func light(p: Vector3, col: Color, energy: float, rad: float, life: float) -> vo
 	lights[b] = [p, col, life, life, energy, rad]
 var room_i := -2
 ## The nearest lamplit interior lends its light to everything standing in it.
+var shop_room := []            # set by world/rooms.gd while somebody stands in or before a walk-in shop: [middle, long axis, half length, half width, floor y, ceiling y, light, distance]
 func _rooms() -> void:
-	var p := Game.cam_pos(); var b := -1; var bd := 110.0; var R: Array = Game.nav.g.places.get("rooms", [])
+	var p := Game.cam_pos(); var b := -1; var bd: float = shop_room[7] if shop_room.size() else 110.0; var R: Array = Game.nav.g.places.get("rooms", [])
 	for i in R.size(): var r: Array = R[i]; var d := Vector2(maxf(maxf(r[0] - p.x, p.x - r[2]), 0.0), maxf(maxf(r[1] - p.z, p.z - r[3]), 0.0)).length(); if d < bd: bd = d; b = i
-	if b == room_i: return
-	room_i = b; var q: Array = R[b] if b >= 0 else [0, 0, 0, 0, -99, 0, 0, 0, 0]
-	RenderingServer.global_shader_parameter_set("g_in", Vector4(q[6], q[7], q[8], 0) * 2.3 + Vector4(0, 0, 0, q[4] + q[5] - 0.05)); RenderingServer.global_shader_parameter_set("g_inb", Vector4(q[0], q[1], q[2], q[3]))
+	var id := b if b >= 0 else (-2 - int(shop_room[8]) if shop_room.size() else -1)
+	if id == room_i: return
+	room_i = id; var m := Vector2.ZERO; var u := Vector2.RIGHT; var hu := 1.0; var hv := 1.0; var y0 := 0.0; var y1 := -99.0; var c := Vector3.ZERO
+	if b >= 0: var q: Array = R[b]; m = Vector2(q[0] + q[2], q[1] + q[3]) * 0.5; hu = (q[2] - q[0]) * 0.5; hv = (q[3] - q[1]) * 0.5; y0 = q[4] - 1.0; y1 = q[4] + q[5] - 0.05; c = Vector3(q[6], q[7], q[8]) * 2.3
+	elif shop_room.size(): m = shop_room[0]; u = shop_room[1]; hu = shop_room[2]; hv = shop_room[3]; y0 = shop_room[4] - 0.4; y1 = shop_room[5]; c = shop_room[6] * 2.3
+	RenderingServer.global_shader_parameter_set("g_in", Vector4(c.x, c.y, c.z, y1)); RenderingServer.global_shader_parameter_set("g_inb", Vector4(m.x, m.y, u.x / hu, u.y / hu)); RenderingServer.global_shader_parameter_set("g_ind", Vector4(-u.y / hv, u.x / hv, y0, 0.0))
 func _lights(dt: float) -> void:
 	for i in 2:
 		var L: Array = lights[i]; if L[2] <= -1.0: continue
@@ -113,7 +117,7 @@ func _process(dt: float) -> void:
 func _light_level() -> void:
 	var s: SkyRig = Game.sky
 	if s == null: return
-	var a := Color(s.env.background_color).lerp(Color(0.6, 0.58, 0.55), 0.3); var e := s.env.ambient_light_energy; var sh := a * (0.16 + e * 0.17); var su := s.sun.light_color * s.sun.light_energy * 0.30; lit = Color(sh.r + su.r + 0.02, sh.g + su.g + 0.02, sh.b + su.b + 0.02); mp.set_shader_parameter("shd", Vector3(sh.r, sh.g, sh.b) * 0.75 + Vector3.ONE * 0.012); mp.set_shader_parameter("lit", Vector3(lit.r, lit.g, lit.b)); rain.visible = s.rain > 0.05; mr.set_shader_parameter("amount", clampf(s.rain * 1.2, 0, 1)); mr.set_shader_parameter("lit", Vector3(lit.r, lit.g, lit.b) * 0.8 + Vector3.ONE * 0.12)
+	var a := Color(s.env.background_color).lerp(Color(0.6, 0.58, 0.55), 0.3); var e := s.env.ambient_light_energy; var sh := a * (0.16 + e * 0.17); var su := s.sun.light_color * s.sun.light_energy * 0.30; lit = Color(sh.r + su.r + 0.02, sh.g + su.g + 0.02, sh.b + su.b + 0.02); mp.set_shader_parameter("shd", Vector3(sh.r, sh.g, sh.b) * 0.75 + Vector3.ONE * 0.012); mp.set_shader_parameter("lit", Vector3(lit.r, lit.g, lit.b)); rain.visible = s.rain > 0.05 and (Game.rooms == null or Game.rooms.here == null); mr.set_shader_parameter("amount", clampf(s.rain * 1.2, 0, 1)); mr.set_shader_parameter("lit", Vector3(lit.r, lit.g, lit.b) * 0.8 + Vector3.ONE * 0.12)
 	if rain.visible: mr.set_shader_parameter("now", now)
 func _tyres(dt: float) -> void:
 	if rain.visible: mr.set_shader_parameter("now", now)
