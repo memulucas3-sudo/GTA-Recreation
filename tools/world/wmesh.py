@@ -30,11 +30,11 @@ def kit_arrays(M, ao=None, uvscale=1.0):
         if M.smooth[i]: vn[list(f)] += n
     P, N, U, W, C, I = [], [], [], [], [], []; n0 = 0; ln = np.linalg.norm(fn, axis=1, keepdims=True); fu = fn / np.maximum(ln, 1e-12); vl = np.linalg.norm(vn, axis=1, keepdims=True); vu = vn / np.maximum(vl, 1e-12); cache = {}
     for i, f in enumerate(M.f):
-        m = M.mat[i]; n = fu[i]; ax = int(np.argmax(np.abs(n))); idx = []; sc = uvscale / KIT_M[m.layer]; col = np.clip(m.col * M.jit[i], 0, 1); w = (m.layer, min(max(m.rough, 0.02), 0.98) + (1 if m.metal > 0.5 else 0) + (2 if m.emit > 0 else 0))
-        for v in f:
+        m = M.mat[i]; n = fu[i]; ax = int(np.argmax(np.abs(n))); idx = []; sc = uvscale / KIT_M[m.layer]; col = np.clip(m.col * M.jit[i], 0, 1); own = getattr(m, 'uvs', None); w = (m.layer + (64 if own else 0), min(max(m.rough, 0.02), 0.98) + (1 if m.metal > 0.5 else 0) + (2 if m.emit > 0 else 0))
+        for k_, v in enumerate(f):
             key = (v, id(m), ax, M.jit[i]) if M.smooth[i] else None
             if key is not None and key in cache: idx.append(cache[key]); continue
-            p = G[v]; uv = (p[2], -p[1]) if ax == 0 else ((p[0], p[2]) if ax == 1 else (p[0], -p[1])); P.append(p); N.append(vu[v] if M.smooth[i] else n); U.append((uv[0] * sc, uv[1] * sc)); W.append(w); C.append((*col, 1.0 if ao is None else ao[v])); idx.append(n0)
+            p = G[v]; uv = (p[2], -p[1]) if ax == 0 else ((p[0], p[2]) if ax == 1 else (p[0], -p[1])); P.append(p); N.append(vu[v] if M.smooth[i] else n); U.append(own[k_] if own else (uv[0] * sc, uv[1] * sc)); W.append(w); C.append((*col, 1.0 if ao is None else ao[v])); idx.append(n0)
             if key is not None: cache[key] = n0
             n0 += 1
         I += [(idx[0], idx[k], idx[k + 1]) for k in range(1, len(idx) - 1)]
