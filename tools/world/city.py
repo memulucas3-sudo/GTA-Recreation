@@ -17,7 +17,7 @@ def split_blocks(bl):                                       # the outer ring tou
     return out
 blocks = split_blocks(blocks)
 rng = np.random.default_rng(2024); MK = json.load(open(os.path.join(ROOT, 'build', 'marks', 'marks.json')))
-GL = {n: i for i, n in enumerate(['asphalt', 'asphalt_old', 'sidewalk', 'concrete', 'herring', 'setts', 'grass', 'dry', 'dirt', 'sand', 'rock', 'roof', 'planks', 'field', 'plaza', 'granite'])}; GM = [5, 5, 6, 6, 2.4, 3.0, 2.6, 2.6, 4, 4, 8, 5, 3.6, 6, 4, 3]
+GL = {n: i for i, n in enumerate(['asphalt', 'asphalt_old', 'sidewalk', 'concrete', 'herring', 'setts', 'grass', 'dry', 'dirt', 'sand', 'rock', 'roof', 'planks', 'field', 'plaza', 'granite'])}; GM = [5, 5, 6, 6, 2.4, 1.6, 2.6, 2.6, 4, 4, 8, 5, 3.6, 6, 4, 3]
 class CellOut(Out):
     def __init__(s): super().__init__(); s.ground = Surf(); s.decal = Surf(); s.props = {}
 cells = {}

@@ -33,7 +33,7 @@ func _unsink(reach: float, all := false) -> void:
 			var d: float = h.position.y + r * 0.95 - p.y
 			if d <= 0.0: continue
 			if all: up = maxf(up, d)
-			elif d > r * 0.8: b.global_position.y += d; b.linear_velocity.y = maxf(b.linear_velocity.y, 0.0); b.reset_physics_interpolation()
+			elif d > r * 0.8 and sp.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3(0, 0.7, 0), 2)).is_empty(): b.global_position.y += d; b.linear_velocity.y = maxf(b.linear_velocity.y, 0.0); b.reset_physics_interpolation()
 	if up > 0.0: for b in parts: b.global_position.y += up + 0.01; b.reset_physics_interpolation()
 func hips() -> Vector3: return parts[0].global_position if parts.size() else rig.global_position
 func _physics_process(dt: float) -> void:

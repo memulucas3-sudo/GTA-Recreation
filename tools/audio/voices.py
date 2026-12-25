@@ -18,7 +18,7 @@ V = {
  'moss': ({'am_puck': .3, 'am_santa': .1, 'am_eric': .6}, 1.02, 0.94), 'barge': ({'bm_lewis': .5, 'bm_daniel': .5}, 0.95, 0.88), 'bea': ({'af_bella': .5, 'af_aoede': .5}, 0.97, 0.92), 'ilva': ({'af_nicole': .7, 'bf_lily': .3}, 0.95, 0.98),
  'ad1': ({'am_adam': .4, 'am_michael': .6}, 1.1, 1.0), 'ad2': ({'bm_daniel': 1.0}, 1.12, 1.03), 'ad3': ({'af_heart': 1.0}, 1.06, 1.0), 'ad4': ({'bf_alice': .5, 'bf_emma': .5}, 1.06, 1.02), 'ad5': ({'bm_george': .7, 'bm_daniel': .3}, 0.98, 0.92),
 }
-SHOUT = {'scream', 'help', 'pain', 'angry', 'freeze', 'shoot', 'chase', 'taunt', 'carjack', 'nearmiss', 'crash', 'road', 'arrest', 'insult_fight', 'horn', 'taxi_hit', 'taxi_fast', 'gunseen', 'robbed', 'jack', 'kill', 'hurt'}
+SHOUT = {'scream', 'help', 'pain', 'angry', 'freeze', 'shoot', 'chase', 'taunt', 'carjack', 'nearmiss', 'crash', 'road', 'arrest', 'insult_fight', 'horn', 'taxi_hit', 'taxi_fast', 'gunseen', 'robbed', 'jack', 'kill', 'hurt', 'shot'}
 LOUD = {'m1_fight', 'm3_alarm', 'm3_out', 'm2_chase', 'm4_near', 'm4_far', 'm5_start', 'm5_mid', 'm5_last', 'm6_crow', 'm7_police', 'm8_race', 'm8_in', 'm9_gate', 'm9_deck', 'm9_crow', 'job_race', 'lead_hurt', 'lead_cops'}
 GRUNT = ["Ugh!", "Agh!", "Oof!", "Ah!", "Hngh!"]
 def jobs(what):

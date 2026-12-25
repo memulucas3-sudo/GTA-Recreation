@@ -163,7 +163,9 @@ func _integrate_forces(s: PhysicsDirectBodyState3D) -> void:
 	var n := s.get_contact_count(); scrape = maxf(scrape - s.step, 0.0)
 	if n == 0: return
 	var J := Vector3.ZERO; var at := Vector3.ZERO; var tot := 0.0; var other: Object = null
-	for i in n: var j := s.get_contact_impulse(i); var l := j.length(); J += j; at += s.get_contact_local_position(i) * l; tot += l; if l > 0.0 and other == null: other = s.get_contact_collider_object(i)
+	for i in n:
+		var o := s.get_contact_collider_object(i); if o is RigidBody3D and o.collision_layer & 32: continue          # a body under the wheels dents nothing
+		var j := s.get_contact_impulse(i); var l := j.length(); J += j; at += s.get_contact_local_position(i) * l; tot += l; if l > 0.0 and other == null: other = o
 	if tot <= 0.0: return
 	at /= tot; var dv := J.length() / mass; _touch = Time.get_ticks_msec() * 0.001
 	if dv > 1.3 and age > 0.3: call_deferred("_bang", dv, at, other)

@@ -17,7 +17,7 @@ static func cdist(c: Vector2i, p: Vector3) -> float:
 	var dx := maxf(maxf(-1536.0 + c.x * CELL - p.x, p.x + 1536.0 - (c.x + 1) * CELL), 0.0); var dz := maxf(maxf(-1536.0 + c.y * CELL - p.z, p.z + 1536.0 - (c.y + 1) * CELL), 0.0); return sqrt(dx * dx + dz * dz)
 static func origin(c: Vector2i) -> Vector3: return SHIP_AT if c == SHIP else Vector3(-1536.0 + (c.x + 0.5) * CELL, 0, -1536.0 + (c.y + 0.5) * CELL)
 func setup() -> void:
-	graph = load("res://world/graph.res"); far = load("res://world/far.res"); sky = SkyRig.new(); add_child(sky); props = PropField.new(); props.world = self; add_child(props); props.setup()
+	graph = load("res://world/graph.res"); far = load("res://world/far.res"); sky = SkyRig.new(); add_child(sky); props = PropField.new(); props.world = self; add_child(props); props.setup(); props.broke.connect(_lost)
 	for i in far.cells.size():
 		var c := far.cells[i]; index[c] = i
 		for m in [far.base[i], far.ground[i]]:
@@ -41,6 +41,7 @@ func _lamps() -> void:
 	for i in n: var q := i * 12; var h := L[i * 4 + 3]; b[q] = h; b[q + 3] = L[i * 4]; b[q + 5] = h; b[q + 7] = L[i * 4 + 1]; b[q + 10] = h; b[q + 11] = L[i * 4 + 2]; lamp_at.get_or_add(Vector2i(int(L[i * 4] / 4.0), int(L[i * 4 + 2] / 4.0)), []).append(i)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = n; mm.buffer = b; mm.custom_aabb = AABB(Vector3(-1600, -50, -1600), Vector3(3200, 600, 3200)); lamps = MultiMeshInstance3D.new(); lamps.multimesh = mm; lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lamps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(lamps)
 ## A lamp that has been knocked over goes dark
+func _lost(kind: String, _m: Dictionary, xf: Transform3D, _v: Vector3) -> void: if kind.begins_with("lamp"): lamp_out(xf.origin)
 func lamp_out(p: Vector3) -> void:
 	var c := Vector2i(int(p.x / 4.0), int(p.z / 4.0))
 	for x in range(-1, 2):

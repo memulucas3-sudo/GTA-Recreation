@@ -79,7 +79,7 @@ for n, L_ in deg.items():
 for c, n, s_ in frontpts:
     if rs.random() < 0.55: continue
     u = np.array([n[1], -n[0]]); k = rs.random(); food = s_ in ('shop00', 'shop02', 'shop03', 'shop06', 'shop17', 'shop20', 'shop30', 'shop31', 'shop32', 'shop33', 'shop35', 'shop36')
-    if food: put_('cafe', c + n * 1.5 + u * rs.uniform(-1.4, 1.4), n, 1.0, 1.0, [(0.75, 0.2, 0.14), (0.12, 0.36, 0.42), (0.85, 0.8, 0.7), (0.2, 0.42, 0.22)][rs.integers(4)])
+    if food: put_('cafe', c + n * 1.5 + u * rs.uniform(-1.4, 1.4), n, 1.0, 1.0, CANVAS[rs.integers(6)])
     elif s_ and k < 0.3: put_('aboard', c + n * 1.0 + u * rs.uniform(-1.6, 1.6), n, 0.45, 1.0, (1, 1, 1), int(rs.integers(4)))
     elif s_ and k < 0.42: put_('crate_fruit', c + n * 0.7 + u * rs.uniform(-1, 1), n, 0.6)
     elif s_ is None and k < 0.7: [put_('potplant', c + n * 0.5 + u * e_, n, 0.3, rs.uniform(0.8, 1.2)) for e_ in (-1.15, 1.15)]
@@ -134,7 +134,7 @@ print('streets', round(time.time() - t0, 1), 's', flush=True)
 # ------------------------------------------------------------ seafront: pier, sand, lighthouse
 PX = float(wp(-150, 700)[0]); zs = np.linspace(700, 760, 121); PZ = next(float(z) for z in zs if not zone.contains(sg.Point(PX, z))) - 0.4; py_ = hy(PX, PZ - 1.5); pr_ = SP.pier(cell, PX, PZ, PZ + 205, py_, H); poi('pier', 'Strand Pier', (PX, py_, PZ + 20), math.pi, end=[PX, py_, PZ + 190], wheel=[round(float(v), 2) for v in pr_['wheel']])
 for k, z_ in enumerate(np.arange(PZ + 8, PZ + 200, 13.0)): [prop('lamp_old' if (k + (q > 0)) % 2 else 'bench', PX + q * 8.1, z_, yawof((-q, 0)), 1.0, py_) for q in (-1, 1)]; lights.append((PX, z_, 10, WARM_L, 0.8))
-[prop('telescope', PX + q, PZ + 203.6, 0.0, 1.0, py_) for q in (-16, -6, 6, 16)]; [prop('stall', PX + q, PZ + 172 + w_, yawof((-np.sign(q), 0)), 1.0, py_, c_, 0) for q, w_, c_ in ((-17, 0, (0.75, 0.2, 0.14)), (-17, 14, (0.12, 0.36, 0.42)), (17, 8, (0.78, 0.55, 0.16)))]
+[prop('telescope', PX + q, PZ + 203.6, 0.0, 1.0, py_) for q in (-16, -6, 6, 16)]; [prop('stall', PX + q, PZ + 172 + w_, yawof((-np.sign(q), 0)), 1.0, py_, c_, 0) for q, w_, c_ in ((-17, 0, CANVAS[0]), (-17, 14, CANVAS[1]), (17, 8, CANVAS[4]))]
 prom = [np.array(p) for g_ in geoms(zone) for p in LY.resample(np.array([q for q in g_.exterior.coords if q[1] > 640 and -610 < q[0] < 940]), 2.4)] if True else []
 for a, c in zip(prom, prom[1:]):
     l = np.hypot(*(c - a)); m_ = (a + c) / 2
@@ -145,7 +145,7 @@ for a, c in zip(prom, prom[1:]):
         o = cell(*m_); y1 = hy(*(m_ - nn * 0.5)); y0 = float(H(*(m_ + nn * 4.5))); ns = max(2, int(math.ceil((y1 - y0) / 0.17))); M = Mesh(); [M.box((-2.8, -0.34 * (i + 1), -(i + 1) * 0.17 - 0.9), (2.8, -0.34 * i, -(i + 0) * 0.17 - (0.17 if i else 0.0)), 0, con, skip='zY') for i in range(ns)]; mm_ = m_ + d * 2.2; put(o.trim, kit_arrays(M), (mm_[0], y1, mm_[1]), yawof(nn)); q = [mm_ - d * 2.8, mm_ + d * 2.8, mm_ + d * 2.8 + nn * 0.34 * ns, mm_ - d * 2.8 + nn * 0.34 * ns]; o.collide([(q[0][0], y1, q[0][1]), (q[1][0], y1, q[1][1]), (q[2][0], y0 - 0.1, q[2][1]), (q[3][0], y0 - 0.1, q[3][1])], [(0, 1, 2), (0, 2, 3)])
 r = np.random.default_rng(66)
 def sandy(x, z): y = float(H(x, z)); return 0.7 < y < 3.0 and land.contains(sg.Point(x, z)) and not zone.buffer(3).contains(sg.Point(x, z)) and abs(x - PX) > 14
-UC = [(0.75, 0.2, 0.14), (0.12, 0.36, 0.42), (0.85, 0.62, 0.2), (0.85, 0.82, 0.76), (0.2, 0.42, 0.22), (0.7, 0.3, 0.45)]
+UC = SUNNED
 for _ in range(4200):
     p = np.array([r.uniform(-560, 1250), r.uniform(690, 1000)])
     if _ > 1500 and not float(H(*p)) < 1.9: continue               # the crowd settles near the water

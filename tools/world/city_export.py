@@ -128,10 +128,21 @@ nosink = sum(1 for l in LANES if not l.get('next')); nid_ = {n: i for i, n in en
 # ------------------------------------------------------------ pavements
 PN = []; PE = []; rings = []
 def padd(p, y): PN.append((float(p[0]), float(y), float(p[1]))); return len(PN) - 1
+def roundring(R, step=7.0, dev=0.18):
+    """Points along a ring at most a step apart, closer round the corners, so that no straight piece cuts through the corner of a house."""
+    D_ = LY.resample(R, 0.5)[:-1]; n_ = len(D_); k = int(step / 0.5); out = []; i = 0
+    while i < n_:
+        out.append(D_[i]); j = i + 1
+        while j < min(i + k, n_):
+            a, b = D_[i], D_[(j + 1) % n_]; d = b - a; l = np.hypot(*d); q = D_[i + 1:j + 1] - a
+            if l > 1e-6 and np.abs(q[:, 0] * d[1] - q[:, 1] * d[0]).max() / l > dev: break
+            j += 1
+        i = j
+    return np.array(out)
 for b in blocks:
     p = b['poly'].difference(ramp).buffer(0); sw = b.get('sw', 3)
     for g in geoms(p.buffer(-sw * 0.58)):
-        C = LY.resample(np.array(g.simplify(0.15).exterior.coords), 7.0)[:-1]
+        C = roundring(np.array(g.simplify(0.15).exterior.coords))
         if len(C) < 4: continue
         ids = [padd(c, hy(*c)) for c in C]; PE += [(ids[i], ids[(i + 1) % len(ids)], 0, 0) for i in range(len(ids))]
 FC_ = np.array(lp(0, -0.12), float); RG_ = [padd(c, hy(*c)) for c in [FC_ + 6.8 * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 14, endpoint=False)]]; PE += [(RG_[i], RG_[(i + 1) % 14], 0, 0) for i in range(14)]      # round the fountain, not through it
@@ -157,6 +168,34 @@ for n, L_ in deg.items():
         if min(q) >= 0 and q[0] != q[1]: ax2 = 0 if abs(v[1]) > abs(v[0]) else 1; PE.append((q[0], q[1], 1, (sig[n] + 100 * ax2) if n in sig else -1))
 DU = {}                                                     # merge duplicate park/pavement joints
 Pn = np.array(PN); pr2 = cKDTree(Pn[:, [0, 2]]).query_pairs(2.6); PE += [(a, c, 0, 0) for a, c in pr2]
+# ---- nobody walks through a wall: points inside a house step out of it, blocked stretches go round the obstacle or are dropped
+import trimesh; from trimesh.ray.ray_pyembree import RayMeshIntersector
+_ho = [q for q, _ in BUILD]; _ht = shapely.STRtree(_ho); _cp = [np.vstack(c.cp)[np.vstack(c.ci)].reshape(-1, 3) for c in cells.values() if c.cp]; _cp = np.vstack(_cp); _R = RayMeshIntersector(trimesh.Trimesh(_cp, np.arange(len(_cp)).reshape(-1, 3), process=False, validate=False)); _in = 0
+def inside_(p): g_ = sg.Point(p[0], p[1]); return next((int(i) for i in _ht.query(g_) if _ho[i].buffer(0.3).contains(g_)), -1)
+for k in range(len(PN)):
+    i = inside_((PN[k][0], PN[k][2]))
+    if i >= 0: e_ = _ho[i].buffer(0.75, join_style='mitre').exterior; q = e_.interpolate(e_.project(sg.Point(PN[k][0], PN[k][2]))); PN[k] = (q.x, PN[k][1], q.y); _in += 1
+def hits(A, B):                                              # first wall between points A and B (n x 3), looked at from both ends and at three heights
+    out = {}
+    for h_ in (0.55, 1.0, 1.5):
+        for P0, P1 in ((A, B), (B, A)):
+            D_ = P1 - P0; L_ = np.linalg.norm(D_, axis=1); ii = np.flatnonzero(L_ > 0.05)
+            if not len(ii): continue
+            loc, ir, _t = _R.intersects_location(P0[ii] + (0, h_, 0), D_[ii] / L_[ii, None], multiple_hits=False); w = np.linalg.norm(loc - P0[ii][ir] - (0, h_, 0), axis=1) < L_[ii][ir]
+            for q_, l_ in zip(ii[ir[w]], loc[w]): out.setdefault(int(q_), l_)
+    return out
+_pn = np.array(PN); _bl = hits(_pn[[q[0] for q in PE]], _pn[[q[1] for q in PE]]); _drop = set(); _round = 0; _new = []
+for k, at in _bl.items():
+    a, b_, f_, ph = PE[k]; A_, B_ = _pn[a], _pn[b_]; d_ = (B_ - A_)[[0, 2]]; l_ = np.hypot(*d_); t_ = np.array([-d_[1], d_[0]]) / max(l_, 1e-6); _drop.add(k); best = None
+    for w_ in (0.8, 1.3, 2.0, 2.8, 3.6):
+        for sd in (-1, 1):
+            for u_ in (at[[0, 2]], (A_ + B_)[[0, 2]] / 2):
+                m_ = u_ + t_ * sd * w_
+                if best is None and inside_(m_) < 0 and not is_road(*m_):
+                    M_ = np.array([[m_[0], hy(*m_), m_[1]]])
+                    if not hits(A_[None], M_) and not hits(M_, B_[None]): best = m_
+    if best is not None: c_ = padd(best, hy(*best)); _new += [(a, c_, f_, ph), (c_, b_, f_, ph)]; _round += 1
+PE = [q for k, q in enumerate(PE) if k not in _drop] + _new; print('pavements: points moved out of houses', _in, 'blocked', len(_bl), 'led round', _round, 'dropped', len(_bl) - _round, flush=True)
 print('graphs: lanes', len(LANES), 'turns', len(TURN), 'dead', nosink, 'walk nodes', len(PN), 'walk edges', len(PE), flush=True)
 def b64(a, t): import base64; return base64.b64encode(np.asarray(a, t).tobytes()).decode()
 lane_pts = np.vstack([l['p'] for l in LANES]); lo_ = np.r_[0, np.cumsum([len(l['p']) for l in LANES])]; turn_pts = np.vstack(TURN); to_ = np.r_[0, np.cumsum([len(t) for t in TURN])]; nx_ = [(k, *t) for k, l in enumerate(LANES) for t in l.get('next', [])]; no_ = np.zeros(len(LANES) + 1, int)

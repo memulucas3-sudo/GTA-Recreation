@@ -14,11 +14,37 @@ func _init() -> void:
 			var d := {}
 			for nm in lod:
 				var s: Dictionary = lod[nm]; var rd := func(r: Array) -> PackedByteArray: f.seek(base + int(r[0])); return f.get_buffer(int(r[1]))
-				var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = rd.call(s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = rd.call(s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = rd.call(s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = rd.call(s.V).to_vector2_array(); a[Mesh.ARRAY_BONES] = rd.call(s.B).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = rd.call(s.W).to_float32_array(); a[Mesh.ARRAY_INDEX] = rd.call(s.I).to_int32_array(); var cb: PackedByteArray = rd.call(s.C); var col := PackedColorArray(); col.resize(int(s.n))
+				var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = rd.call(s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = rd.call(s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = rd.call(s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = rd.call(s.V).to_vector2_array(); a[Mesh.ARRAY_BONES] = rd.call(s.B).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = rd.call(s.W).to_float32_array(); _slim(K.meta, a); a[Mesh.ARRAY_INDEX] = rd.call(s.I).to_int32_array(); var cb: PackedByteArray = rd.call(s.C); var col := PackedColorArray(); col.resize(int(s.n))
 				for i in int(s.n): col[i] = Color8(cb[i * 4], cb[i * 4 + 1], cb[i * 4 + 2], cb[i * 4 + 3])
 				a[Mesh.ARRAY_COLOR] = col; d[nm] = a
 				for e in ["blink", "smile", "mad", "fear"]:
 					if s.has("X_" + e): d.get_or_add("shapes", {})[e] = rd.call(s["X_" + e]).to_vector3_array()
 			K.lods.append(d)
 		ResourceSaver.save(K, "res://art/people/" + fn.get_basename() + ".res", ResourceSaver.FLAG_COMPRESS); rep += 1
+	# every haircut laid onto every head: only the places of the points differ
+	if DirAccess.dir_exists_absolute(src + "fit"):
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/people/fit"))
+		for fn in DirAccess.get_files_at(src + "fit"):
+			var f := FileAccess.open(src + "fit/" + fn, FileAccess.READ); f.get_32(); var hn := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(hn).get_string_from_utf8()); var K := PersonPart.new()
+			for n in h:
+				var L := []
+				for r in h[n]: f.seek(8 + hn + int(r[0])); L.append(f.get_buffer(int(r[1])).to_vector3_array())
+				K.meta[n] = L
+			ResourceSaver.save(K, "res://art/people/fit/" + fn.get_basename() + ".res", ResourceSaver.FLAG_COMPRESS)
 	print("people parts: ", rep); quit()
+
+## Arms 2.4 cm further in and 8 mm lower on every male part, fading out towards the breastbone and the ribs (peoplepack.py moves the joints alike)
+func _slim(meta: Dictionary, a: Array) -> void:
+	if int(meta.get("sex", 1)) != 1 or not str(meta.get("kind", "")) in ["top", "skin", "head"]: return
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var N: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var B: PackedInt32Array = a[Mesh.ARRAY_BONES]; var W: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in P.size():
+		var arm := 0.0; var head := 0.0
+		for q in 4:
+			var b := B[i * 4 + q]; var w := W[i * 4 + q]
+			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24): arm += w
+			elif b == 5 or b == 6: head += w
+		var p := P[i]; var x := absf(p.x); var g := smoothstep(0.05, 0.185, x) * smoothstep(1.16, 1.40, p.y) * (1.0 - head); var k := maxf(minf(arm, 1.0), g)
+		if k <= 0.0: continue
+		P[i] = p - Vector3(signf(p.x) * 0.024 * k, 0.008 * k, 0)
+		if x < 0.20 and p.y > 1.30 and k < 0.98: N[i] = Vector3(N[i].x * 1.12, N[i].y, N[i].z).normalized()
+	a[Mesh.ARRAY_VERTEX] = P; a[Mesh.ARRAY_NORMAL] = N

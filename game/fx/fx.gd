@@ -74,9 +74,15 @@ func _blobs() -> void:
 	if pl and not pl.seated() and pl.is_on_floor(): blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
 	for p: Ped in P:
 		if n >= 96: break
-		if p.state == Ped.RIDE or p.dead() or p.state == Ped.DOWN: continue
+		if p.state == Ped.RIDE: continue
 		var d := p.global_position.distance_to(Vehicle.cam_pos)
 		if d > 45.0: continue
+		if p.dead() or p.state == Ped.DOWN:
+			if d < 26.0 and p.rig.visible: for q: Array in [["spine3", 0.72], ["pelvis", 0.70], ["head", 0.40], ["calf_l", 0.42], ["calf_r", 0.42]]:
+				var b := p.rig.bone(q[0]).origin; var h := b.y - p.ground
+				if h > 0.75 or n >= 96: continue
+				blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(q[1], 1, q[1])), Vector3(b.x, p.ground + 0.03, b.z))); blobs.set_instance_color(n, Color(0, 0, 0, 0.60 * clampf(1.0 - h / 0.75, 0, 1) * clampf((26.0 - d) / 6.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.06, 0.06, q[1], q[1])); n += 1
+			continue
 		blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), p.global_position + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62 * clampf((45.0 - d) / 12.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
 	blobs.visible_instance_count = n
 func floor_y(p: Vector3) -> float: var h := Game.ray(p + Vector3(0, 0.6, 0), p - Vector3(0, 12, 0), 1); return h.position.y if h.size() else p.y - 1.0

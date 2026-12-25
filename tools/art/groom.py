@@ -11,7 +11,7 @@ class Head(Scalp):
     """The scalp as a cloud of close points, so that thousands of strands can ask for the nearest skin at once."""
     def __init__(s, sex, hair_h=0.056, peak=0.5, n=90000):
         super().__init__(sex, hair_h, peak); r = np.random.default_rng(3); A = s.V[s.F]; ar = np.linalg.norm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]), axis=1); c = r.choice(len(A), n, p=ar / ar.sum()); u, v = r.random((2, n)); q = u + v > 1; u[q], v[q] = 1 - u[q], 1 - v[q]; b = np.column_stack([1 - u - v, u, v])[:, :, None]
-        s.Q = (A[c] * b).sum(1); s.QN = nz((s.NB[s.F[c]] * b).sum(1)); s.tree = cKDTree(s.Q)
+        s.Q = (A[c] * b).sum(1); s.QN = nz((s.NB[s.F[c]] * b).sum(1)); s.tree = cKDTree(s.Q); s.cb = (c, b); s.Qh = (s.hl[s.F[c]] * b[..., 0]).sum(1)
     def near(s, p):
         """-> skin point, its normal, height above the skin"""
         _, i = s.tree.query(p, workers=2); n = s.QN[i]; return s.Q[i], n, ((p - s.Q[i]) * n).sum(-1)
@@ -49,14 +49,18 @@ def ribbons(C, S, w0, tip=0.45, face=None):
     """Flat hairs facing away from the head -> triangles (n*segs*2, 3, 3)"""
     n, m, _ = C.shape; T = nz(np.gradient(C, axis=1)); _, nn, _ = S.near(C[:, ::3].reshape(-1, 3)); nn = np.repeat(nn.reshape(n, -1, 3), 3, axis=1)[:, :m]; o = nz(C - S.c); nn = nz(nn * 0.5 + o * 0.5) if face is None else face(C, nn); sd = nz(np.cross(T, nn)); t = np.linspace(0, 1, m); w = (w0 if np.ndim(w0) else np.full(n, w0))[:, None] * (1 - (1 - tip) * t[None] ** 1.5) * 0.5; a, b = C - sd * w[..., None], C + sd * w[..., None]
     q = np.stack([np.stack([a[:, :-1], b[:, :-1], b[:, 1:]], 2), np.stack([a[:, :-1], b[:, 1:], a[:, 1:]], 2)], 2); return q.reshape(-1, 3, 3), T
-def shape(C, S, vox=0.0024, blur=1.15, iso=0.42, thick=0.0, tris=1500, keep=None, floor=1.0):
+def shape(C, S, vox=0.0024, blur=1.15, iso=0.42, thick=0.0, tris=1500, keep=None, floor=1.0, tight=True):
     """Closed hull round the strands, open towards the bare skin -> vertices, faces"""
     P = C.reshape(-1, 3); mid = (C[:, 1:] + C[:, :-1]).reshape(-1, 3) / 2; P = np.vstack([P, mid]); lo = P.min(0) - 0.016; dim = np.ceil((P.max(0) + 0.016 - lo) / vox).astype(int); g = np.zeros(dim, F4); i = ((P - lo) / vox).astype(int); np.add.at(g, tuple(i.T), 1.0)
-    D = ndi.gaussian_filter(g, blur + 0.35); ref = np.percentile(D[tuple(i.T)], 30); B = D > ref * 0.16 * floor; B = ndi.binary_closing(np.pad(B, 5), ndi.generate_binary_structure(3, 1), iterations=4)[5:-5, 5:-5, 5:-5]
-    X = np.argwhere(ndi.binary_dilation(B, iterations=5)); W = lo + (X + 0.5) * vox; _, _, h = S.near(W); inside = np.zeros(dim, bool); inside[tuple(X[h < 0.0010].T)] = True; near = ndi.distance_transform_edt(~B) * vox
+    D = ndi.gaussian_filter(g, blur + 0.35); ref = np.percentile(D[tuple(i.T)], 30); B = D > ref * 0.16 * floor; B0 = B; B = ndi.binary_closing(np.pad(B, 5), ndi.generate_binary_structure(3, 1), iterations=4)[5:-5, 5:-5, 5:-5]
+    X = np.argwhere(ndi.binary_dilation(B, iterations=5)); W = lo + (X + 0.5) * vox; _, iq = S.tree.query(W, workers=2); h = ((W - S.Q[iq]) * S.QN[iq]).sum(1); inside = np.zeros(dim, bool); inside[tuple(X[h < 0.0010].T)] = True
+    # the hull may bridge gaps between locks over haired skin, but not reach out over the forehead, the temples or the neck
+    ey = H.joint(S.V, 'joint-l-eye'); bare = np.zeros(dim, bool); bare[tuple(X[(S.Qh[iq] < -0.0015) & (h < 0.024) & (tight | (W[:, 2] > ey[2] - 0.045) & (W[:, 1] > ey[1] + 0.004))].T)] = True; B = B0 | B & ~bare; inside &= ~bare; near = ndi.distance_transform_edt(~B) * vox
     U = B | (inside & (near < 0.011)); E = ndi.gaussian_filter(U.astype(F4), blur); V, F, _, _ = measure.marching_cubes(np.pad(E, 1), iso, spacing=(vox,) * 3); V = V + lo - 0.5 * vox
     # bare skin is not hair: drop faces far from any strand or lying under the hairline
-    c = V[F].mean(1); d, _ = cKDTree(mid).query(c, workers=2); _, _, h = S.near(c); F = F[(d < 0.0042) | (h > 0.0045) & (d < 0.007)]; F = F[(S.near(V[F].mean(1))[2] > -0.0016)]
+    c = V[F].mean(1); d, _ = cKDTree(mid).query(c, workers=2); _, _, h = S.near(c); _, iq = S.tree.query(c, workers=2); fn = nz(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])); w_ = c + fn * 0.003; up = ndi.map_coordinates(E, ((w_ - lo) / vox - 0.5).T, order=1) - ndi.map_coordinates(E, ((c - fn * 0.003 - lo) / vox - 0.5).T, order=1); fn = fn * np.where(up > 0, -1, 1)[:, None]
+    grown = (S.Qh[iq] > 0.0025) & (h > -0.0045) & ((fn * S.QN[iq]).sum(1) > 0.1)          # over haired skin the hull stays whole, however thin the hair lies there
+    F = F[((d < 0.0042) | (h > 0.0045) & (d < 0.007)) & (h > -0.0016) | grown]
     lab = _parts(F, len(V)); big = np.bincount(lab); F = F[big[lab] > 0.02 * len(F)]; u, inv = np.unique(F, return_inverse=True); V, F = V[u], inv.reshape(-1, 3)
     # smooth without shrinking, then bring the number of faces down
     V = _taubin(V, F, 6); k = max(0.0, 1 - tris * 1.0 / len(F)); V2, F2 = fast_simplification.simplify(V.astype(F4), F.astype('i4'), k, agg=4) if k > 0 else (V, F); V2 = np.asarray(V2, float); F2 = np.asarray(F2, int); a = V2[F2]; ok = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1) > 1e-9; F2 = F2[ok]
@@ -87,11 +91,13 @@ def bake(V, F, uv, C, S, r, shade, width=0.0009, n=14, depth=0.022, tex=None):
         w_ = np.where(q % 2 == 0, hit['u'] + hit['v'], hit['u'])                                               # across the hair, for its round side
         if k % 3 == 0:                                            # light reaching the hit
             h_ = o - nn * (t - 0.0004)[:, None]; g = r.standard_normal((len(p), 3)); g = nz(nz(g) + nn * 1.05); e = sc.run(h_.astype(F4), g.astype(F4), np.full(len(p), 0.016, F4), output=True); oc += ok * (e['primID'] < 0); no += ok
-    c = np.maximum(al, 1); sh, dp = sh / c, dp / c; oc = oc / np.maximum(no, 1); an = (np.arctan2(sa, ca) / 2) % pi_; I = lambda v, f=0.0: (lambda a: (a.__setitem__((y, x), v), a)[1])(np.full((Z, Z), f, F4)); return dict(alpha=I(al / n), shade=I(sh, 0.6), depth=I(dp, 0.0065), ao=I(oc, 1.0), ang=I(an), used=used, cov=cov, core=core)
+    # is there haired skin straight below?  Then no hole may open here, however thin the hair happens to lie
+    s2 = rtcs.EmbreeScene(); TriangleMesh(s2, sk); hs = s2.run((p + nn * 0.004).astype(F4), (-nn).astype(F4), output=True); qs = hs['primID']; o2 = (qs >= 0) & (hs['tfar'] < 0.085); qs = np.where(o2, qs, 0); hb = np.column_stack([1 - hs['u'] - hs['v'], hs['u'], hs['v']]); sn = nz((S.NB[S.F[qs]] * hb[..., None]).sum(1)); ov = np.where(o2, sm(0.0015, 0.0055, (S.hl[S.F[qs]] * hb).sum(1)) * sm(0.15, 0.45, (sn * nn).sum(1)), 0.0)
+    c = np.maximum(al, 1); sh, dp = sh / c, dp / c; oc = oc / np.maximum(no, 1); an = (np.arctan2(sa, ca) / 2) % pi_; I = lambda v, f=0.0: (lambda a: (a.__setitem__((y, x), v), a)[1])(np.full((Z, Z), f, F4)); return dict(over=I(ov), alpha=I(al / n), shade=I(sh, 0.6), depth=I(dp, 0.0065), ao=I(oc, 1.0), ang=I(an), used=used, cov=cov, core=core)
 def finish(b, tex, wisps=True, solid0=0.50):
     """Pictures for the shader: A = strand brightness ×3, coverage; B = relief, light, strand direction / pi"""
     al = b['alpha']; ok = al > 0.03; _, (iy, ix) = ndi.distance_transform_edt(~ok, return_indices=True); g = lambda a: a[iy, ix]; sh, dp, ao, an = g(b['shade']), g(b['depth']), g(b['ao']), g(b['ang']); hgt = -ndi.gaussian_filter(dp, 0.7); lowp = ndi.gaussian_filter(dp, 9.0); cav = np.clip((dp - lowp) / 0.004, -1, 1.6); gx, gy = np.gradient(hgt, axis=1) * tex, np.gradient(hgt, axis=0) * tex; l = np.sqrt(1 + gx * gx + gy * gy); nx, ny = np.clip(-gx / l, -0.75, 0.75) * 0.75, np.clip(-gy / l, -0.75, 0.75) * 0.75
-    soft = ndi.gaussian_filter(al * b['used'], 4.0) / np.maximum(ndi.gaussian_filter(b['used'].astype(F4), 4.0), 1e-3); solid = sm(solid0, solid0 + 0.22, soft) * b['used']; miss = 1 - np.clip(al * 1.1, 0, 1); sh = sh * (1 - miss * solid) + 0.42 * miss * solid; ao = ao * (1 - miss * solid) + 0.35 * miss * solid; al = np.maximum(al, solid)          # inside the hair nothing shines through, only the border is loose
+    soft = ndi.gaussian_filter(al * b['used'], 4.0) / np.maximum(ndi.gaussian_filter(b['used'].astype(F4), 4.0), 1e-3); solid = np.maximum(sm(solid0, solid0 + 0.22, soft), ndi.gaussian_filter(b['over'], 1.2)) * b['used']; miss = 1 - np.clip(al * 1.1, 0, 1); sh = sh * (1 - miss * solid) + 0.42 * miss * solid; ao = ao * (1 - miss * solid) + 0.35 * miss * solid; al = np.maximum(al, solid)          # inside the hair nothing shines through, only the border is loose
     ao = np.clip(0.30 + 0.85 * ndi.gaussian_filter(ao, 0.6), 0, 1) * np.clip(1 - 0.30 * cav, 0.45, 1.1); G = np.clip(sh, 0, 1.4) / 1.4
     # beyond the rim of a chart everything carries on, coverage too: otherwise the smaller mip levels open a slit along every seam
     _, (jy, jx) = ndi.distance_transform_edt(~b['core'], return_indices=True); w = lambda q: q[jy, jx]; al, G, ao, an, nx, ny = w(np.clip(al * 1.08, 0, 1)), w(G), w(ao), w(an), w(nx), w(ny)
@@ -173,11 +179,11 @@ def slick(S, r):
 def curls(S, r):
     G0, GN, gh = S.sow(900, 51); X = G0 - S.c; L = lens(X, 0.052, 0.050, 0.026, 0.028, 0.012) * (0.55 + 0.45 * sm(0, 0.012, gh)) * r.uniform(0.8, 1.15, len(X)); J = r.normal(0, 0.45, (len(X), 3)); z = zone(X)
     f = lambda p, d, nn, t, X0: nn * (1.0 - 0.75 * t) + tg(v3(2.5 * X0[:, 0], -0.45, 0.15 * z['front'] - 0.25), nn) * (0.30 + 0.75 * t) + J * (1 if t < 0.5 else -0.6)
-    G = run(S, G0, GN, L, f, 16, 0.002, 0.45); P, N, h = S.sow(16000, 5); C, g = fill(S, G, G0, P, N, r, clump=0.72, sharp=0.55, frizz=0.0016, vary=0.3, curl=(0.0036, 0.0155, 0.25)); return dict(C=C, shade=tint_of(len(P), r, g, locks=0.15, root=0.6), hull=dict(blur=1.0, floor=0.8), fine=1.2, width=0.0010, solid=0.38)
+    G = run(S, G0, GN, L, f, 16, 0.002, 0.45); P, N, h = S.sow(16000, 5); C, g = fill(S, G, G0, P, N, r, clump=0.72, sharp=0.55, frizz=0.0016, vary=0.3, curl=(0.0036, 0.0155, 0.25)); return dict(C=C, shade=tint_of(len(P), r, g, locks=0.15, root=0.6), hull=dict(blur=1.0, floor=0.8), fine=1.5, width=0.0010, solid=0.38, fuzz=0.8)
 def kinky(S, r, seed, L, n, rad=0.0021, pitch=0.0068, down=0.0):
     G0, GN, gh = S.sow(520, seed); X = G0 - S.c; l = L(X) * (0.30 + 0.70 * sm(-0.002, 0.022, gh)) * r.uniform(0.93, 1.05, len(X)); J = r.normal(0, 0.16, (len(X), 3)); f = lambda p, d, nn, t, X0: nz(X0 * [1, 1, 1]) * 0.75 + nn * 0.45 + v3(0, -down * t, 0) + J; G = run(S, G0, GN, l, f, 26, 0.001, 0.3); P, N, h = S.sow(n, seed + 1); C, g = fill(S, G, G0, P, N, r, clump=0.55, sharp=0.6, frizz=0.0012, vary=0.12, curl=(rad, pitch, 0.10)); return C, g
 @cut(1, hair_h=0.056, peak=0.05)
-def afro(S, r): C, g = kinky(S, r, 61, lambda X: lens(X, 0.040, 0.036, 0.026, 0.032, 0.018), 15000); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.10, fine=0.25, root=0.5), hull=dict(blur=1.25), width=0.0010, fine=0.8, solid=0.30, wisps=1.6)
+def afro(S, r): C, g = kinky(S, r, 61, lambda X: lens(X, 0.040, 0.036, 0.026, 0.032, 0.018), 15000); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.10, fine=0.25, root=0.5), hull=dict(blur=1.25), width=0.0010, fine=1.35, solid=0.30, wisps=1.6, fuzz=1.0)
 @cut(1, hair_h=0.078, peak=-0.6)
 def thinning(S, r):
     dn = lambda X: 1 - 0.93 * sm(0.045, 0.072, X[:, 1]); P, N, h = S.sow(12000, 7, dn, -0.004, 0.016); X = P - S.c; z = zone(X); n = len(P); L = lens(X, 0.016, 0.014, 0.020, 0.018, 0.008) * r.uniform(0.7, 1.1, n); J = r.normal(0, 0.12, (n, 3)); f = lambda p, d, nn, t, X0: tg(v3(3 * X0[:, 0] * z['top'], -1.0 + 0.9 * z['top'], -0.55), nn) + nn * 0.12 + J; return dict(C=run(S, P, N, L, f, 7, 0.0008, 0.4), shade=tint_of(n, r, None, fine=0.2), hull=dict(blur=0.95, floor=1.5), width=0.0008)
@@ -205,13 +211,13 @@ def curtain_(S, r, seed, y1, px, off, back, inward=0.0, curl=None, n=17000, clum
         t = (j + 1) / m; _, nn, _ = S.near(p); w = nz(f(p - S.c, d, nn, t, X)); d = nz(d * 0.45 + w * 0.55); q = p + d * (L / m)[:, None]; _, nn, h = S.near(q); up = sm(-0.045, -0.015, q[:, 1] - S.c[1]); o = of(t, X) * up + body * (1 - up); e = h - o; q = q - nn * np.where(e < 0, e, e * 0.35 * up)[:, None]; d = nz(q - p); p = q; out.append(p.copy())
     G = np.stack(out, 1); P, N, h = S.sow(n, seed + 1); sd = lambda Q: sgn(Q[:, 0] - px) * sm(0.02, 0.05, Q[:, 1]); return fill(S, G, G0, P, N, r, side=sd, clump=clump, sharp=1.0, frizz=frizz, vary=vary, off=0.0015, curl=curl)
 @cut(0, hair_h=0.055, peak=0.35)
-def bob(S, r): C, g = curtain_(S, r, 111, -0.112, -0.024, (0.003, 0.0125), 0.45, inward=0.75, body=0.014, frizz=0.0010); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.09), hull=dict(blur=1.1), fine=1.1, depth=0.018)
+def bob(S, r): C, g = curtain_(S, r, 111, -0.112, -0.024, (0.003, 0.0125), 0.45, inward=0.75, body=0.014, frizz=0.0010); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.09), hull=dict(blur=1.1, tight=False), fine=1.1, depth=0.018)
 @cut(0, hair_h=0.055, peak=0.35)
-def long(S, r): C, g = curtain_(S, r, 121, -0.285, 0.018, (0.003, 0.0120), 0.50, curl=(0.0030, 0.16, 0.5), body=0.022, vary=0.16, layers=0.10); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.10), hull=dict(blur=1.15), fine=1.35, depth=0.018)
+def long(S, r): C, g = curtain_(S, r, 121, -0.285, 0.018, (0.003, 0.0120), 0.50, curl=(0.0030, 0.16, 0.5), body=0.022, vary=0.16, layers=0.10); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.10), hull=dict(blur=1.15, tight=False), fine=1.35, depth=0.018)
 @cut(0, hair_h=0.054, peak=0.25)
-def waves(S, r): C, g = curtain_(S, r, 131, -0.190, -0.020, (0.004, 0.0175), 0.42, curl=(0.0085, 0.085, 0.45), body=0.024, vary=0.22, clump=0.78, frizz=0.0024, layers=0.12); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.16), hull=dict(blur=1.1, floor=0.85), fine=1.45, depth=0.020)
+def waves(S, r): C, g = curtain_(S, r, 131, -0.190, -0.020, (0.004, 0.0175), 0.42, curl=(0.0085, 0.085, 0.45), body=0.024, vary=0.22, clump=0.78, frizz=0.0024, layers=0.12); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.16), hull=dict(blur=1.1, floor=0.85, tight=False), fine=1.45, depth=0.020)
 @cut(0, hair_h=0.054, peak=0.2)
-def puff(S, r): C, g = kinky(S, r, 141, lambda X: lens(X, 0.062, 0.050, 0.056, 0.064, 0.040), 17000, 0.0030, 0.0095, 0.25); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.13, fine=0.25, root=0.45), hull=dict(blur=1.3), width=0.0011, fine=1.0, solid=0.28, wisps=1.6)
+def puff(S, r): C, g = kinky(S, r, 141, lambda X: lens(X, 0.062, 0.050, 0.056, 0.064, 0.040), 17000, 0.0030, 0.0095, 0.25); return dict(C=C, shade=tint_of(len(C), r, g, locks=0.13, fine=0.25, root=0.45), hull=dict(blur=1.3), width=0.0011, fine=1.6, solid=0.28, wisps=1.6, fuzz=1.0)
 @cut(0, hair_h=0.055, peak=0.35)
 def pixie(S, r):
     G0, GN, gh = S.sow(850, 151); X = G0 - S.c; z = zone(X); L = lens(X, 0.060, 0.074, 0.036, 0.036, 0.020) * (0.6 + 0.4 * sm(0, 0.012, gh)) * r.uniform(0.85, 1.08, len(X)); J = r.normal(0, 0.09, (len(X), 3)); T = z['top'][:, None]
@@ -230,9 +236,11 @@ def write(name):
     acc = np.zeros((inv.max() + 1, 3)); np.add.at(acc, inv.ravel(), N); N = nz(acc[inv.ravel()]); red = H.reduce(V, I, int(520 * fr), None, None, sm_, (int(170 * fr),)); L = []; al = ndi.gaussian_filter(np.asarray(A[..., 3]), 2.0)
     def wt(P): w = np.zeros((len(P), len(H.BONES))); b = sm(nk + 0.03, nk - 0.10, P[:, 1]) * 0.75; w[:, BI['head']] = 1 - b; w[:, BI['spine3']] = b; return w
     for i, F in enumerate((I, red[0], red[1])):
-        G = [rows(V, N, uv, HAIR, KHAIR, wt(V), F, np.column_stack([np.ones((len(V), 3)), np.ones(len(V))]))]
+        G = [rows(V, N, uv, HAIR, KHAIR + 0.4 * d.get('fuzz', 0.0), wt(V), F, np.column_stack([np.ones((len(V), 3)), np.ones(len(V))]))]
         if i == 0 and d.get('wisp', 1):
             C = d['C']; n = len(C); ln = np.linalg.norm(np.diff(C, axis=1), axis=2).sum(1); pk = r.choice(n, min(int(70 * d.get('wisps', 1.0)), n), replace=False, p=ln / ln.sum()); g = cards(S, C, pk, 0.010 if ln.mean() > 0.03 else 0.007, 5 if ln.mean() > 0.05 else 3, r, (0, 2)); G.append(rows(g[0], g[1], g[2], HAIR, KHAIR, wt(g[0]), g[4], g[3]))
+            _, iq = S.tree.query(C[:, 0], workers=2); hl = S.Qh[iq]; e_ = np.nonzero((hl < 0.007) & (C[:, 0, 2] > H.joint(S.V, 'joint-l-eye')[2] - 0.055) & (C[:, 0, 1] > H.joint(S.V, 'joint-l-eye')[1] + 0.01))[0]
+            if len(e_) > 60: pk = r.choice(e_, int(54 * d.get('edge', 1.0)), replace=False); g = cards(S, C, pk, 0.0085, 3, r, (0, 2), 0.0004); G.append(rows(g[0], g[1], g[2], HAIR, KHAIR, wt(g[0]), g[4], g[3]))
         L.append(dict(hair=join(G)))
     write_part('hair_' + name, L, A, B, dict(kind='hair', sex=sex)); print(name, [len(l['hair']['I']) for l in L], 'strands', len(d['C']), 'px/m', int(tex * Z) if tex < 50 else int(tex), round(time.time() - t0, 1), 's', flush=True)
 if __name__ == '__main__':

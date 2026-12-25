@@ -115,7 +115,8 @@ func _aim(b: Bird, v: Vector3, dt: float) -> void:
 func _beat(b: Bird, dt: float) -> void: b.ph = fmod(b.ph + dt * [17.0, 46.0, 26.0][b.kind] * (0.35 + 0.65 * b.flap), TAU * 64.0)
 func _put(i: int, b: Bird) -> void:
 	if not b.on: bm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -60, 0))); return
-	bm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(b.pitch, b.yaw, b.roll)).scaled_local(Vector3.ONE * b.k), b.p + Vector3(0, 0.125 * b.k * b.fold, 0))); bm.set_instance_custom_data(i, Color(b.ph, b.flap, b.kind, b.fold))
+	var k := b.k * (smoothstep(1.8, 3.4, b.p.distance_to(Game.cam_pos())) if b.fold < 0.5 else 1.0)          # nothing flaps right in front of the lens
+	bm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(b.pitch, b.yaw, b.roll)).scaled_local(Vector3.ONE * maxf(k, 0.001)), b.p + Vector3(0, 0.125 * b.k * b.fold, 0))); bm.set_instance_custom_data(i, Color(b.ph, b.flap, b.kind, b.fold))
 # ------------------------------------------------------------------ paper and leaves
 func _litter(dt: float) -> void:
 	var w := Vector3(wind.x, 0, wind.y) * gust * 4.2; var n := int(NL * clampf(Game.fx.q if Game.fx else 1.0, 0.4, 1.0)); lm.visible_instance_count = n

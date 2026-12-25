@@ -99,9 +99,9 @@ for k_, n_ in (('pallets', 4), ('pipes', 3), ('cement', 5), ('barrier', 5), ('co
 b = blk(-465, 215); b['special'] = 'plaza'; b['layer'] = 'setts'; g = biggest(b['inner']); c = g.centroid; SP.clocktower(cell(c.x, c.y), c.x, c.y, hy(c.x, c.y)); b['fp'].append(sg.Point(c.x, c.y).buffer(4)); poi('plaza', 'Clock Market', (c.x, hy(c.x, c.y), c.y + 9), 0); fx, fz = c.x + 22, c.y + 4; SP.fountain(cell(fx, fz), fx, fz, hy(fx, fz)); b['fp'].append(sg.Point(fx, fz).buffer(5))
 an_ = b['ang']; rr = lambda u, v: np.array([c.x + u * math.cos(an_) - v * math.sin(an_), c.y + u * math.sin(an_) + v * math.cos(an_)]); x0, z0, x1, z1 = af.rotate(g, -an_, origin=(c.x, c.y), use_radians=True).bounds; hw_, hd_ = (x1 - x0) / 2 - 5, (z1 - z0) / 2 - 5
 for i, u in enumerate(np.arange(-hw_ + 4, hw_ - 3, 5.2)):
-    for v in (-hd_ + 6, hd_ - 6): prop('stall', *rr(u, v), -an_ + (0 if v > 0 else math.pi), 1.0, None, [(0.75, 0.2, 0.14), (0.12, 0.36, 0.42), (0.78, 0.55, 0.16), (0.2, 0.42, 0.22)][i % 4], i % 4) if i % 5 != 2 else None
+    for v in (-hd_ + 6, hd_ - 6): prop('stall', *rr(u, v), -an_ + (0 if v > 0 else math.pi), 1.0, None, CANVAS[(0, 1, 3, 4)[i % 4]], i % 4) if i % 5 != 2 else None
 for i in range(14): a_ = i * 2 * math.pi / 14; s_ = np.array([c.x + math.cos(a_) * 13, c.y + math.sin(a_) * 11]); (prop('bench', *s_, math.atan2(math.cos(a_), math.sin(a_)) + math.pi) if i % 2 else prop('tree_plane', *s_, a_, 0.62 + 0.1 * rl.random())) if sg.Point(s_).distance(sg.Point(fx, fz)) > 6 else None
-for u, v in ((-hw_ * 0.55, 0), (-hw_ * 0.62, 6), (-hw_ * 0.5, -7), (hw_ * 0.8, -9), (hw_ * 0.75, 10)): prop('cafe', *rr(u, v), rl.uniform(0, 6), 1.0, None, (0.75, 0.2, 0.14))
+for u, v in ((-hw_ * 0.55, 0), (-hw_ * 0.62, 6), (-hw_ * 0.5, -7), (hw_ * 0.8, -9), (hw_ * 0.75, 10)): prop('cafe', *rr(u, v), rl.uniform(0, 6), 1.0, None, CANVAS[0 if u < 0 else 3])
 for u, v in [(a_ * hw_, b_ * hd_) for b_ in (-0.44, 0.44) for a_ in (-0.86, -0.52, -0.18, 0.18, 0.52, 0.86)] + [(-0.9 * hw_, 0), (0.9 * hw_, 0)]:
     q_ = rr(u, v)
     if g.contains(sg.Point(q_)) and math.hypot(q_[0] - fx, q_[1] - fz) > 6.2 and math.hypot(q_[0] - c.x, q_[1] - c.y) > 6: prop('lamp_old', *q_, -an_); lights.append((*q_, 16, (1.0, 0.78, 0.48), 0.95))
@@ -201,6 +201,10 @@ for bid, idx in byb.items():
             f = min(f, key=lambda t: np.hypot(*(t[0] - wp(*w[3])))); d_ = f[0] + f[1] * 1.3; poi(w[0], w[1], (d_[0], hy(*d_), d_[1]), yawof(f[1])); w[0] in ('clothes', 'weapons', 'food') and prop('aboard', *(f[0] + f[1] * 1.0 + np.array([f[1][1], -f[1][0]]) * 2.3), yawof(f[1]) + 0.2, 1.0, hy(*d_), (1, 1, 1), 0)
 r = np.random.default_rng(12); [port_block(b, r) for b in blocks if b['dist'] == 'port' and not b.get('special')]
 print('lots', len(ALL), 'pois', len(POI), round(time.time() - t0, 1), 's', flush=True)
+for b in blocks:                                             # does any house stand on the pavement?
+    for q in b['fp']:
+        k = q.difference(b['inner'].buffer(0.05)).area
+        if k > 1.5 and b['dist'] not in ('port', 'suburb') and not b.get('special'): print('  over the pavement: %.1f m2 of %.0f, block %d %s at %.0f %.0f' % (k, q.area, b['id'], b['dist'], q.centroid.x, q.centroid.y))
 # ------------------------------------------------------------ houses
 HOUSES = []
 def suburb(b, r):

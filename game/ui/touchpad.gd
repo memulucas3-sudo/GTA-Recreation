@@ -26,7 +26,8 @@ func _process(dt: float) -> void:
 	if m != _mode or btns.is_empty(): layout(); run_on = false; aim_on = false
 	if _t > 0.2: _t = 0.0; near = P.state == Player.FOOT and P.nearest_car() != null
 	if m == "foot":
-		var gun: bool = P.gun_out(); btns.car.on = near; btns.aim.on = gun or P.gun in ["grenade", "molotov"]; btns.reload.on = gun and P.guns[P.gun].ammo > 0 and P.guns[P.gun].mag < int(Arms.INFO[P.gun].mag); btns.fire.ic = "fire" if gun else ("fist" if P.gun == "fist" else ("wrench" if Arms.INFO[P.gun].kind == "melee" else "heat"))
+		var gun: bool = P.gun_out(); btns.car.on = near; var lob: bool = P.gun in ["grenade", "molotov"]; btns.aim.on = gun or lob or P.in_fight() or P.guard; btns.aim.ic = "aim" if gun or lob else "shield"; if btns.aim.ic == "shield": aim_on = false
+		btns.reload.on = gun and P.guns[P.gun].ammo > 0 and P.guns[P.gun].mag < int(Arms.INFO[P.gun].mag); btns.fire.ic = "fire" if gun else ("fist" if P.gun == "fist" else ("wrench" if Arms.INFO[P.gun].kind == "melee" else "heat"))
 		if not btns.aim.on: aim_on = false
 	else: btns.fire.on = P.can_driveby() if P.has_method("can_driveby") else false; btns.horn.on = P.state == Player.CAR; btns.gas.on = P.state == Player.CAR; btns.brake.on = P.state == Player.CAR; btns.hand.on = P.state == Player.CAR
 	stick = Vector2.ZERO; var push := false; var d := {}
@@ -74,7 +75,7 @@ func _press(i: int, p: Vector2) -> void:
 		if o.tall > 0.0: q.y = signf(q.y) * maxf(absf(q.y) - o.tall, 0.0)
 		d = q.length(); if d < o.r * 1.22 and d / o.r < bd: bd = d / o.r; best = o
 	if best:
-		fingers[i] = {role = "btn", name = best.n, from = p, at = p, t = Time.get_ticks_msec()}; if best.n == "aim": aim_on = not aim_on; fingers[i].name = "aim_"
+		fingers[i] = {role = "btn", name = best.n, from = p, at = p, t = Time.get_ticks_msec()}; if best.n == "aim" and best.ic == "aim": aim_on = not aim_on; fingers[i].name = "aim_"
 		if best.n == "run": run_on = not run_on; fingers[i].name = "run_"
 		if hud.haptic: Input.vibrate_handheld(12)
 		return

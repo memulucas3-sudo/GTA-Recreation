@@ -4,7 +4,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 uniform sampler2DArray ta : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
 varying vec3 wp; varying flat float layer; varying flat vec3 lt;
-void vertex() { lt = vec3(1.0); if (abs(UV2.x - 1.0) < 0.5) lt = vec3(0.50, 0.55, 0.62); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; layer = floor(UV2.x + 0.5); }
+void vertex() { lt = UV2.x < 0.5 ? vec3(1.42, 1.44, 1.52) : (UV2.x < 1.5 ? vec3(1.36, 1.42, 1.56) : vec3(1.0)); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; layer = floor(UV2.x + 0.5); }
 void fragment() {
 	// no two stretches of road alike: slide the tile to a new place wherever a slow noise passes the next whole number, and blend across the seam
 	vec2 gx = dFdx(UV), gy = dFdy(UV); float qn = layer < 1.5 || (layer > 5.5 && layer < 10.5) ? 64.0 : (layer < 2.5 ? 4.0 : (layer < 3.5 ? 2.0 : 0.0)); vec4 A; vec4 B;

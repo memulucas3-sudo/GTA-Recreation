@@ -157,9 +157,16 @@ func _use(c: Control) -> void:
 	UI.text(c, r.position + Vector2(57, 34), s, 25, UI.SALT, 0, UI.semi, 0.0); if touch: hot.append([r, func(): P.input.press("use")])
 func _project(p: Vector3) -> Vector2: var cam := get_viewport().get_camera_3d(); return Vector2.INF if cam == null or cam.is_position_behind(p) else cam.unproject_position(p)
 func _bubbles(c: Control) -> void:
+	var taken: Array[Rect2] = []                       # bubbles make room for each other: later ones move up
 	for b in bubbles:
 		var p: Vector3 = b.p.global_position + Vector3(0, 2.02, 0); var d: float = p.distance_to(Game.cam_pos()); var q := _project(p); if q == Vector2.INF or d > 22.0: continue
-		var a := clampf(minf(b.t * 8.0, (b.T - b.t) * 3.0), 0, 1) * clampf((22.0 - d) / 5.0, 0, 1); var f := 20; var w := minf(UI.semi.get_string_size(b.s, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x, 260.0); var s := UI.semi.get_multiline_string_size(b.s, HORIZONTAL_ALIGNMENT_CENTER, w + 2, f); var r := Rect2(q - Vector2(s.x * 0.5 + 12, s.y + 22), s + Vector2(24, 12)); UI.slab(c, r, 9, Color(UI.SALT, 0.93 * a)); c.draw_colored_polygon(PackedVector2Array([Vector2(q.x - 7, r.end.y - 0.5), Vector2(q.x + 9, r.end.y - 0.5), Vector2(q.x, r.end.y + 10)]), Color(UI.SALT, 0.93 * a)); c.draw_multiline_string(UI.semi, r.position + Vector2(12, 6 + UI.semi.get_ascent(f)), b.s, HORIZONTAL_ALIGNMENT_CENTER, w + 2, f, -1, Color(UI.INK, a))
+		var a := clampf(minf(b.t * 8.0, (b.T - b.t) * 3.0), 0, 1) * clampf((22.0 - d) / 5.0, 0, 1); var f := 20; var w := minf(UI.semi.get_string_size(b.s, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x, 260.0); var s := UI.semi.get_multiline_string_size(b.s, HORIZONTAL_ALIGNMENT_CENTER, w + 2, f); var r := Rect2(q - Vector2(s.x * 0.5 + 12, s.y + 22), s + Vector2(24, 12)); r.position.x = clampf(r.position.x, 8.0, maxf(W - r.size.x - 8.0, 8.0)); var up := 0.0
+		for k in 4:
+			var free := true
+			for o in taken:
+				if o.grow(3.0).intersects(Rect2(r.position - Vector2(0, up), r.size)): up = r.end.y - o.position.y + 5.0; free = false
+			if free: break
+		b.up = lerpf(float(b.get("up", up)), up, 0.3); r.position.y -= float(b.up); taken.append(r); q.x = clampf(q.x, r.position.x + 14.0, r.end.x - 14.0); UI.slab(c, r, 9, Color(UI.SALT, 0.93 * a)); c.draw_colored_polygon(PackedVector2Array([Vector2(q.x - 7, r.end.y - 0.5), Vector2(q.x + 9, r.end.y - 0.5), Vector2(q.x, r.end.y + 10)]), Color(UI.SALT, 0.93 * a)); c.draw_multiline_string(UI.semi, r.position + Vector2(12, 6 + UI.semi.get_ascent(f)), b.s, HORIZONTAL_ALIGNMENT_CENTER, w + 2, f, -1, Color(UI.INK, a))
 func _signs(c: Control) -> void:                # markers in the world for pinned targets
 	for b in shown:
 		if not b.get("solid", false): continue

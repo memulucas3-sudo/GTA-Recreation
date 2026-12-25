@@ -104,9 +104,9 @@ func wound_at(p: Vector3, r: float, kind := 0, secs := 2.5) -> String:
 ## The same with the place given in the bone's own space
 func wound(bone_: String, at: Vector3, r: float, kind := 0, secs := 2.5) -> void:
 	if not gore: return
-	var p := sk.get_bone_global_rest(sk.find_bone(bone_)) * at
+	var p := sk.get_bone_global_rest(sk.find_bone(bone_)) * at; var most := 0.068 if bone_ in ["head", "jaw", "neck"] else 0.15; r = minf(r, most)
 	for w in wounds:
-		if w.k == kind and (w.p as Vector3).distance_to(p) < 0.07: w.to = minf(maxf(w.to, r) * 1.18, 0.30); w.v = maxf((w.to - w.r) / secs, 0.01); return
+		if w.k == kind and (w.p as Vector3).distance_to(p) < 0.07: w.to = minf(maxf(w.to, r) * 1.14, most); w.v = maxf((w.to - w.r) / secs, 0.01); return
 	if wounds.size() >= 4: wounds.remove_at(0)
 	wounds.append({p = p, r = 0.012, to = r, v = r / maxf(secs, 0.05), k = kind}); _bleed(0.0)
 func _bleed(dt: float) -> void:

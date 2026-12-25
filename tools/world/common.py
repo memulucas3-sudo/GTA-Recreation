@@ -49,3 +49,7 @@ def resample(P, step):
     P = np.asarray(P, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, :2], axis=0), axis=1))]
     n = max(1, int(round(d[-1] / step))); s = np.linspace(0, d[-1], n + 1)
     return np.stack([np.interp(s, d, P[:, k]) for k in range(P.shape[1])], -1)
+
+# cloth of awnings and parasols (linear): faded street colours, and what a summer on the sand leaves of them
+CANVAS = [(0.27, 0.045, 0.035), (0.035, 0.11, 0.085), (0.025, 0.055, 0.11), (0.58, 0.50, 0.36), (0.40, 0.23, 0.07), (0.11, 0.12, 0.12)]
+SUNNED = [(0.42, 0.09, 0.06), (0.07, 0.20, 0.24), (0.50, 0.33, 0.10), (0.62, 0.57, 0.47), (0.10, 0.21, 0.11), (0.38, 0.16, 0.20)]

@@ -27,4 +27,4 @@ HEADS = dict(
 if __name__ == '__main__':
     import time
     for n in sys.argv[2:]:
-        t = time.time(); d = dict(HEADS[n]); V, L, A, B, fit = head(n, d.pop('sex'), d.pop('age'), d.pop('race'), d.pop('det'), **d); write_part('head_' + n, L, A, B, dict(kind='head', sex=HEADS[n]['sex'], fit=fit)); print(n, [len(s['body']['I']) for s in L], round(time.time() - t, 1), 's')
+        t = time.time(); d = dict(HEADS[n]); V, L, A, B, fit = head(n, d.pop('sex'), d.pop('age'), d.pop('race'), d.pop('det'), **d); write_part('head_' + n, L, A, B, dict(kind='head', sex=HEADS[n]['sex'], fit=fit)); __import__('scalp').patch(n); print(n, [len(s['body']['I']) for s in L], round(time.time() - t, 1), 's')

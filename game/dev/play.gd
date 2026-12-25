@@ -2,7 +2,11 @@ extends Node
 ## Scripted play-testing: loads the real game, then runs steps like "at x z yaw", "wait 2", "hold move 0 1", "press car", "shot name", "say".
 var main: Node; var rec := {}; var steps: PackedStringArray; var held := {}; var cam_y := 0.0; var out := ""; var first := true
 func _ready() -> void:
-	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); Store.boot = "test"; main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); get_tree().create_timer(float(OS.get_environment("LIMIT")) if OS.has_environment("LIMIT") else 400.0, true, false, true).timeout.connect(func(): print("LIMIT"); get_tree().quit()); _run()
+	process_priority = -10; process_physics_priority = -10; out = OS.get_environment("OUT"); Store.boot = "test"; main = load("res://main.tscn").instantiate(); add_child(main); steps = " ".join(OS.get_cmdline_user_args()).split(";"); _limit(); _run()
+func _limit() -> void:                       # by the clock on the wall: with fixed steps the game's own time races ahead while loading
+	var t0 := Time.get_ticks_msec(); var most := float(OS.get_environment("LIMIT")) if OS.has_environment("LIMIT") else 400.0
+	while Time.get_ticks_msec() - t0 < most * 1000.0: await get_tree().process_frame
+	print("LIMIT"); get_tree().quit()
 func _physics_process(_dt: float) -> void:
 	if main.input == null: return
 	var i: Controls = main.input
@@ -33,13 +37,33 @@ func _run() -> void:
 			"jack":                                 # jack [kind] [ahead]: a car with a driver stops on the nearest lane, the player goes for its door
 				var e: Array = Game.nav.nearest_lane(pl.global_position, Vector3.ZERO, 80.0); var rc: RoadCar = Game.traffic.spawn(a[1] if a.size() > 1 else "corvane", e[0], e[1], null); rc.hold = true; rc.keep = true
 				var cv: Vehicle = rc.v
+				for o: Vehicle in Vehicle.live.duplicate(): if o != cv and o != pl.car and o.global_position.distance_to(cv.global_position) < 16.0: o.global_position.y -= 400.0; Game.traffic.give(o)
 				for q in 400:
 					await get_tree().physics_frame
 					if q > 5 and cv.speed < 0.5: break
 				pl.warp(cv.door_spot(0) + cv.global_basis.x * 0.5, cv.global_rotation.y - PI * 0.5); print("  jack ", cv.id, " rider ", rc.rider, " tried ", pl.try_enter(cv))
+			"panic":                                # panic [secs] [radius] : everybody near takes fright; counts how often somebody passes through a wall, a car or a prop
+				var last := {}; var walls := 0; var press := 0; var steps_ := 0; var way := 0.0; var secs := float(a[1]) if a.size() > 1 else 10.0; var rad := float(a[2]) if a.size() > 2 else 60.0; var t0: float = Game.time; var who := {}; var ran := {}; var next := 0.0
+				while Game.time - t0 < secs:
+					if Game.time - t0 >= next: Game.crowd.alarm(pl.global_position, rad, 1.0); next += 3.0
+					await get_tree().physics_frame
+					for q: Ped in Game.crowd.peds:
+						var p := q.global_position + Vector3(0, 0.9, 0)
+						if q.state in [Ped.RIDE, Ped.DOWN, Ped.DEAD] or q.ragd != null: last.erase(q); continue
+						if q.state == Ped.FLEE: ran[q] = true
+						if not last.has(q) or (last[q] as Vector3).distance_to(p) > 1.2: last[q] = p; continue
+						var l: float = (last[q] as Vector3).distance_to(p)
+						if l < 0.12: continue
+						way += l; steps_ += 1; var h: Dictionary = Game.ray(last[q], p, 1); if h.is_empty(): h = Game.ray(p, last[q], 1)
+						if h.size():
+							walls += 1; who[q] = int(who.get(q, 0)) + 1
+							if walls <= 8: print("  through a wall: %s state %d act %s at %s normal %s" % [q.name, q.state, q.act, p.snappedf(0.01), (h.normal as Vector3).snappedf(0.01)])
+						for k in 8: if Game.ray(p, p + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * 0.16, 1).size(): press += 1; break
+						last[q] = p
+				print("PANIC people %d ran %d steps %d metres %.0f through walls %d by %d people, squeezed against a wall %d" % [Game.crowd.peds.size(), ran.size(), steps_, way, walls, who.size(), press])
 			"victim":                               # what became of the driver
 				if pl.victim: set_meta("vic", pl.victim)
-				var q: Ped = get_meta("vic", null)
+				var q: Ped = get_meta("vic") if has_meta("vic") else null
 				if is_instance_valid(q): print("  t %.2f act %s victim state %d act %s visible %s in crowd %s pos %s ground %.2f car %s ragd %s lod %d dist %.1f" % [Game.time, pl.act, q.state, q.act, q.is_visible_in_tree(), Game.crowd.peds.has(q), q.global_position.snappedf(0.01), q.ground, (pl.target_car.global_position.snappedf(0.01) if pl.target_car else "-"), q.ragd != null, q.rig.lod, q.dist])
 				else: print("  t %.2f act %s no victim" % [Game.time, pl.act])
 			"fight":                                # fight secs every : presses the fire button at the nearest person and logs whatever changes
@@ -71,7 +95,8 @@ func _run() -> void:
 			"ped":                                  # ped look x z [team] [gun] : somebody in front of the player
 				var at := _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0.0, float(a[3]))); var lk: Dictionary = Looks.police(3) if a[1] == "cop" else (Looks.tallyman(randi()) if a[1] == "tally" else (Looks.cast(a[1]) if a[1] != "any" else Looks.random(randi(), "midtown"))); var p: Ped = Game.crowd.spawn(lk, at, Ped.STAND); p.yaw = pl.yaw + PI; p.want = p.yaw; p.keep = true
 				if a.size() > 4: p.team = a[4]
-				if a.size() > 5: p.arm(a[5]); p.foe = pl; p.state = Ped.CHASE; p.hp0 = 90.0; p.hp = 90.0; p.tag = "hostile"
+				pl.set_meta("q", p)
+				if a.size() > 5: p.arm(a[5] if a[5] != "fist" else ""); p.foe = pl; p.state = Ped.CHASE; p.hp0 = 90.0; p.hp = 90.0; p.tag = "hostile"
 			"road":                                 # road x z [kind]: stand (or sit in a car) on the nearest lane, facing along it
 				var q := Vector3(float(a[1]), 0, float(a[2])); q.y = Game.world.height(q.x, q.z); var e: Array = Game.nav.nearest_lane(q, Vector3.ZERO, 80.0); var d: Vector3 = e[4]; await main.place(e[3], atan2(d.x, d.z))
 				if a.size() > 3:

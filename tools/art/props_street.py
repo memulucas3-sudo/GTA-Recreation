@@ -156,6 +156,14 @@ def canopy(M, R_, zt, zr, c, n=8, nt=3, nr=3, sag=0.045, val=0.15, two=True, tri
             M.add(pts, F, True, c)
         E = G[-1]; hem = [p - np.array([0, 0, val * (0.72 + 0.28 * abs(cos(pi * 1.5 * t / nt)))]) + np.array([cos(a0 + da * t / nt), sin(a0 + da * t / nt), 0]) * 0.012 for t, p in enumerate(E)]; v = [tuple(p) for p in E] + [tuple(p) for p in hem]; w = nt + 1
         for sgn in (1, -1) if two else (1,): o = 0 if sgn > 0 else -0.008; vv = [(x + o * cos(a0 + da * (q % w) / nt), y + o * sin(a0 + da * (q % w) / nt), z) for q, (x, y, z) in enumerate(v)]; M.add(vv, [((t, w + t, w + t + 1, t + 1) if sgn > 0 else (t + 1, w + t + 1, w + t, t)) for t in range(nt)], True, trim or c)
+def striped(M, x0, x1, n, a, b, drop, mats, sag=0.05, nr=4, thick=0.012):
+    """Awning cloth from the front edge a (y, z) up to the back edge b in n stripes: sags a little, has an underside, and a scalloped edge hanging down in front"""
+    dx = (x1 - x0) / n; row = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * sin(pi * t)) for t in np.linspace(0, 1, nr + 1)]
+    for i in range(n):
+        u0, u1 = x0 + dx * i, x0 + dx * (i + 1); m = mats[i % len(mats)]
+        for off in (0, thick): pts = [(u, y, z - off) for y, z in row for u in (u0, u1)]; M.add(pts, [((2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) if off == 0 else (2 * k + 2, 2 * k + 3, 2 * k + 1, 2 * k)) for k in range(nr)], True, m)
+        hem = [(u0 + dx * q / 6, a[1] - drop * (0.72 + 0.28 * sin(pi * q / 6))) for q in range(7)]
+        for off in (0, thick): v = [(x, a[0] + off, z) for x, z in hem] + [(x, a[0] + off, a[1]) for x, _ in hem]; M.add(v, [((q, q + 1, q + 8, q + 7) if off == 0 else (q + 7, q + 8, q + 1, q)) for q in range(6)], False, m)
 def bistro(M, at, r, seat, f=None):
     """Bistro chair: bent tube frame, woven seat and back"""
     B = Mesh(); f = f or IRON
@@ -177,7 +185,7 @@ def cafe():
     for x, r in ((-0.70, 86), (0.68, -101)): B = Mesh(); B.box((-0.2, -0.2, 0.43), (0.2, 0.2, 0.462), 0, cane); B.box((-0.17, 0.21, 0.58), (0.17, 0.25, 0.86), 0, cane); [B.box((sx * 0.19 - 0.012, sy * 0.2 - 0.012, 0), (sx * 0.19 + 0.012, sy * 0.2 + 0.012, 0.44), 0, IRON) for sx in (-1, 1) for sy in (-1, 1)]; Q.merge(B, rotm('z', r), (x, -0.06 if x < 0 else 0.12, 0))
     return Prop(M, 'loose', 26, 'wood', 90, low=Q, col=[[0, 0.4, 0, 0.9, 0.42, 0.4]])
 def fruit(M, x, y, z, w, d, c, r, n, seed):
-    g = np.random.default_rng(seed); m = Mat(c, 0.35, 0, 'smooth', var=0.25); nx = max(1, int(w / (r * 1.95))); ny = max(1, int(d / (r * 1.95))); [M.lathe([(r * 0.98, 0), (r * 0.72, r * 0.7), (0, r)], 5, at=(x - w / 2 + (i + 0.5) * w / nx + g.normal(0, r * 0.15), y - d / 2 + (j + 0.5) * d / ny + g.normal(0, r * 0.15), z + g.uniform(0, r * 0.5)), mat=m, caps=False) for i in range(nx) for j in range(ny)]
+    g = np.random.default_rng(seed); m = Mat(c, 0.35, 0, 'smooth', var=0.25); nx = max(1, int(w / (r * 1.95))); ny = max(1, int(d / (r * 1.95))); [M.lathe([(r * 0.97, r * 0.05), (r * 0.80, r * 0.60), (r * 0.36, r * 0.94), (0, r)], 8, at=(x - w / 2 + (i + 0.5) * w / nx + g.normal(0, r * 0.15), y - d / 2 + (j + 0.5) * d / ny + g.normal(0, r * 0.15), z + g.uniform(0, r * 0.5)), mat=m, caps=False) for i in range(nx) for j in range(ny)]
 def openbox(M, w, d, h, mat, at=(0, 0, 0), t=0.012, R=None, slats=3):
     B = Mesh(); B.box((-w / 2, -d / 2, 0), (w / 2, d / 2, t), 0, mat); [B.box((-w / 2, s * d / 2 - t, z0), (w / 2, s * d / 2, z0 + h / slats * 0.82), 0, mat) for s in (-1, 1) for z0 in np.arange(slats) * h / slats]; [B.box((s * w / 2 - t, -d / 2, z0), (s * w / 2, d / 2, z0 + h / slats * 0.82), 0, mat) for s in (-1, 1) for z0 in np.arange(slats) * h / slats]; [B.box((sx * (w / 2 - 0.03) - 0.015, sy * (d / 2 - 0.03) - 0.015, 0), (sx * (w / 2 - 0.03) + 0.015, sy * (d / 2 - 0.03) + 0.015, h), 0, mat) for sx in (-1, 1) for sy in (-1, 1)]; M.merge(B, R, at)
 @reg
@@ -193,7 +201,7 @@ def milkcrate():
 @reg
 def stall():                                                  # market stall with striped awning
     M = Mesh(); c = TINT(0.9, 'fabric'); w = Mat('#e6e0d0', 0.9, 0, 'fabric'); [M.box((x - 0.035, y - 0.035, 0), (x + 0.035, y + 0.035, h), 0.005, OAK) for x in (-1.45, 1.45) for y, h in ((-0.85, 2.25), (0.85, 2.7))]; M.box((-1.5, -0.8, 0.86), (1.5, 0.35, 0.92), 0.008, PINE); M.box((-1.48, -0.8, 0.2), (1.48, -0.77, 0.86), 0.004, OAK); [M.box((s * 1.48 - 0.015, -0.8, 0.2), (s * 1.48 + 0.015, 0.35, 0.86), 0.004, OAK) for s in (-1, 1)]
-    for i in range(10): x0, x1 = -1.6 + 0.32 * i, -1.28 + 0.32 * i; m = c if i % 2 == 0 else w; q = [(x0, -1.25, 2.12), (x1, -1.25, 2.12), (x1, 0.95, 2.78), (x0, 0.95, 2.78)]; v = [(x0, -1.25, 1.9), ((x0 + x1) / 2, -1.25, 1.85), (x1, -1.25, 1.9), (x1, -1.25, 2.12), (x0, -1.25, 2.12)]; M.add(q, [(0, 1, 2, 3), (3, 2, 1, 0)], False, m); M.add(v, [(0, 1, 2, 3, 4), (4, 3, 2, 1, 0)], False, m)
+    striped(M, -1.6, 1.6, 10, (-1.25, 2.12), (0.95, 2.78), 0.24, (c, w)); [M.box((-1.56, y - 0.022, z - 0.055), (1.56, y + 0.022, z - 0.012), 0.004, OAK) for y, z in ((-1.2, 2.13), (0.86, 2.75))]; [rod(M, (x, -1.2, 2.10), (x, 0.86, 2.72), 0.017, OAK, 5) for x in (-1.45, 0, 1.45)]; [rod(M, (x, -0.85, 1.55), (x, -1.2, 2.09), 0.014, OAK, 5) for x in (-1.45, 1.45)]
     for i, (cc, r) in enumerate((('#c43a1e', 0.045), ('#e08a1c', 0.05), ('#6fa02f', 0.042), ('#d9c33a', 0.045), ('#7a2f52', 0.04))): B = Mesh(); openbox(B, 0.52, 0.4, 0.15, PINE); fruit(B, 0, 0, 0.12, 0.45, 0.34, cc, r, 0, i); M.merge(B, rotm('x', 10), (-1.16 + 0.58 * i, -0.5, 0.95)); B = Mesh(); openbox(B, 0.52, 0.4, 0.15, PINE); fruit(B, 0, 0, 0.12, 0.45, 0.34, ['#8f3a22', '#c9b26a', '#4f7a33', '#d98a4a', '#e6d9b8'][i], 0.045, 0, i + 9); M.merge(B, rotm('x', 10), (-1.16 + 0.58 * i, -0.04, 1.06))
     rod(M, (0, -0.2, 2.45), (0, -0.2, 2.2), 0.004, IRON, 3); M.sphere(0.06, 8, (0, -0.2, 2.16), mat=LENS); M.box((0.9, 0.05, 0.92), (1.2, 0.3, 1.12), 0.01, WHITE); return Prop(M, 'post', 160, 'wood', 130, shop='food', col=[[0, 0.5, 0.2, 1.5, 0.5, 0.6]])
 @reg

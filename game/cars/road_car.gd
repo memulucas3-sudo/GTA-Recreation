@@ -68,7 +68,7 @@ func think(dt: float) -> void:
 	if turn < 0 and nxt.size() and left < maxf(9.0, spd * spd / 6.0 + 6.0) and panic <= 0.0 and not gone_mad:
 		if not _may_go(left): var g := left - 0.6; if g < gap: gap = g + 1.8; lv = 0.0
 	elif turn < 0 and nxt.is_empty(): gap = minf(gap, left)
-	if hold: gap = minf(gap, 2.0)
+	if hold: gap = minf(gap, 1.1); lv = 0.0
 	var a0 := minf(float(v.T.a) * 0.55, 2.6) * (1.6 if panic > 0 or gone_mad else 1.0); acc = a0 * (1.0 - pow(spd / maxf(v0, 0.5), 4.0))
 	if gap < 200.0: var ss := 2.0 + maxf(0.0, spd * 1.05 + spd * (spd - lv) / (2.0 * sqrt(a0 * 3.2))); acc = minf(acc, a0 * (1.0 - pow(spd / maxf(v0, 0.5), 4.0) - pow(ss / maxf(gap, 0.35), 2.0)))
 	acc = clampf(acc, -9.0, a0)

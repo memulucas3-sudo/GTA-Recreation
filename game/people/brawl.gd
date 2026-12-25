@@ -24,6 +24,12 @@ static func spot(q: Node3D, from: Vector3) -> Vector3:
 ## Speed along the line to the foe that makes the blow arrive exactly where he stands (l = distance from hips to hips)
 static func warp(c: String, l: float) -> float:
 	var h := Rig.hit_at(c); var w := Rig.way_at(c, h * float(Rig.info[c][2])).y; return clampf((l - Rig.reach(c) - 0.10 - w) / maxf(h, 0.14), -1.6, 3.4)
+## Step d of `a`, kept from ending inside `b`: two people who hit each other stand about an arm's length apart
+static func room(a: Node3D, b: Node3D, d: Vector3, c := "") -> Vector3:
+	if b == null or not is_instance_valid(b) or lying(b) or absf(a.global_position.y - b.global_position.y) > 1.2: return d
+	var gap := 0.52 if c == "knee" else 0.68; var v := a.global_position + d - b.global_position; v.y = 0.0; var l := v.length()
+	if l >= gap: return d
+	var y: float = a.get("yaw"); return d + (v / l if l > 0.03 else -Vector3(sin(y), 0, cos(y))) * minf(gap - l, 0.045)
 ## Which way the blow travels, for somebody who faces f
 static func dir(c: String, f: Vector3) -> Vector3:
 	var s: int = BLOW[c][2]; var l := Vector3(f.z, 0, -f.x)                      # his left
@@ -38,12 +44,18 @@ static func at(foe: Node3D, c: String, f: Vector3) -> Vector3:
 ## The blow of clip c by `by`, who faces f, connects with foe (a Ped or the player) for n points
 static func land(by: Node3D, foe: Node3D, c: String, f: Vector3, n: float) -> void:
 	var p := at(foe, c, f); var d := dir(c, f); var w := weight(c); var X: Fx = Game.fx; var mine: bool = by == Game.player; var me: bool = foe == Game.player; var bat: bool = BLOW[c][4] == "bat"; var frac: float = foe.hp / maxf(foe.hp0 if foe is Ped else foe.max_hp, 1.0)
+	if foe is Ped and foe.wards(c):
+		foe.guarded(n, c, by)
+		if by.rig: by.rig.stop(0.04)
+		if Game.audio: Game.audio.at("punch", p, -5.0, 0.85)
+		if mine: Game.cam.add_shake(0.12)
+		return
 	if me and foe.guard and f.dot(Vector3(sin(foe.yaw), 0, cos(foe.yaw))) < -0.2 and zone(c) != "floor":                     # caught on the forearms
 		foe.guarded(n, c, by)
 		if Game.audio: Game.audio.at("punch", p, -5.0, 0.85)
 		return
 	var k := (0.45 + 0.4 * w + (0.9 if bat else 0.0)) * (1.0 if zone(c) != "gut" else 0.0) * (0.35 if frac > 0.85 and not bat else 1.0) + (0.5 if frac < 0.3 else 0.0)
-	foe.damage(n, p, d * [1.4, 2.2, 3.4][w] * (1.5 if bat else 1.0), by, "blunt", c)
+	foe.damage(n, p, d * [1.3, 1.9, 2.9][w] * (1.35 if bat else 1.0), by, "blunt", c)
 	for r: Rig in [by.rig, foe.rig]: if r: r.stop(0.035 + 0.030 * w + (0.02 if bat else 0.0))              # the moment of contact stands still for an instant
 	if X:
 		if k > 0.3: X.gore(p, d, k)

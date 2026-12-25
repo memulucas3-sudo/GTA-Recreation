@@ -53,7 +53,6 @@
 "Fuck! My teeth!",
 "You broke my nose!",
 "Aagh! You son of a bitch!",
-"God! My arm!",
 "Jesus! Stop! Stop it!",
 "You're fucking insane!"
 ],
@@ -264,6 +263,14 @@
 "Stop! Thief! Stop that car!",
 "I'll kill you! Get out of my car!",
 "Somebody stop them! They took my car!"
+],
+"shot": [
+"God! My arm!",
+"I've been shot! Oh God, I've been shot!",
+"Fuck! Fuck, it burns!",
+"My leg! Aah, my leg!",
+"Somebody call an ambulance!",
+"I'm bleeding! Oh God, I'm bleeding!"
 ]
 },
 "cop": {
@@ -310,11 +317,11 @@
 "This is the police. Pull to the side!"
 ],
 "pain": [
-"Agh! I'm hit!",
-"Officer down!",
 "I'm okay, keep going!",
-"Shit! I'm hit, I'm hit!",
-"Aagh! Son of a bitch!"
+"Aagh! Son of a bitch!",
+"You just hit a cop, asshole!",
+"Fuck! You are done!",
+"Agh! My jaw!"
 ],
 "die": [
 "Tell them I tried.",
@@ -346,6 +353,13 @@
 "Need... a medic...",
 "Aagh... damn it...",
 "Dispatch... I'm down..."
+],
+"shot": [
+"Agh! I'm hit!",
+"Officer down!",
+"Shit! I'm hit, I'm hit!",
+"Shots fired! Officer hit!",
+"Fuck! I need backup, now!"
 ]
 },
 "gang": {
@@ -380,10 +394,11 @@
 ],
 "pain": [
 "Argh! You'll pay for that!",
-"I'm hit! I'm hit!",
 "Fuck! I'm bleeding!",
-"Aagh! My fucking leg!",
-"You're dead for that!"
+"You're dead for that!",
+"Is that all you got, bitch?",
+"Agh! My fucking nose!",
+"I'll break your fucking arms!"
 ],
 "die": [
 "Crow will hear about this...",
@@ -412,6 +427,12 @@
 "Fuck... my ribs...",
 "You're dead... you're so dead...",
 "Aah, shit... shit..."
+],
+"shot": [
+"I'm hit! I'm hit!",
+"Aagh! My fucking leg!",
+"Fuck! The bastard shot me!",
+"Aah! I need a doctor, man!"
 ]
 },
 "ally": {
@@ -432,9 +453,9 @@
 "Time to break some bones!"
 ],
 "pain": [
-"I'm hit! Keep going!",
 "That stings!",
-"Shit! That's my good arm!"
+"Is that all you have got?",
+"Ow! Son of a bitch!"
 ],
 "die": [
 "Sorry... couldn't keep up."
@@ -446,6 +467,10 @@
 "hello": [
 "What's the plan?",
 "Ready when you are."
+],
+"shot": [
+"I'm hit! Keep going!",
+"Shit! That's my good arm!"
 ]
 },
 "shop": {
