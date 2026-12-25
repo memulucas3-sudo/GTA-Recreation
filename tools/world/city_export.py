@@ -235,6 +235,7 @@ def _free(p):                                                # no lamp post thro
 PARK = [p for p in PARK if _free(p)]; print('parking spots', _n0, '->', len(PARK), flush=True)
 json.dump(dict(shops=__import__('fronts').table(cells), manholes=MANH, ladders=LADD, rooms=[[round(min(p[0] for p in r_['poly']), 2), round(min(p[1] for p in r_['poly']), 2), round(max(p[0] for p in r_['poly']), 2), round(max(p[1] for p in r_['poly']), 2), round(r_['y'], 2), round(r_['h'], 2), *r_['col']] for r_ in indoors.ROOMS], poi=POI, park=[[round(p[0], 2), round(float(H(p[0], p[1])) + (0 if is_road(p[0], p[1]) else CURB), 2), round(p[1], 2), round(p[2], 3), p[3]] for p in PARK], floats=FLOATS, houses=[[round(v, 2) for v in h] for h in HOUSES], pumps=PADK, districts=['downtown', 'midtown', 'oldquay', 'beach', 'northside', 'industrial', 'port', 'suburb'], names_st=LY.NAMES_ST, names_ave=LY.NAMES_AVE), open(MAPD + '/places.json', 'w'))
 # ------------------------------------------------------------ binaries: header json + raw arrays, positions relative to the cell centre
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(LY.__file__)), '..', 'art')); from unfight import settle
 def dump(path, surfs, extra=None, org=(0, 0, 0)):
     hd = dict(s={}, x={}); blob = []; off = 0
     def w(a): global _o; nonlocal off; b_ = a.tobytes(); b_ += b'\0' * (-len(b_) % 4); blob.append(b_); r = (off, len(b_)); off += len(b_); return r
@@ -245,6 +246,7 @@ def dump(path, surfs, extra=None, org=(0, 0, 0)):
         if nm == 'ground':                                     # raised roads throw a shadow, everything lying on the earth does not
             m_ = a['P'][a['I']].mean(1); g_ = lambda v: np.clip(np.round((v + HALF) / 3.0).astype(int), 0, 1024); up_ = a['I'][m_[:, 1] - HF[g_(m_[:, 2]), g_(m_[:, 0])] > 1.6]
         a['P'] = (a['P'] - np.asarray(org, 'f4')).astype('<f4')
+        if nm in ('trim', 'facade', 'roof', 'room'): a['P'] = settle(a['P'], a['N'], a['I'], 0.0015 if nm == 'room' else 0.005)[0].astype('<f4')      # positions are stored in steps of 3 mm
         for k, q in enumerate(detail.quarters(a) if nm == 'trim' else [a]):
             d = hd['s'][nm + (str(k) if nm == 'trim' else '')] = dict(n=len(q['P']), i=len(q['I']) * 3, P=w(q['P']), N=w(q['N'].astype('<f4')), U=w(q['U'].astype('<f4')), V=w(q['V'].astype('<f4')), C=w(q['C']), I=w(q['I'].astype('<i4')))
             if up_ is not None and len(up_): d['S'] = [w(up_.astype('<i4'))]

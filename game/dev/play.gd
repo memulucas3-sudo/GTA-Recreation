@@ -20,7 +20,9 @@ func _run() -> void:
 	for s in steps:
 		var a := s.strip_edges().split(" ", false); if a.is_empty(): continue
 		match a[0]:
-			"at": await main.place(Vector3(float(a[1]), 0, float(a[2])), deg_to_rad(float(a[3]) if a.size() > 3 else 0.0))
+			"at":
+				if pl.car and pl.seated(): var was: Vehicle = pl.car; was.linear_velocity = Vector3.ZERO; pl._leave_done(was); Game.traffic.give(was)
+				await main.place(Vector3(float(a[1]), 0, float(a[2])), deg_to_rad(float(a[3]) if a.size() > 3 else 0.0))
 			"wait":
 				var t: float = Game.time + float(a[1])
 				while Game.time < t: await get_tree().process_frame
@@ -284,6 +286,17 @@ func _run() -> void:
 					var o := Vector3(float(a[2]), float(a[3]), float(a[4])); c.position = pl.global_position + Basis(Vector3.UP, pl.yaw) * o if a[1] == "~" else o; c.rotation = Vector3(deg_to_rad(float(a[6])), deg_to_rad(float(a[5])) + (pl.yaw if a[1] == "~" else 0.0), 0); c.fov = float(a[7]) if a.size() > 7 else 60.0
 			"viewto":                               # free camera aimed at a thing: viewto dx dy dz fov expression
 				var ev := Expression.new(); ev.parse(" ".join(a.slice(5)), ["pl", "Game", "main"]); var tp: Vector3 = ev.execute([pl, Game, main], self); var vc: FollowCam = main.cam; vc.cine = true; vc.position = tp + Vector3(float(a[1]), float(a[2]), float(a[3])); vc.look_at(tp); vc.fov = float(a[4]); print("viewto ", tp.snappedf(0.1))
+			"pano":                                 # pano name x h z [exposure] : the town all round from one point, without people, cars and sky (magenta): the raw material of the reflections
+				Game.crowd.enabled = false; Game.traffic.enabled = false; Game.hud.visible = false; var sk_: SkyRig = Game.sky; sk_.process_mode = Node.PROCESS_MODE_DISABLED; sk_.apply(true); sk_.dome.visible = false; Game.world.lamps.visible = false; var ev_ := sk_.env; ev_.background_color = Color(1, 0, 1); ev_.fog_enabled = false; ev_.glow_enabled = false; ev_.adjustment_enabled = false; ev_.tonemap_mode = Environment.TONE_MAPPER_LINEAR; ev_.tonemap_exposure = float(a[5]) if a.size() > 5 else 1.0
+				for v in Vehicle.live: v.visible = false
+				for p in Game.crowd.peds: p.visible = false
+				for c in Game.traffic.get_children(): if c is VisualInstance3D: c.visible = false
+				pl.visible = false; var pc: FollowCam = main.cam; pc.cine = true; pc.fov = 90.0; pc.position = Vector3(float(a[2]), Game.world.height(float(a[2]), float(a[4])) + float(a[3]), float(a[4]))
+				for k in 5:
+					pc.rotation = Vector3(0, -k * PI / 2.0, 0) if k < 4 else Vector3(PI / 2.0, 0, 0)          # 0 north (-z), 1 east, 2 south, 3 west, 4 up (its upper edge to the south)
+					for w in 3: await get_tree().process_frame
+					await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + "%s_%d.png" % [a[1], k])
+				print("pano done")
 			"prof":
 				var N: Dictionary = {"traffic": Game.traffic, "crowd": Game.crowd, "peds": null, "vehicles": null, "player": pl, "cam": main.cam, "world": main.world, "props": main.world.props, "sky": main.world.sky, "hud": Game.hud, "fx": Game.fx}; var base := await _ms(); print("frame %.2f ms" % base)
 				for k in N:

@@ -7,7 +7,7 @@ func _ready() -> void:
 	mp = _mat("fx"); mp.set_shader_parameter("tex", load("res://art/tex/fx.png")); mp.render_priority = 2; var quad := QuadMesh.new(); quad.size = Vector2.ONE; pm = _mm(quad, N, mp); mc = _mat("chunk"); cm = _mm(_rock(), NC, mc); var fl := PlaneMesh.new(); fl.size = Vector2.ONE; var md := _mat("fxdecal"); md.set_shader_parameter("tex", load("res://art/tex/fxd.png")); md.render_priority = 1; dm = _mm(fl, ND, md)
 	mr = _mat("rain"); mr.render_priority = 3; var rm := _mm(quad, 700, mr); rain = get_child(get_child_count() - 1); rain.visible = false
 	for i in 700: rm.set_instance_transform(i, Transform3D(Basis(), Vector3(randf(), randf(), randf())))
-	lights = [[Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0], [Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0]]; beams = _mm(fl, 24, _mat("beam")); beams.visible_instance_count = 0; blobs = _mm(fl, 96, _mat("blob")); blobs.visible_instance_count = 0
+	lights = [[Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0], [Vector3.ZERO, Color.WHITE, 0.0, 1.0, 0.0, 1.0]]; beams = _mm(fl, 24, _mat("beam")); beams.visible_instance_count = 0; blobs = _mm(fl, 180, _mat("blob")); blobs.visible_instance_count = 0
 	if Game.world and Game.world.props: Game.world.props.broke.connect(_broke)
 func _mat(n: String) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); return m
 func _mm(mesh: Mesh, n: int, m: ShaderMaterial) -> MultiMesh:
@@ -54,7 +54,7 @@ func _lights(dt: float) -> void:
 	var v: Vehicle = Game.player.car if Game.player else null; var on := v != null and v.lights and not v.dead and Vehicle.night > 0.05 and v.glass & 64 == 0
 	if on or spot_on:
 		spot_on = on
-		if on: var f := v.get_global_transform_interpolated(); var p: Vector3 = f * Vector3(0, 0.68 if v.half().x < 1.1 else 0.95, float(v.M.L[0]) + 0.05); var d := f.basis.z; RenderingServer.global_shader_parameter_set("g_spot", Vector4(p.x, p.y, p.z, v.half().x * 0.72 if v.kind != "bike" else 0.0)); RenderingServer.global_shader_parameter_set("g_spotd", Vector4(d.x, d.y, d.z, 2.3 * Vehicle.night))
+		if on: var f := v.get_global_transform_interpolated(); var p: Vector3 = f * Vector3(0, 0.68 if v.half().x < 1.1 else 0.95, float(v.M.L[0]) + 0.05); var d := f.basis.z; RenderingServer.global_shader_parameter_set("g_spot", Vector4(p.x, p.y, p.z, v.half().x * 0.72 if v.kind != "bike" else 0.0)); RenderingServer.global_shader_parameter_set("g_spotd", Vector4(d.x, d.y, d.z, 5.2 * Vehicle.night))
 		else: RenderingServer.global_shader_parameter_set("g_spotd", Vector4.ZERO)
 	_beams(dt); _blobs(); _rooms()
 ## Light pools on the road ahead of everybody else's headlamps
@@ -66,6 +66,14 @@ func _beams(_dt: float) -> void:
 			if v.mode == Vehicle.OFF or v.dead or not (v.lights or (Vehicle.night > 0.35 and (v.engine or v.brain))) or v.cam_d > 130.0 or v.driver == Game.player and Game.player.car == v: continue
 			var x := v.get_global_transform_interpolated() if v.mode == Vehicle.PHYS else v.global_transform; var L := 11.0; beams.set_instance_transform(n, x * Transform3D(Basis.from_scale(Vector3(4.6, 1, L)), Vector3(0, 0.09, float(v.M.L[0]) + L * 0.5 - 0.3))); beams.set_instance_color(n, Color(1.0, 0.92, 0.78, Vehicle.night)); n += 1
 	beams.visible_instance_count = n
+## A shoe on the ground is darkest right under the sole; the patch fades as the foot lifts.
+func _soles(n: int, rig: Rig, y0: float, a: float) -> int:
+	for f: String in ["foot_l", "foot_r"]:
+		var b := rig.bone(f); var t := rig.bone("toe" + f.substr(4)).origin; var h := minf(b.origin.y - 0.10, t.y - 0.03) - y0; var k := a * clampf(1.0 - h / 0.20, 0.0, 1.0)
+		if k < 0.03: continue
+		var d := Vector2(t.x - b.origin.x, t.z - b.origin.z); var u := Vector3(d.x, 0.0, d.y).normalized() if d.length() > 0.02 else Vector3.FORWARD; var m := (b.origin + t) * 0.5
+		blobs.set_instance_transform(n, Transform3D(Basis(Vector3.UP.cross(u) * 0.34, Vector3.UP, u * 0.54), Vector3(m.x, y0 + 0.032, m.z))); blobs.set_instance_color(n, Color(0, 0, 0, k)); blobs.set_instance_custom_data(n, Color(0.02, 0.10, 0.34, 0.54)); n += 1
+	return n
 ## Dark contact patches that keep cars and people on the ground in shade and at night
 func _blobs() -> void:
 	var n := 0
@@ -76,19 +84,21 @@ func _blobs() -> void:
 		if x.basis.y.y < 0.5: continue
 		var w := h.x * 2.0 + 0.9; var l := h.y * 2.0 + 0.9; blobs.set_instance_transform(n, x * Transform3D(Basis.from_scale(Vector3(w, 1, l)), Vector3(0, 0.035, v.mid_z()))); blobs.set_instance_color(n, Color(0, 0, 0, a * clampf((95.0 - v.cam_d) / 20.0, 0, 1))); blobs.set_instance_custom_data(n, Color(maxf(h.x - 0.28, 0.05), h.y - 0.3, w, l)); n += 1
 	var P: Array = Game.crowd.peds if Game.crowd else []; var pl: Player = Game.player
-	if pl and not pl.seated() and pl.feet.on: blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
+	if pl and not pl.seated() and pl.feet.on: n = _soles(n, pl.rig, pl.global_position.y, 0.82)
+	if pl and not pl.seated() and pl.feet.on: blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), pl.get_global_transform_interpolated().origin + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.55)); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
 	for p: Ped in P:
-		if n >= 96: break
+		if n >= 178: break
 		if p.state == Ped.RIDE: continue
 		var d := p.global_position.distance_to(Vehicle.cam_pos)
 		if d > 45.0: continue
 		if p.dead() or p.state == Ped.DOWN:
 			if d < 26.0 and p.rig.visible: for q: Array in [["spine3", 0.72], ["pelvis", 0.70], ["head", 0.40], ["calf_l", 0.42], ["calf_r", 0.42]]:
 				var b := p.rig.bone(q[0]).origin; var h := b.y - p.ground
-				if h > 0.75 or n >= 96: continue
+				if h > 0.75 or n >= 178: continue
 				blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(q[1], 1, q[1])), Vector3(b.x, p.ground + 0.03, b.z))); blobs.set_instance_color(n, Color(0, 0, 0, 0.60 * clampf(1.0 - h / 0.75, 0, 1) * clampf((26.0 - d) / 6.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.06, 0.06, q[1], q[1])); n += 1
 			continue
-		blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), p.global_position + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.62 * clampf((45.0 - d) / 12.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
+		if d < 17.0 and p.rig.visible and n < 160: n = _soles(n, p.rig, p.ground, 0.82 * clampf((17.0 - d) / 5.0, 0.0, 1.0))
+		blobs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(1.05, 1, 1.05)), p.global_position + Vector3(0, 0.03, 0))); blobs.set_instance_color(n, Color(0, 0, 0, 0.55 * clampf((45.0 - d) / 12.0, 0, 1))); blobs.set_instance_custom_data(n, Color(0.10, 0.10, 1.05, 1.05)); n += 1
 	blobs.visible_instance_count = n
 func floor_y(p: Vector3) -> float: var h := Game.ray(p + Vector3(0, 0.6, 0), p - Vector3(0, 12, 0), 1); return h.position.y if h.size() else p.y - 1.0
 func far(p: Vector3, d := 90.0) -> bool: return p.distance_squared_to(Vehicle.cam_pos) > d * d

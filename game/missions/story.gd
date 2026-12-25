@@ -20,7 +20,7 @@ func _boot() -> void:
 	if Store.boot == "" and stage == 0 and not Game.main.get_meta("test", false): title()
 	else: Store.boot = ""
 # ------------------------------------------------------------------ title screen and a new game
-const FLY := [[Vector3(-196, 13, 846), Vector3(-160, 10, 905), Vector3(-136, 22, 912), 19.35], [Vector3(-610, 9.6, 92), Vector3(-585, 9.4, 86), Vector3(-596, 11, 48), 17.6], [Vector3(330, 118, -330), Vector3(250, 104, -270), Vector3(120, 60, 60), 18.7], [Vector3(-1010, 24, 235), Vector3(-1030, 16, 200), Vector3(-1072, 14, 120), 20.4], [Vector3(-470, 9, 262), Vector3(-448, 8.4, 244), Vector3(-456, 18, 215), 18.2]]
+const FLY := [[Vector3(-206, 11, 838), Vector3(-178, 9, 868), Vector3(-138, 6.5, 906), 19.35], [Vector3(-606, 9.4, 85.7), Vector3(-585, 9.7, 85.2), Vector3(-596, 10.7, 48), 17.6], [Vector3(330, 118, -330), Vector3(250, 104, -270), Vector3(120, 60, 60), 18.7], [Vector3(-1010, 24, 235), Vector3(-1030, 16, 200), Vector3(-1072, 14, 120), 20.4], [Vector3(-470, 9, 262), Vector3(-448, 8.4, 244), Vector3(-456, 18, 215), 18.2]]
 func title() -> void:
 	menu = true; P.state = Player.SCENE; P.visible = false; P.input.locked = true; Game.law.enabled = false; Game.cam.cine = true; H.fade(1.0, 0.0); H.screens.show_("title"); var i := 0
 	if Game.audio and Game.audio.has_method("theme"): Game.audio.theme(true)

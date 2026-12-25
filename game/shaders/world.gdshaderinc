@@ -1,5 +1,5 @@
 // Shared by every world surface: baked street lighting, sky visibility, wetness.
-global uniform sampler2D g_lamp : filter_linear, repeat_disable;
+global uniform sampler2D g_lamp : filter_linear_mipmap, repeat_disable;
 global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D g_grime : filter_linear_mipmap, repeat_enable;      // 4 m a side: r run-off streaks, g blotches, b flaking (rank 0..1), a fine grain
 global uniform float g_night;
@@ -9,7 +9,10 @@ global uniform vec4 g_wind;
 global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; global uniform vec4 g_l1c;      // two passing lights: position + reach, colour
 global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
 global uniform vec4 g_in; global uniform vec4 g_inb; global uniform vec4 g_ind;                                       // lamplit room around the player: colour + ceiling height; middle x z + long axis / half length; cross axis / half width + floor height
+global uniform vec4 g_au; global uniform vec4 g_ah; global uniform vec4 g_ad; global uniform vec4 g_ax;                  // light from all round: sky above + sun direction x, level + sun direction z, thrown up by the street, thrown back by the sunny side
 const float WORLD = 3072.0;
+// What reaches a surface that lies in the shade, by the way it faces (n = normal in the world)
+vec3 hemi(vec3 n) { return (n.y > 0.0 ? mix(g_ah.rgb, g_au.rgb, n.y) : mix(g_ah.rgb, g_ad.rgb, -n.y)) + g_ax.rgb * max(-(n.x * g_au.w + n.z * g_ah.w), 0.0); }
 vec3 spark_light(vec4 l, vec3 c, vec3 p, vec3 n) { vec3 d = l.xyz - p; float q = dot(d, d); float a = max(1.0 - q / (l.w * l.w), 0.0); return c * a * a * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(q + 0.01), 0.0)); }
 vec3 dyn_sparks(vec3 p, vec3 n) {
 	vec3 c = vec3(0.0); if (g_l0.w > 0.0) c += spark_light(g_l0, g_l0c.rgb, p, n); if (g_l1.w > 0.0) c += spark_light(g_l1, g_l1c.rgb, p, n);
@@ -20,7 +23,9 @@ vec3 dyn_sparks(vec3 p, vec3 n) {
 	return c;
 }
 vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); vec2 q = p.xz - g_inb.xy; if (p.y < g_in.w && p.y > g_ind.z && abs(dot(q, g_inb.zw)) < 1.0 && abs(dot(q, g_ind.xy)) < 1.0) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
-#define DYN(a) EMISSION += (a) * dyn_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+#define DYN(a) { vec3 dyn_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz); EMISSION += (a) * dyn_light(wp, dyn_n); IRRADIANCE = vec4(hemi(dyn_n), 1.0); }
+// what the surroundings throw back at a flat angle: the light of this street, not that of an open field
+#define SHEEN(k) RADIANCE = vec4(mix(g_ah.rgb, g_au.rgb, 0.35) * (k), 1.0);
 // lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder: between two lamps the pavement keeps about half the light it has under them.
 vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }
 // the same light on something that stands there: n = its normal in the world, h = metres above the street
@@ -32,7 +37,7 @@ vec3 lamp_on(vec4 L, vec2 xz, vec3 n) {
 mat3 frame(vec3 N, vec3 p, vec2 uv) {
 	vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 d1 = dFdx(uv), d2 = dFdy(uv);
 	vec3 a = cross(dp2, N), b = cross(N, dp1); vec3 T = a * d1.x + b * d2.x; vec3 B = a * d1.y + b * d2.y;
-	float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)) * (dot(cross(dp1, dp2), p) > 0.0 ? -1.0 : 1.0); return mat3(T * m, B * m, N);   // the sign makes u and v point the true way whatever the renderer's screen direction
+	float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-18)) * (dot(cross(dp1, dp2), p) > 0.0 ? -1.0 : 1.0); return mat3(T * m, B * m, N);   // the sign makes u and v point the true way whatever the renderer's screen direction
 }
 float h11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

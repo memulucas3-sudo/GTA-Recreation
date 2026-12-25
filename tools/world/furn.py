@@ -233,7 +233,10 @@ def plant(kind=0, r=None, h=1.2, pot=None):
 def bucket(r, cols, h=0.42):
     """A bucket of cut flowers; every head is a small faceted cup, from afar the bunch is one coloured cushion"""
     M = Mesh(); r = np.random.default_rng(int(r.integers(1 << 30))); M.lathe([(0.10, 0), (0.14, 0.32), (0.145, 0.33), (0.13, 0.33), (0.12, 0.27), (0, 0.27)], 10, 'z', (0, 0, 0), STEEL, caps=False); c = cols[r.integers(len(cols))]; mt = m(c, 0.8, 'fabric', 0, 0.25); gr = m('#3f5f2c', 0.7, 'smooth', 0, 0.15)
-    if M.__class__ is not _M: M.lathe([(0.10, 0.33), (0.19, 0.33 + h * 0.55), (0.12, 0.30 + h), (0, 0.31 + h)], 7, 'z', (0, 0, 0), mt, caps=False); return M
+    if M.__class__ is not _M:                                   # from across the street: green stalks and a handful of heads
+        M.lathe([(0.10, 0.30), (0.17, 0.33 + h * 0.45), (0.11, 0.22 + h), (0, 0.24 + h)], 12, 'z', (0, 0, 0), gr, caps=False)
+        for i in range(9): a = i * 2.399; q = 0.052 * math.sqrt(i + 0.3); e = np.array([q * cos(a), q * sin(a), 0.27 + h * r.uniform(0.72, 1.0)]); M.add([e + np.array([0.056 * cos(a + 2 * pi * j / 3), 0.056 * sin(a + 2 * pi * j / 3), 0]) for j in range(3)] + [e + (0, 0, 0.05)], [(j, (j + 1) % 3, 3) for j in range(3)], False, mt)
+        return M
     for i in range(12):
         a = i * 2.399; q = 0.036 * math.sqrt(i); p = np.array([q * 0.8 * cos(a), q * 0.8 * sin(a), 0.27]); e = np.array([q * 1.5 * cos(a), q * 1.5 * sin(a), 0.27 + h * r.uniform(0.75, 1.0)]); R = r.uniform(0.030, 0.044); k = 6; t = a
         V = [e - (0, 0, 0.012)] + [e + np.array([R * cos(t + 2 * pi * j / k), R * sin(t + 2 * pi * j / k), 0.012 + 0.012 * (j % 2)]) for j in range(k)] + [e + (0, 0, 0.026)]; M.add(V, [(0, 1 + (j + 1) % k, 1 + j) for j in range(k)] + [(k + 1, 1 + j, 1 + (j + 1) % k) for j in range(k)], True, mt)

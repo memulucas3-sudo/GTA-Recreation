@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mr6upsvdr3ht"
+uid="uid://duqavbgbruq8x"
 path.bptc="res://.godot/imported/lamp.png-b9b97fd09044e4a7f8d42d68c9538aaa.bptc.ctex"
 path.astc="res://.godot/imported/lamp.png-b9b97fd09044e4a7f8d42d68c9538aaa.astc.ctex"
 metadata={
@@ -25,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=0
 compress/normal_map=2
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

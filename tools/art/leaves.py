@@ -28,6 +28,22 @@ def broad(seed, kind, col, n_side, Ls, spread, droop=0.0, var=0.16, extra=None, 
     for t in np.linspace(0.12, 1.0, int(0.8 / Ls * 2.6)): b = np.array([np.interp(t, np.linspace(0, 1, 9), main[:, k]) for k in range(3)]); s.leaf(kind, b + (0, -0.06, 0), r.normal(0, 0.95), Ls * r.uniform(0.75, 1.1), col, r.normal(0, 0.4), r.normal(0, 0.5), var=var)
     if extra: extra(s)
     return s
+def bough(seed, kind, col, Ls=0.062, n_side=10, spread=0.46, droop=0.05, var=0.20, extra=None, tw='#5a4632'):
+    """A whole bough in a 1 x 1 picture (about 2 m of the crown): side branches, twigs on them, small leaves on those; light falls through between the twigs."""
+    s = Pl(seed); r = s.r; main = np.array([(0.5 + 0.045 * sin(t * 4 + seed), 0.03 * sin(t * 9), 0.82 * t) for t in np.linspace(0, 1, 11)]); s.twig(main, 0.010, 0.0025, tw)
+    def on(P, t): j = min(max(t, 0), 1) * (len(P) - 1); k = min(int(j), len(P) - 2); return np.asarray(P[k]) * (1 - (j - k)) + np.asarray(P[k + 1]) * (j - k)
+    def spray(P, a, n, L_):      # leaves along a twig, left and right in turn, the last one at its tip
+        for i in range(n): q = (i + 0.8) / n; w = 1 if i % 2 else -1; s.leaf(kind, on(P, q) + r.normal(0, 0.006, 3) + (0, -0.07 * r.random(), 0), a + w * r.uniform(0.25, 1.2) * (1 - 0.65 * q), L_ * r.uniform(0.68, 1.2), col, r.normal(0, 0.6), r.normal(0, 0.8), var=var, vein=False)
+    for i in range(n_side + 1):
+        sd = 1 if i % 2 else -1; t = 0.12 + 0.80 * (i + r.uniform(0.3, 0.7)) / n_side; a = sd * (1.25 - 0.55 * t + r.normal(0, 0.14)); ln = spread * (1 - 0.6 * abs(t - 0.36) ** 1.1) * r.uniform(0.74, 1.08)
+        if i == n_side: t, a, ln = 0.97, 0.0, 0.13
+        b = on(main, t); dp = r.normal(0, 0.18); e = np.array([b + ln * q * np.array([sin(a + 0.22 * sd * q), dp * q, cos(a + 0.22 * sd * q) - droop * q]) for q in np.linspace(0, 1, 6)]); s.twig(e, 0.0048, 0.0014, tw); m = max(2, int(ln / 0.068))
+        for j in range(m):
+            q = 0.12 + 0.86 * (j + 0.5) / m; w = 1 if j % 2 else -1; aa = a + w * r.uniform(0.45, 1.0) * (1 - 0.35 * q); l2 = 0.16 * (1 - 0.35 * q) * r.uniform(0.65, 1.15); o = on(e, q); d2 = r.normal(0, 0.4)
+            f = np.array([o + l2 * u * np.array([sin(aa), d2 * u - 0.06, cos(aa) - 1.4 * droop * u]) for u in np.linspace(0, 1, 4)]); s.twig(f, 0.0020, 0.0009, tw); spray(f, aa, max(4, int(l2 / Ls * 2.9)), Ls)
+        spray(e, a, max(3, int(ln / Ls * 1.1)), Ls)
+    if extra: extra(s)
+    return s
 def apples(s):
     for x, z in ((0.3, 0.42), (0.66, 0.55), (0.48, 0.24), (0.74, 0.3), (0.4, 0.7)): s.M.sphere(0.036, 12, (x, -0.14, z), (1, 1, 0.92), s.m('#b8281c', 0.12)); s.twig(np.array([(x, -0.13, z + 0.03), (x + 0.01, -0.1, z + 0.08)]), 0.003, 0.002)
 def pine(seed):
@@ -102,8 +118,8 @@ def corn(seed):
     [s.M.add([np.array([0.25, -0.01, 0.9]) + (-0.002, 0, 0), np.array([0.25, -0.01, 0.9]) + (0.002, 0, 0), np.array([0.25 + 0.1 * sin(a), -0.01, 0.9 + 0.1 * cos(a)])], [(0, 1, 2)], False, s.m('#cdb068', 0.1), 1.0) for a in np.linspace(-0.9, 0.9, 11)]; return s
 def bloomstalk(s, c, a, k): blooms(s, c, a, k) if k % 2 == 0 else None
 CELLS = {  # name: (col, row, w, h in half cells, picture metres w, h, builder)
- 'plane': (0, 0, 2, 2, 1, 1, lambda: broad(1, 'plane', '#64803a', 12, 0.135, 0.44)), 'maple': (2, 0, 2, 2, 1, 1, lambda: broad(2, 'maple', '#5a7532', 13, 0.115, 0.44)), 'birch': (4, 0, 2, 2, 1, 1, lambda: broad(3, 'birch', '#72903e', 16, 0.072, 0.43, 0.22)), 'oak': (6, 0, 2, 2, 1, 1, lambda: broad(4, 'oak', '#4b682d', 14, 0.115, 0.44)),
- 'apple': (0, 2, 2, 2, 1, 1, lambda: broad(5, 'apple', '#597a37', 14, 0.09, 0.43, 0.05, extra=apples)), 'shrub': (2, 2, 2, 2, 1, 1, lambda: broad(6, 'box', '#4f7034', 18, 0.062, 0.44)), 'pine': (4, 2, 2, 2, 1, 1, lambda: pine(7)), 'spruce': (6, 2, 2, 2, 1, 1, lambda: spruce(8)),
+ 'plane': (0, 0, 2, 2, 1, 1, lambda: bough(1, 'plane', '#64803a', 0.076)), 'maple': (2, 0, 2, 2, 1, 1, lambda: bough(2, 'maple', '#5a7532', 0.066)), 'birch': (4, 0, 2, 2, 1, 1, lambda: bough(3, 'birch', '#72903e', 0.046, 11, 0.44, 0.26)), 'oak': (6, 0, 2, 2, 1, 1, lambda: bough(4, 'oak', '#4b682d', 0.066)),
+ 'apple': (0, 2, 2, 2, 1, 1, lambda: bough(5, 'apple', '#597a37', 0.066, 10, 0.44, 0.05, extra=apples)), 'shrub': (2, 2, 2, 2, 1, 1, lambda: broad(6, 'box', '#4f7034', 18, 0.062, 0.44)), 'pine': (4, 2, 2, 2, 1, 1, lambda: pine(7)), 'spruce': (6, 2, 2, 2, 1, 1, lambda: spruce(8)),
  'palm': (0, 4, 2, 4, 1, 2, lambda: frond(9)), 'dense': (2, 4, 2, 2, 1, 1, lambda: dense(10)), 'fern': (4, 4, 2, 2, 1, 1, lambda: fern(11)), 'heather': (6, 4, 1, 2, 0.5, 1, lambda: blades(12, 0.5, 0.86, 34, ['#5a6a3a', '#6b7440'], 0.006, 0.18, tips=spike(['#a06aa8', '#b987b8', '#8a5a94'], 14), spread=0.15)), 'grass': (7, 4, 1, 2, 0.5, 1, lambda: blades(13, 0.5, 0.93, 46, ['#6f8f3a', '#5f8233', '#88994a'], 0.011, 0.36, spread=0.16)),
  'reeds': (2, 6, 1, 2, 0.5, 1, lambda: blades(14, 0.5, 0.97, 30, ['#76894a', '#8b9450', '#667a3c'], 0.0085, 0.3, tips=cattail, spread=0.13)), 'dune': (3, 6, 1, 2, 0.5, 1, lambda: blades(15, 0.5, 0.92, 60, ['#b3ab6e', '#9aa05c', '#c4b67c'], 0.0055, 0.42, spread=0.18)), 'flowers': (4, 6, 1, 2, 0.5, 1, lambda: blades(16, 0.5, 0.84, 34, ['#5a7a35', '#6b8a3e'], 0.008, 0.16, tips=bloomstalk, spread=0.16)), 'lavender': (5, 6, 1, 2, 0.5, 1, lambda: blades(17, 0.5, 0.9, 40, ['#7a8a62', '#6a7c54'], 0.004, 0.25, tips=spike(['#7a64b8', '#8f78c8', '#6852a4'], 18, 0.018), spread=0.13)), 'corn': (6, 6, 1, 2, 0.5, 1, lambda: corn(18)), 'wheat': (7, 6, 1, 2, 0.5, 1, lambda: blades(19, 0.5, 0.86, 44, ['#c4a45a', '#d2b56c', '#b39248'], 0.0042, 0.14, tips=ear, spread=0.12))}
 def bake(nm):

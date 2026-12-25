@@ -134,6 +134,22 @@ g_ind={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+g_au={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_ah={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_ad={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_ax={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 g_spot={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
@@ -149,6 +165,10 @@ g_player={
 g_env={
 "type": "sampler2D",
 "value": "res://art/tex/street_env.png"
+}
+g_envn={
+"type": "sampler2D",
+"value": "res://art/tex/street_envn.png"
 }
 g_sky={
 "type": "vec4",

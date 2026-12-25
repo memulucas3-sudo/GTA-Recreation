@@ -7,7 +7,7 @@ KIT_M = np.array([1, 1, 1, 1, 1.2, 0.6, 2, 0.5, 0.5, 0.2, 0.4, 1.84, 4, 1.0, 2.0
 cos, sin = math.cos, math.sin
 # ------------------------------------------------------------------ palette
 IRON = Mat('#25282a', 0.5, 0, 'paintworn'); STEEL = Mat('#8f9394', 0.42, 1, 'galv'); GALV = Mat('#a3a7a6', 0.5, 0, 'galv'); CHROME = Mat('#c9cdce', 0.14, 1, 'smooth'); BLACK = Mat('#17191a', 0.7, 0, 'plastic'); RUB = Mat('#1c1c1d', 0.92, 0, 'rubber'); CONC = Mat('#a39e92', 0.9, 0, 'concrete'); STONE = Mat('#a8a192', 0.88, 0, 'stone')
-OAK = Mat('#8a6440', 0.72, 0, 'grain', 0, 0.18); PINE = Mat('#b08a5a', 0.8, 0, 'grain', 0, 0.2); GREYW = Mat('#8b8274', 0.86, 0, 'grain', 0, 0.22); TEAK = Mat('#7d5230', 0.62, 0, 'grain', 0, 0.16); RUSTY = Mat('#7a5a48', 0.85, 0, 'rust'); WHITE = Mat('#dcdad2', 0.5, 0, 'paintworn'); GLASS = Mat('#1e2a2c', 0.06, 0, 'smooth'); PALEGL = Mat('#9fb4b4', 0.08, 0, 'smooth'); BRASS = Mat('#a8803c', 0.35, 1, 'smooth')
+OAK = Mat('#8a6440', 0.72, 0, 'grain', 0, 0.18); PINE = Mat('#b08a5a', 0.8, 0, 'grain', 0, 0.2); GREYW = Mat('#8b8274', 0.86, 0, 'grain', 0, 0.22); TEAK = Mat('#7d5230', 0.62, 0, 'grain', 0, 0.16); RUSTY = Mat('#7a5a48', 0.85, 0, 'rust'); WHITE = Mat('#dcdad2', 0.5, 0, 'paintworn'); GLASS = Mat('#1e2a2c', 0.06, 0, 'smooth'); PALEGL = Mat('#9fb4b4', 0.08, 0, 'smooth'); BRASS = Mat('#a3885a', 0.33, 1, 'smooth')
 TINT = lambda r=0.5, l='paintworn', m=0: Mat('#ffffff', r, m, l, 0, 0, 1)            # takes the instance colour
 def V(col): return Mat(col, 0.95, 0, 'fabric')
 def grainv(m): q = Mat('#000000', m.rough, m.metal, m.layer, m.emit, m.var, m.flag); q.col = m.col; q.rot = 1; return q
@@ -96,6 +96,7 @@ def quads(q):
 def write(path, surfs, meta):
     blob_ = b''; H = dict(s={}, x={}, meta=meta)
     def push(a, t): nonlocal blob_; r = [len(blob_), 0]; b = np.ascontiguousarray(a, t).tobytes(); r[1] = len(b); blob_ += b; return r
+    from unfight import unfight; surfs = {k: {**a, 'P': unfight(a['P'], a['N'], a['I'], *((0.012, 0.01, 0.006) if k.startswith('leaf') else (0.0012, 2e-5)))[0]} if k.startswith(('trim', 'leaf', 'bark')) else a for k, a in surfs.items()}
     for k, a in surfs.items(): H['s'][k] = dict(n=len(a['P']), i=int(a['I'].size), P=push(a['P'], '<f4'), N=push(a['N'], '<f4'), U=push(a['U'], '<f4'), V=push(a['V'], '<f4'), C=push((np.clip(a['C'], 0, 1) * 255 + 0.5).astype('u1'), 'u1'), I=push(a['I'], '<i4'))
     h = json.dumps(H).encode(); h += b' ' * (-(8 + len(h)) % 4); open(path, 'wb').write(b'SLT1' + struct.pack('<I', len(h)) + h + blob_)
 def save(name, p, out=None):

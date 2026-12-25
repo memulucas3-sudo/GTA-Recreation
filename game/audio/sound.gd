@@ -55,12 +55,12 @@ func _buses() -> void:
 	if AudioServer.get_bus_index("Sfx") >= 0: lowp = AudioServer.get_bus_effect(0, 0); return
 	for q in [["Sfx", "Master"], ["World", "Sfx"], ["Amb", "Sfx"], ["Ui", "Sfx"], ["Music", "Master"], ["Radio", "Music"], ["Score", "Music"], ["Voice", "Master"], ["Phone", "Voice"]]:
 		AudioServer.add_bus(); var i := AudioServer.bus_count - 1; AudioServer.set_bus_name(i, q[0]); AudioServer.set_bus_send(i, q[1])
-	lowp = AudioEffectLowPassFilter.new(); lowp.cutoff_hz = 20000.0; AudioServer.add_bus_effect(0, lowp); AudioServer.set_bus_effect_enabled(0, 0, false); var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.6; lim.pre_gain_db = 0.0; AudioServer.add_bus_effect(0, lim)
+	lowp = AudioEffectLowPassFilter.new(); lowp.cutoff_hz = 20000.0; AudioServer.add_bus_effect(0, lowp); AudioServer.set_bus_effect_enabled(0, 0, false); var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.6; lim.pre_gain_db = 2.0; AudioServer.add_bus_effect(0, lim)
 	var bp := AudioEffectBandPassFilter.new(); bp.cutoff_hz = 1500.0; bp.resonance = 0.35; AudioServer.add_bus_effect(AudioServer.get_bus_index("Phone"), bp); var am := AudioEffectAmplify.new(); am.volume_db = 5.0; AudioServer.add_bus_effect(AudioServer.get_bus_index("Phone"), am)
 	var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 1100.0; var ri := AudioServer.get_bus_index("Radio"); AudioServer.add_bus_effect(ri, lp); AudioServer.set_bus_effect_enabled(ri, 0, false); AudioServer.add_bus_effect(ri, AudioEffectPanner.new())
 	var rv := AudioEffectReverb.new(); rv.room_size = 0.5; rv.damping = 0.6; rv.wet = 0.16; rv.dry = 1.0; rv.hipass = 0.2; var wi := AudioServer.get_bus_index("World"); AudioServer.add_bus_effect(wi, rv); AudioServer.set_bus_effect_enabled(wi, 0, false)
 func volumes(sfx: float, music: float, voice: float) -> void:
-	for q in [["Sfx", sfx], ["Music", music * 0.8], ["Voice", voice]]:
+	for q in [["Sfx", sfx], ["Music", music * 0.70], ["Voice", voice]]:
 		var i := AudioServer.get_bus_index(q[0]); AudioServer.set_bus_volume_db(i, linear_to_db(maxf(q[1], 0.0001))); AudioServer.set_bus_mute(i, float(q[1]) < 0.01)
 # ------------------------------------------------------------------ single sounds
 func _ear() -> Vector3: return Game.cam_pos()
@@ -162,7 +162,7 @@ class Eng:
 		var o := v.global_position + Vector3(0, 0.6, 0); var sp: float = absf(v.speed); var r: float = v.rpm; var ld: float = v.load_
 		if v.mode == Vehicle.ROAD: r = Sound.cruise(sp); ld = 0.35
 		var B: Array = Sound.RPM[cls]; var R: float = lerpf(B[0] * 0.95, B[2] * 1.22, clampf((r - 0.18) / 0.82, 0.0, 1.08)); var ear := a._ear(); var to := o - ear; dist = to.length(); var app: float = -v.linear_velocity.dot(to / maxf(dist, 0.1)) if not mine else 0.0; var dop := clampf(1.0 + app / 330.0, 0.88, 1.14)
-		var x: float = clampf(log(R / B[0]) / log(B[1] / B[0]), 0.0, 1.0) if R < B[1] else 1.0 + clampf(log(R / B[1]) / log(B[2] / B[1]), 0.0, 1.0); var vol := -20.0 + 7.0 * ld + 8.5 * clampf(r, 0.0, 1.0)
+		var x: float = clampf(log(R / B[0]) / log(B[1] / B[0]), 0.0, 1.0) if R < B[1] else 1.0 + clampf(log(R / B[1]) / log(B[2] / B[1]), 0.0, 1.0); var vol := -17.5 + 7.0 * ld + 8.5 * clampf(r, 0.0, 1.0)
 		if p.size() == 6:
 			var was := push; push = move_toward(push, clampf(ld * 1.5 - 0.1, 0.0, 1.0), dt * 6.0); var on_ := sin(push * PI * 0.5); var off := cos(push * PI * 0.5)
 			for i in 6: var j := i % 3; var w := cos(clampf(absf(x - j), 0.0, 1.0) * PI * 0.5) * (on_ if i < 3 else off); p[i].volume_db = vol + linear_to_db(maxf(w * k, 0.0001)); p[i].pitch_scale = clampf(R / B[j], 0.4, 2.4) * tune; p[i].global_position = o

@@ -19,7 +19,7 @@ func rescale(k: float) -> void:
 		var K: Kind = kinds[n]; var r: float = K.get_meta("r")
 		if K.tree: K.d0 = 27.0 * q; K.d1 = 1000.0; K.d2 = tree_near + 10.0
 		elif K.meta.has("lod_of"): K.d0 = clampf(r * 14.0, 11.0, 24.0) * q; K.d1 = K.d0; K.d2 = float(K.meta.dist) * q
-		else: K.d0 = clampf(r * 9.0, 7.0, 26.0) * q; K.d1 = clampf(r * 22.0, 16.0, 70.0) * q; K.d2 = maxf(float(K.meta.dist) * q, 24.0)
+		else: var big := maxf(r - 2.5, 0.0); K.d0 = clampf(r * 9.0, 7.0, 26.0 + big * 6.0) * q; K.d1 = clampf(r * 22.0, 16.0, 70.0 + big * 22.0) * q; K.d2 = maxf(float(K.meta.dist) * q, 24.0)
 	_dirty = true
 func cell_added(ce: CityWorld.Cell) -> void:
 	if gone.has(ce.key):

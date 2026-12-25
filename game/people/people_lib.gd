@@ -43,7 +43,7 @@ static func compose(names: Array, faces := false) -> Array:
 					var sc: Array = p.meta.scalp[mini(l, p.meta.scalp.size() - 1)]; var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate(); cv = cv.duplicate()
 					for i in mini(sc.size(), pv.size()):
 						var k := smoothstep(3.0, 13.0, float(sc[i]))
-						if k > 0.0: pv[i] -= nv[i] * 0.010 * k; var dk := lerpf(1.0, 0.40, k); cv[i] = Color(cv[i].r * dk, cv[i].g * dk, cv[i].b * dk, cv[i].a)
+						if k > 0.0: pv[i] -= nv[i] * 0.010 * k; var dk := lerpf(1.0, 0.40, k) * lerpf(1.0, 0.38, smoothstep(10.0, 20.0, float(sc[i]))); cv[i] = Color(cv[i].r * dk, cv[i].g * dk, cv[i].b * dk, cv[i].a)
 				V.append_array(pv); N.append_array(a[Mesh.ARRAY_NORMAL]); U.append_array(a[Mesh.ARRAY_TEX_UV]); C.append_array(cv); B.append_array(a[Mesh.ARRAY_BONES]); W.append_array(a[Mesh.ARRAY_WEIGHTS]); var q := Vector2(p.layer * 8.0, 0)
 				for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q)
 				if p.meta.kind == "bottom" and cover < 9.0:

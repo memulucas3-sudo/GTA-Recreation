@@ -39,7 +39,12 @@ def fuel(o, pos, y, yaw):
     flat(o.trim, sg.Polygon(P), y + 4.0, TARM); ring(o.trim, P[::-1] if not sg.Polygon(P).exterior.is_ccw else P, y + 4.0, [(0, -0.35), (0.15, -0.3), (0.15, 0.25), (0, 0.3)], red); o.cprism(P if sg.Polygon(P).exterior.is_ccw else P[::-1], y - 0.6, y + 4.1); S.done(); o.lights += [(*S.w(x, 7)[[0, 2]], 11, (0.95, 1.0, 0.92), 0.9) for x in (-5, 5)]; return dict(S=S, pumps=[(S.w(x, 7), yaw) for x in (-6.4, -4.6, 4.6, 6.4)], door=S.w(0, 13.2), yaw=yaw)
 def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
     """Drive-through dock shed with a mezzanine; the story uses its interior."""
-    S = Site(o, pos, y, yaw); M = S.M; t = 0.25; dw = 4.5; wl = Mat('#6f8088', 0.5, 0, 'corrugated'); S.box((-W / 2, 0, -0.6), (W / 2, Dp, 0.03), Mat('#837e75', 0.8, 0, 'concrete'))
+    S = Site(o, pos, y, yaw); M = S.M; t = 0.25; dw = 4.5; wl = Mat('#8a979b', 0.5, 0, 'corrugated', 0, 0.06); S.box((-W / 2, 0, -0.6), (W / 2, Dp, 0.03), Mat('#6a6862', 0.72, 0, 'concrete', 0, 0.10))
+    # what the years leave on a dock floor: cast in bays, lanes for the forklifts, oil, tyre marks, patches
+    r_ = np.random.default_rng(9); jt = Mat('#26251f', 0.95, 0, 'tar'); ln = Mat('#94803f', 0.85, 0, 'paintworn', 0, 0.3); [M.box((-W / 2 + 0.3, yy - 0.012, 0.03), (W / 2 - 0.3, yy + 0.012, 0.0325), 0, jt) for yy in np.arange(5.75, Dp - 1, 5.75)]; [M.box((x - 0.012, 0.3, 0.03), (x + 0.012, Dp - 0.3, 0.0325), 0, jt) for x in (-11.33, -5.67, 0.0, 5.67, 11.33)]
+    for x in (-5.2, 5.2):
+        yy = 0.6
+        while yy < Dp - 1.6: q_ = r_.uniform(1.2, 3.4); M.box((x - 0.06, yy, 0.03), (x + 0.06, min(yy + q_, Dp - 0.6), 0.034), 0, ln); yy += q_ + (r_.uniform(0.1, 0.9) if r_.random() < 0.6 else 0.02)
     for yy in (0, Dp - t): S.box((-W / 2, yy, 0), (-dw, yy + t, Hh), wl); S.box((dw, yy, 0), (W / 2, yy + t, Hh), wl); S.box((-dw, yy, 5.4), (dw, yy + t, Hh), wl); [M.box((x - 0.2, yy - 0.08, 0), (x + 0.2, yy + t + 0.08, 5.5), 0.01, YL) for x in (-dw, dw)]; M.box((-dw - 0.2, yy - 0.1, 5.4), (dw + 0.2, yy + t + 0.1, 5.8), 0.01, YL)
     for x in (-W / 2, W / 2 - t): S.box((x, 0, 0), (x + t, Dp, Hh), wl)
     rise = 3.4; LP = []
@@ -51,9 +56,20 @@ def warehouse(o, pos, y, yaw, W=34.0, Dp=46.0, Hh=9.0):
         yy = 2 + i * (Dp - 4) / (n - 1)
         for x in (-W / 2 + 0.5, W / 2 - 0.5): S.box((x - 0.18, yy - 0.18, 0), (x + 0.18, yy + 0.18, Hh), ST, 0)
         [M.tube([(s * (W / 2 - 0.4), yy, Hh - 0.4), (0, yy, Hh + rise - 0.45)], 0.12, 4, ST) for s in (-1, 1)]; M.tube([(-W / 2 + 0.4, yy, Hh - 0.4), (W / 2 - 0.4, yy, Hh - 0.4)], 0.08, 4, ST); [M.tube([(k * 4.0, yy, Hh - 0.4), (k * 4.0 + 2.0, yy, Hh - 0.4 + (rise - 0.1) * (1 - abs(k * 4.0 + 2.0) / (W / 2)))], 0.05, 4, ST) for k in range(-4, 4)]
-        if i % 2 == 0: [(M.lathe([(0.06, 0.4), (0.2, 0.32), (0.42, 0)], 12, 'z', (x, yy + 1, 6.6), GV, caps=False), M.sphere(0.16, 8, (x, yy + 1, 6.66), mat=GLW), M.tube([(x, yy + 1, 7), (x, yy + 1, Hh)], 0.015, 3, ST), LP.append(dict(p=(x, yy + 1, 6.55), k=46.0, col=(1.0, 0.84, 0.60), r=0.25))) for x in (-8, 8)]
+        if i % 2 == 0: [(M.lathe([(0.06, 0.4), (0.2, 0.32), (0.42, 0)], 12, 'z', (x, yy + 1, 6.6), GV, caps=False), M.sphere(0.16, 8, (x, yy + 1, 6.66), mat=GLW), M.tube([(x, yy + 1, 7), (x, yy + 1, Hh)], 0.015, 3, ST), LP.append(dict(p=(x, yy + 1, 6.55), k=17.0, col=(1.0, 0.86, 0.66), r=0.25))) for x in (-8, 8)]
     # mezzanine office with stairs on the right
-    S.box((8, Dp - 12, 3.4), (W / 2 - t, Dp - t, 3.65), Mat('#8a8378', 0.7, 0, 'planks')); [S.box((x - 0.12, yy - 0.12, 0), (x + 0.12, yy + 0.12, 3.4), ST) for x in (8.2,) for yy in (Dp - 11.8, Dp - 6, Dp - 0.6)]; n = 16; [S.box((8.4 + 0, Dp - 12 - (n - i) * 0.3, i * 3.65 / n), (10.2, Dp - 12 - (n - i - 1) * 0.3, (i + 1) * 3.65 / n), ST) for i in range(n)]
+    S.box((8, Dp - 12, 3.4), (W / 2 - t, Dp - t, 3.65), Mat('#8a8378', 0.7, 0, 'planks')); [S.box((x - 0.12, yy - 0.12, 0), (x + 0.12, yy + 0.12, 3.4), ST) for x in (8.2,) for yy in (Dp - 11.8, Dp - 6, Dp - 0.6)]; n = 16
+    # steel stairs: grating treads between two channels, a rail on either side; solid like a flight of steps
+    y0_ = Dp - 12 - n * 0.3; gr = Mat('#4a4f52', 0.5, 0, 'galv', 0, 0.1); rh = 3.65 / n
+    for i in range(n):
+        a_, b_ = np.array((8.4, y0_ + i * 0.3, max(0.0, (i - 1) * rh))), np.array((10.2, y0_ + (i + 1) * 0.3, (i + 1) * rh)); o.cbox(S.w(*((a_ + b_) / 2)), ((b_ - a_)[0] / 2, (b_ - a_)[2] / 2, (b_ - a_)[1] / 2), yaw); zt = (i + 1) * rh; yb = y0_ + i * 0.3
+        M.box((8.44, yb - 0.03, zt - 0.035), (10.16, yb + 0.27, zt - 0.004), 0, gr); M.box((8.44, yb - 0.035, zt - 0.05), (10.16, yb - 0.012, zt), 0, YL); [M.box((x_, yb - 0.02, zt - 0.075), (x_ + 0.012, yb + 0.26, zt - 0.035), 0, ST) for x_ in (8.9, 9.3, 9.7)]
+    for x_ in (8.36, 10.16): M.prism([(y0_ - 0.12, 0.0), (y0_ + 0.22, 0.0), (Dp - 12, 3.40), (Dp - 12, 3.65), (Dp - 12.12, 3.69), (y0_ - 0.12, 0.24)], 0.07, 'x', (x_, 0, 0), ST)
+    for x_ in (8.40, 10.20):
+        for h_, w_ in ((0.98, 0.024), (0.52, 0.016)): M.tube([(x_, y0_ - 0.05, rh + h_ - 0.05), (x_, Dp - 12, 3.65 + h_)], w_, 6, YL)
+        [M.tube([(x_, y0_ + q_ * 0.96 + 0.05, (q_ * 3.2 + 0.6) * rh), (x_, y0_ + q_ * 0.96 + 0.05, (q_ * 3.2 + 0.6) * rh + 1.0)], 0.02, 6, YL) for q_ in range(6)]
+    # the open front of the gallery gets a rail as well
+    [M.tube([(10.24, Dp - 11.97, 3.65 + h_), (W / 2 - t, Dp - 11.97, 3.65 + h_)], w_, 6, YL) for h_, w_ in ((1.02, 0.024), (0.55, 0.016))]; [M.tube([(x_, Dp - 11.97, 3.65), (x_, Dp - 11.97, 4.67)], 0.02, 6, YL) for x_ in np.linspace(10.24, W / 2 - t - 0.06, 6)]; M.box((10.24, Dp - 11.99, 3.65), (W / 2 - t, Dp - 11.95, 3.76), 0, YL); o.cbox(S.w((10.24 + W / 2 - t) / 2, Dp - 11.97, 4.2), ((W / 2 - t - 10.24) / 2, 0.55, 0.04), yaw)
     [M.box((8.0, yy - 0.02, 3.65), (8.05, yy + 0.02, 4.7), 0, YL) for yy in np.arange(Dp - 11.9, Dp - 0.5, 1.2)]; M.box((7.98, Dp - 12, 4.65), (8.07, Dp - t, 4.72), 0, YL); o.cbox(S.w(8.02, Dp - 6, 4.2), (0.04, 0.55, 6), yaw); S.box((12, Dp - 4.2, 3.65), (15, Dp - 3.2, 4.45), Mat('#5b4433', 0.6, 0, 'grain'), 0.01); M.box((13.2, Dp - 3.9, 4.45), (13.7, Dp - 3.5, 4.51), 0.01, Mat('#7b1f1a', 0.6, 0, 'leather')); S.box((10.6, Dp - 1.2, 3.65), (12.0, Dp - 0.4, 5.6), GV, 0.01)
     for k in range(4):                                       # pallet racking
         yy = 7 + k * 6.5

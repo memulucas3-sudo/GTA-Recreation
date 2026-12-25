@@ -2,7 +2,7 @@ class_name Quality
 ## Turns the quality setting into engine and world settings
 const CARS := [0.7, 0.85, 1.0, 1.15]; const PEOPLE := [0.65, 0.85, 1.0, 1.15]
 static func apply(q: int, scale: float, crowd: float) -> void:
-	var t: SceneTree = Game.get_tree(); var vp := t.root; vp.scaling_3d_scale = scale; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]; vp.mesh_lod_threshold = [3.0, 2.0, 1.2, 1.0][q]
+	var t: SceneTree = Game.get_tree(); var vp := t.root; vp.scaling_3d_scale = scale; vp.texture_mipmap_bias = clampf(log(scale) / log(2.0) - 0.20, -0.8, 0.0); vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]; vp.mesh_lod_threshold = [3.0, 2.0, 1.2, 1.0][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096][q], true); RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	if Game.sky and Game.sky.env: Game.sky.env.glow_enabled = q > 0
 	if Game.sky and Game.sky.sun: Game.sky.sun.directional_shadow_max_distance = [40.0, 58.0, 100.0, 130.0][q]; Game.sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

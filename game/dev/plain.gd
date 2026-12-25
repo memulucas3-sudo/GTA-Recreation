@@ -11,7 +11,7 @@ static func run(vp: Viewport) -> void:
 		for u in m.shader.get_shader_uniform_list():
 			var v: Variant = m.get_shader_parameter(u.name)
 			if v is CompressedTexture2DArray or v is CompressedTexture2D: m.set_shader_parameter(u.name, plain(v, done))
-	for g in ["g_lamp", "g_sat", "g_noise", "g_grime", "g_env"]:
+	for g in ["g_lamp", "g_sat", "g_noise", "g_grime", "g_env", "g_envn"]:
 		var d: Variant = ProjectSettings.get_setting("shader_globals/" + g, null)
 		if d is Dictionary and d.get("value") is String and ResourceLoader.exists(d.value): RenderingServer.global_shader_parameter_set(g, plain(load(d.value), done))
 	print("plain textures: ", done.size(), " in ", (Time.get_ticks_msec() - t0) * 0.001, " s")

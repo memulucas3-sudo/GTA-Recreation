@@ -11,7 +11,7 @@ Body and face shapes start from the MakeHuman and MPFB base data, released under
 Movement: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 VOICES
-Every spoken line was generated with Kokoro-82M by hexgrad, an open speech model under the Apache License 2.0. No real person's voice was recorded or imitated.
+Every spoken line was generated with Kokoro-82M by hexgrad, an open speech model under the Apache License 2.0. No real person was imitated for them. The cries, grunts and screams without words are reworked from recordings of real voices released under CC0 (see SOUND).
 
 SURFACES
 Many of the walls, streets, metals and woods start from photographed materials by Poly Haven (polyhaven.com), released under CC0.

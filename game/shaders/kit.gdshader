@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 // Painted metal, timber, concrete... one material for trim and props. UV2.x = layer + 16 * flag, UV2.y = roughness + 1 metal + 2 emissive.
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/env.gdshaderinc"
 uniform sampler2DArray ta : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
 uniform float soil = 1.0;         // 0 for things carried about
@@ -21,6 +22,7 @@ void fragment() {
 	float bl = dot(base, vec3(0.2126, 0.7152, 0.0722)); vec3 calm = mix(vec3(bl), base, mix(0.80, 1.0, m)) * (1.0 - 0.30 * smoothstep(0.30, 0.85, bl) * (1.0 - m)); calm = mix(base, calm, soil);      // sun and salt take the edge off every colour
 	vec3 alb = mix(calm, base, e) * min(A.rgb * 2.0, vec3(1.9)); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(N, VERTEX, UV); NORMAL = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
 	r = clamp(r * B.z * 2.0, 0.04, 1.0);
+	if (soil > 0.01 && e < 0.5 && li > 3 && li < 6) { float g = dot(alb, vec3(0.30, 0.55, 0.15)); alb = mix(alb, vec3(1.04, 0.97, 0.88) * g * 0.94, soil * (0.34 + 0.22 * rnd)); }      // timber left out in the salt air goes grey
 	if (soil > 0.01 && e < 0.5) {
 		float flatf = smoothstep(0.55, 0.80, abs(lp.w)); vec4 G = texture(g_grime, mix(vec2(lp.x + lp.z * 0.73, -lp.y), lp.xz, step(0.68, abs(lp.w))) * 0.25); float nook = 1.0 - ao; float k = soil * (0.55 + 0.75 * rnd);
 		float ru = RUST[li] * smoothstep(0.025, -0.025, G.b - RUST[li] * k * (0.075 + 0.16 * nook + 0.05 * G.r)); alb = mix(alb, vec3(0.105, 0.042, 0.017) * (0.55 + 0.9 * G.a), ru * 0.9); m *= 1.0 - ru; r = mix(r, 0.93, ru);
@@ -36,4 +38,5 @@ void fragment() {
 		else em = base * mix(0.9, 3.2, g_night);
 	}
 	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.42; AO = ao * B.w * mix(0.52, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
+	if (m > 0.3) { vec3 Rw = (INV_VIEW_MATRIX * vec4(reflect(V, NORMAL), 0.0)).xyz; RADIANCE = vec4(street_env(normalize(Rw), wp, L.a, r * 6.5) * mix(0.6, 1.0, L.a), 1.0); } else SHEEN(L.a)
 }

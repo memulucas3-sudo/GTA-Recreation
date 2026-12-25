@@ -26,6 +26,11 @@ def wire(p, q, sag, r=0.012, bulbs=0, n=7, mat=None):
     p, q = np.asarray(p, float), np.asarray(q, float); o = cell(*((p + q) / 2)[[0, 2]]); t = np.linspace(0, 1, n); P = p + (q - p) * t[:, None]; P[:, 1] -= sag * 4 * t * (1 - t); M = Mesh(); M.tube(P * (1, 1, 1), r, 3, mat or rk.BLK, False)
     for k in range(bulbs): s_ = (k + 0.5) / bulbs; c = p + (q - p) * s_; c[1] -= sag * 4 * s_ * (1 - s_) + 0.09; M.sphere(0.055, 4, c, mat=SP.GLW)
     V = M.v; M.v = [np.stack([v[:, 0], -v[:, 2], v[:, 1]], -1) for v in V]; put(o.trim, kit_arrays(M), (0, 0, 0))     # points already are in game space
+for n, L_ in deg.items():                                                # the places of the traffic lights are taken before anything else is put down
+    if not isinstance(n, tuple) or len(L_) < 3 or n not in sig: continue
+    for i in L_:
+        e = E[i]
+        if e['elev'] is None: end = 0 if e['a'] == n else 1; s = trims[(i, end)] + 3.6; p, v = along(e, s if end == 0 else e['len'] - s); v = v if end == 0 else -v; mark(*(p + np.array([v[1], -v[0]]) * (e['hw'] + 0.75)), 1.0)
 for e in edges:
     if e['elev'] is not None or not (isinstance(e['a'], tuple) and isinstance(e['b'], tuple)): continue
     L_, ta, tb, hw, cl = e['len'], e['ta'], e['tb'], e['hw'], e['cls']; m_, _ = along(e, L_ / 2); dist = LY.district(*m_); lk, lc = LAMP[dist]; s0, s1 = ta + 3.5, L_ - tb - 3.5; sidew = SWALK[dist]

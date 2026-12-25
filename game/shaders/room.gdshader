@@ -20,4 +20,10 @@ void fragment() {
 	vec3 day = mix(g_sky.rgb, g_zen.rgb, 0.45) * sky * 0.62; float fr = 0.04 + 0.5 * pow(1.0 - clamp(dot(M, V), 0.0, 1.0), 4.0); float gl = (1.0 - r) * (1.0 - r);
 	ALBEDO = alb * (1.0 - k.z * 0.4); ROUGHNESS = r; METALLIC = 0.0; SPECULAR = 0.4; NORMAL = M; vec3 all_ = lit * relief + day * B.w;
 	EMISSION = k.w > 0.5 ? (k.z > 0.5 ? mix(g_sky.rgb, g_zen.rgb, 0.35) * al0 * 1.5 : own * (mix(2.6, 1.7, gd) * lamps + (1.0 - lamps) * (lit * 0.8 + day))) : ALBEDO * all_ + all_ * (fr * gl * 0.55 + k.z * alb * (0.25 + 0.5 * pow(clamp(dot(M, normalize(up + V)), 0.0, 1.0), 12.0))) + alb * dyn_sparks(wp, (INV_VIEW_MATRIX * vec4(M, 0.0)).xyz);
+	if (k.z > 0.5 && k.w < 0.5) {                                        // metal mirrors the room: dark floor, middling walls, bright ceiling with its lamps
+		vec3 R = (INV_VIEW_MATRIX * vec4(reflect(-V, M), 0.0)).xyz; float sh = 1.0 - r; float e = mix(0.20, 0.60, smoothstep(-0.45, 0.05, R.y)) - 0.30 * sh * smoothstep(0.16, 0.0, abs(R.y - 0.04)) + 0.55 * smoothstep(0.20, 0.70, R.y);
+		e += sh * (0.22 * sin(R.x * 6.0 + wp.x) * sin(R.z * 5.0 + wp.z) + 2.2 * smoothstep(0.80, 0.96, R.y * 0.82 + 0.57 * sin(atan(R.x, R.z) * 2.0 + 0.6) * sqrt(max(1.0 - R.y * R.y, 0.0))));
+		ALBEDO = al0 * 0.12; EMISSION = min(A.rgb * 2.0, vec3(1.6)) * (al0 * (1.0 - fr) + fr) * (lit * 1.15 + day) * max(mix(0.62, e, sh), 0.03) * mix(1.0, B.w, 0.6) + al0 * 0.6 * dyn_sparks(wp, (INV_VIEW_MATRIX * vec4(M, 0.0)).xyz);
+	}
+	ALBEDO *= 1.0 - 0.45 * smoothstep(0.28, 0.80, dot(alb, vec3(0.21, 0.72, 0.07)));      // sun through the window on white shelves must not burn out
 }

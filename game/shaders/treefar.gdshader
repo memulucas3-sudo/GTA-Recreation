@@ -13,5 +13,5 @@ void vertex() {
 void fragment() {
 	vec4 A = texture(ta, UV, -0.5); vec2 dx = dFdx(UV) * 2048.0, dy = dFdy(UV) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); ALPHA = A.a * (1.0 + mip * 0.12); ALPHA_SCISSOR_THRESHOLD = 0.42;
 	vec4 B = texture(tb, UV); vec2 n = B.xy * 2.0 - 1.0; vec3 N = normalize(R * n.x + vec3(0.0, n.y, 0.0) + F * sqrt(max(0.05, 1.0 - dot(n, n)))); NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz); if (!FRONT_FACING) NORMAL = NORMAL;
-	vec3 alb = A.rgb * mix(0.84, 1.14, hue); vec4 L = street_light(wp.xz); ALBEDO = alb; ROUGHNESS = 1.0; BACKLIGHT = alb * vec3(0.5, 0.55, 0.28); AO = mix(0.35, 1.0, B.b) * mix(0.6, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = alb * L.rgb * g_night * exp(-max(hy - 4.2, 0.0) * 0.36) * 0.55; DYN(alb)
+	vec3 alb = A.rgb * mix(0.84, 1.14, hue); alb = mix(vec3(dot(alb, vec3(0.30, 0.59, 0.11))), alb, 0.88) * vec3(0.82, 0.80, 0.71); vec4 L = street_light(wp.xz); ALBEDO = alb; ROUGHNESS = 1.0; BACKLIGHT = alb * vec3(0.5, 0.55, 0.28); AO = mix(0.35, 1.0, B.b) * mix(0.6, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = alb * L.rgb * g_night * exp(-max(hy - 4.2, 0.0) * 0.36) * 0.55; DYN(alb)
 }

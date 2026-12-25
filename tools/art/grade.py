@@ -16,10 +16,10 @@ def grade(c, night=0.0):
     b = bump(h, 0.58, 0.12); s = s * (1 - 0.10 * b)
     s = np.clip(s, 0, 1); c = rgb(h % 1, s, v); L = (c * [0.2126, 0.7152, 0.0722]).sum(-1, keepdims=True)
     # shoulder and toe on brightness, colour carried along
-    x = L; y = x + 0.105 * (x - 0.44) * 4 * x * (1 - x) ; y = np.where(y > 0.86, 0.86 + (y - 0.86) * 0.86, y); y = y * 0.985 + 0.010; c = c * np.divide(y, np.maximum(x, 1e-4)) if True else c; c = np.where(x < 1e-4, y, c)
+    x = L; y = x + 0.185 * (x - 0.40) * 4 * x * (1 - x) ; y = np.where(y > 0.86, 0.86 + (y - 0.86) * 0.86, y); y = y * 0.985 + 0.010; c = c * np.divide(y, np.maximum(x, 1e-4)) if True else c; c = np.where(x < 1e-4, y, c)
     sh = np.clip(1 - y / 0.42, 0, 1) ** 1.3; hi = np.clip((y - 0.45) / 0.55, 0, 1) ** 1.2
     c = c + sh * np.array([-0.010, 0.004, 0.014]) + hi * np.array([0.012, 0.005, -0.016])
-    c = L * 0 + c; return np.clip(c, 0, 1)
+    L = (c * [0.2126, 0.7152, 0.0722]).sum(-1, keepdims=True); return np.clip(L + (c - L) * 0.92, 0, 1)
 if __name__ == '__main__':
     a = np.linspace(0, 1, N); B, G, R = np.meshgrid(a, a, a, indexing='ij'); t = grade(np.stack([R, G, B], -1)); np.concatenate([(t * 255 + 0.5).astype(np.uint8), np.full(t.shape[:3] + (1,), 255, np.uint8)], -1).tofile(OUT + 'grade.bin'); print('grade', t.min(), t.max())
     if len(sys.argv) > 1:

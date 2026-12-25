@@ -3,6 +3,7 @@ it is stretched a little to the width of its bay.  python3 shops.py [type_style 
 import sys, os, math, json, time, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import furn as F, indoors as ID
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art')); from unfight import settle
 from furn import *
 from wmesh import kit_arrays, bake_ao
 OUT = K.ROOT + '/build/rooms/'; X0, X1, Y0, Y1 = 0.12, 4.88, 0.30, 7.80
@@ -228,15 +229,17 @@ def front(style):
         for a, b in (((x0, z0), (x0 + fw, z1)), ((x1 - fw, z0), (x1, z1)), ((x0 + fw, z1 - fw), (x1 - fw, z1)), ((x0 + fw, z0), (x1 - fw, z0 + fw))): T.box((a[0], y - d / 2, a[1]), (b[0], y + d / 2, b[1]), 0, fr)
         [T.box((x - mw / 2, y - d / 2 + 0.006, z0 + fw), (x + mw / 2, y + d / 2 - 0.004, z1 - fw), 0, fr, skip='zZ') for x in xs]; [T.box((x0 + fw, y - d / 2 + 0.008, z - mw / 2), (x1 - fw, y + d / 2 - 0.006, z + mw / 2), 0, fr, skip='xX') for z in zs]
         if glass: (gm if gm is not None else G).quad((x0 + 0.02, y, z0 + 0.02), (x1 - 0.02, y, z0 + 0.02), (x1 - 0.02, y, z1 - 0.02), (x0 + 0.02, y, z1 - 0.02), GLASSD)
-    def reveal(x0, z0, x1, z1, y0, y1, mt, floor=True):              # the thickness of the wall round an opening
-        M.quad((x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1), mt); M.quad((x1, y1, z0), (x1, y0, z0), (x1, y0, z1), (x1, y1, z1), mt); M.quad((x0, y0, z1), (x0, y1, z1), (x1, y1, z1), (x1, y0, z1), mt)
+    def reveal(x0, z0, x1, z1, y0, y1, mt, floor=True, sides='lr'):              # the thickness of the wall round an opening
+        if 'l' in sides: M.quad((x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1), mt)
+        if 'r' in sides: M.quad((x1, y1, z0), (x1, y0, z0), (x1, y0, z1), (x1, y1, z1), mt)
+        M.quad((x0, y0, z1), (x0, y1, z1), (x1, y1, z1), (x1, y0, z1), mt)
         if floor: M.quad((x0, y1, z0), (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), mt)
     if style == 'glass':
-        for x0, x1 in ((0.28, 1.95), (3.05, 4.72)): reveal(x0, 0.46, x1, 3.24, -0.004, 0.30, ST); frame(M, x0, 0.48, x1, 3.24, 0.08, ALU, zs=(2.55,))
+        for x0, x1, sd in ((0.28, 1.95, 'l'), (3.05, 4.72, 'r')): reveal(x0, 0.46, x1, 3.24, -0.004, 0.30, ST, True, sd); frame(M, x0, 0.48, x1, 3.24, 0.08, ALU, zs=(2.55,))
         for x, s_ in ((1.95, 1), (3.05, -1)): a, b = sorted((x, x + s_ * 0.07)); M.box((a, -0.004, 0), (b, 0.75, 3.24), 0, ALU, skip='zZ')
         M.quad((1.95, 0.75, 3.24), (3.05, 0.75, 3.24), (3.05, 0.0, 3.24), (1.95, 0.0, 3.24), ST); M.quad((1.95, 0.0, 0.004), (3.05, 0.0, 0.004), (3.05, 0.80, 0.004), (1.95, 0.80, 0.004), Mat('#77736b', 0.8, 0, 'concrete')); frame(M, 2.02, 2.3, 2.98, 3.24, 0.75, ALU); frame(Dm, 0, 0.02, 0.96, 2.29, 0, ALU, 0.09, d=0.045, zs=(0.32,), gm=Dg); [rods(Dm, [(0.82, y, 0.85), (0.82, y * 2.6, 0.87), (0.82, y * 2.6, 1.53), (0.82, y, 1.55)], 0.014, CHROME, 10) for y in (-0.03, 0.03)]; hinge = (2.02, 0.75, 1)
     elif style == 'wood':
-        reveal(1.35, 0.82, 4.5, 3.32, -0.004, 0.30, GRN); x0, x1 = 1.35, 4.5; frame(M, x0, 0.82, x1, 3.32, 0.06, GRN, 0.06, 0.05, 0.08, (x0 + 1.05, x0 + 2.1), (2.62,)); [M.box((x0 + i * 0.2625 - 0.009, 0.045, 2.645), (x0 + i * 0.2625 + 0.009, 0.075, 3.26), 0, GRN, skip='zZ') for i in range(1, 12)]; M.box((x0 - 0.03, -0.07, 0.74), (x1 + 0.03, 0.31, 0.82), 0.008, GRN); reveal(0.36, 0.0, 1.28, 3.3, -0.004, 0.30, GRN); frame(M, 0.36, 2.47, 1.28, 3.3, 0.14, GRN); M.quad((0.36, 0.0, 0.006), (1.28, 0.0, 0.006), (1.28, 0.32, 0.006), (0.36, 0.32, 0.006), Mat('#6a665f', 0.7, 0, 'stone'))
+        reveal(1.35, 0.82, 4.5, 3.32, -0.004, 0.30, GRN, False); x0, x1 = 1.35, 4.5; frame(M, x0, 0.82, x1, 3.32, 0.06, GRN, 0.06, 0.05, 0.08, (x0 + 1.05, x0 + 2.1), (2.62,)); [M.box((x0 + i * 0.2625 - 0.009, 0.045, 2.645), (x0 + i * 0.2625 + 0.009, 0.075, 3.26), 0, GRN, skip='zZ') for i in range(1, 12)]; M.box((x0 - 0.03, -0.07, 0.74), (x1 + 0.03, 0.31, 0.82), 0.008, GRN); reveal(0.36, 0.0, 1.28, 3.3, -0.004, 0.30, GRN); frame(M, 0.36, 2.47, 1.28, 3.3, 0.14, GRN); M.quad((0.36, 0.0, 0.006), (1.28, 0.0, 0.006), (1.28, 0.32, 0.006), (0.36, 0.32, 0.006), Mat('#6a665f', 0.7, 0, 'stone'))
         w, h = 0.92, 2.45; Dm.box((0, -0.025, 0.012), (w, 0.025, 0.95), 0.003, GRN); [Dm.box((0.11, y0, 0.14), (w - 0.11, y1, 0.80), 0.012, GRN) for y0, y1 in ((-0.036, -0.02), (0.02, 0.036))]; frame(Dm, 0, 0.95, w, h, 0, GRN, 0.11, d=0.05, gm=Dg); [Dm.sphere(0.03, 10, (w - 0.075, y, 1.02), mat=BRASS) for y in (-0.06, 0.06)]; rod(Dm, (w - 0.075, -0.06, 1.02), (w - 0.075, 0.06, 1.02), 0.012, BRASS, 6); hinge = (0.36, 0.14, 1)
     elif style == 'steel':
         br = Mat('#59463c', 0.88, 0, 'brick'); reveal(0.35, 0.62, 3.35, 3.30, -0.004, 0.30, br); x0, x1 = 0.35, 3.35; frame(M, x0, 0.62, x1, 3.3, 0.10, STL, 0.05, 0.028, 0.05, [x0 + (x1 - x0) * i / 5 for i in range(1, 5)], [0.62 + 2.68 * i / 4 for i in range(1, 4)]); M.box((0.30, -0.08, 0.55), (3.40, 0.31, 0.625), 0, STL); reveal(3.55, 0.0, 4.65, 3.30, -0.004, 0.30, br); frame(M, 3.55, 2.36, 4.65, 3.3, 0.12, STL, 0.06, xs=(4.10,)); M.quad((3.55, 0.0, 0.006), (4.65, 0.0, 0.006), (4.65, 0.32, 0.006), (3.55, 0.32, 0.006), Mat('#6a665f', 0.7, 0, 'stone')); [M.box((x, 0.085, 0), (x + 0.05, 0.155, 2.36), 0, STL, skip='zZ') for x in (3.55, 4.60)]
@@ -258,7 +261,7 @@ def fixed(A, kit=False):
     """Wind the triangles the engine's way; kit colours are stored as square roots"""
     P, N, I = A['P'], A['N'], A['I']; a, b, c = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; g = np.cross(b - a, c - a); ok = np.linalg.norm(g, axis=1) > 1e-9; I = I[ok].copy(); fl = np.einsum('ij,ij->i', g[ok], N[I].sum(1)) > 0; I[fl] = I[fl][:, [0, 2, 1]]; C = np.clip(np.asarray(A['C'], float), 0, 1).copy()
     if kit: C[:, :3] = np.sqrt(C[:, :3])
-    U = np.asarray(A['U'], float); return dict(P=P, N=N, U=U, V=np.asarray(A['W'], float), C=(C * 255 + 0.5).astype('u1'), I=I)
+    P = settle(P, N, I, 0.0015)[0]; U = np.asarray(A['U'], float); return dict(P=P, N=N, U=U, V=np.asarray(A['W'], float), C=(C * 255 + 0.5).astype('u1'), I=I)
 def save(name, surfs, meta):
     """Same format as the city cells: header with offsets, then the numbers"""
     import struct

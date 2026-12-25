@@ -65,7 +65,7 @@ void fragment() {
 		em += street_env(rv, wp, clamp(metres / 45.0, 0.0, 1.0), clamp(dist * 0.02, 0.0, 4.0)) * (coat + (0.92 - coat) * fr) * glass * (0.40 + 0.60 * (1.0 - 0.45 * G.g)) * mix(sky, 1.0, 0.5) * (layer > 6.5 && layer < 7.5 ? vec3(1.0, 0.80, 0.60) : vec3(0.95, 1.0, 1.0));
 		alb = mix(alb, vec3(0.010, 0.013, 0.015), glass); rough = mix(rough, 0.10, glass); n = normalize(mix(n, normalize(N + (Rv * nm.x + Uv * nm.y) * 0.2), glass));
 	}
-	ALBEDO = alb; NORMAL = n; ROUGHNESS = mix(rough, rough * 0.72, g_wet * solid); SPECULAR = mix(0.32, 0.12, glass); METALLIC = 0.0; AO = cav * sky; AO_LIGHT_AFFECT = 0.25;
+	ALBEDO = alb; NORMAL = n; ROUGHNESS = mix(rough, rough * 0.72, g_wet * solid); SPECULAR = mix(0.32, 0.12, glass); METALLIC = 0.0; AO = cav * sky; AO_LIGHT_AFFECT = 0.25; RADIANCE = vec4(g_ah.rgb * sky * solid, 1.0);
 	if (g_night > 0.01) { vec3 far_ = street_light(wp.xz + nw.xz * 5.5).rgb; vec3 l_ = max(L.rgb * smoothstep(9.0, 1.0, metres), far_ * exp(-max(metres - 6.0, 0.0) * 0.13)); em += alb * l_ * g_night * (0.34 + 0.70 * max(dot(n, normalize(N * 0.78 + Uv * 0.62)), 0.0)) * mix(0.70, 1.0, cav) * 1.15; }
 	EMISSION = em; DYN(alb)
 }

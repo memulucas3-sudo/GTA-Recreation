@@ -46,6 +46,12 @@ for i, (bx, tg) in enumerate((((725, 130), (690, 130)), ((-580, -420), (-560, -4
 # the working harbour
 b = blk(-980, 220); pw = b['inner']; base_y = float(H(-980, 220)) + CURB
 MADE['wh'] = SP.warehouse(cell(-1000, 300), (-985.0, 322.0), base_y, 0.0); WHP = sg.box(-1002, 276, -968, 322); b['res'].append(WHP.buffer(9)); poi('warehouse', 'Pell Shed 9', MADE['wh']['centre'], 0.0, **{k: [round(float(v), 2) for v in MADE['wh'][k]] for k in ('front', 'office', 'stairs', 'back')})
+r9 = np.random.default_rng(91); fl9 = lambda x, z: base_y + 0.03      # oil, tyre marks and patches on the floor of the hall
+for q in range(34): a_ = r9.uniform(0, 6.28); w_ = r9.uniform(0.5, 2.6); decal(['stain0', 'stain1', 'stain0', 'scorch'][q % 4], (-985 + r9.uniform(-14.5, 14.5), 299 + r9.uniform(-21, 21)), (math.cos(a_), math.sin(a_)), w_ * r9.uniform(1.0, 1.7), w_, (0.9, 0.85, 0.75), r9.uniform(0.45, 0.95) if q % 4 < 3 else 0.35, fl9, 0.006 + 0.0002 * q)
+for q in range(8):
+    a_ = 1.5708 + r9.uniform(-0.16, 0.16); c_ = np.array([-985 + r9.uniform(-3.4, 3.4), 299 + r9.uniform(-17, 17)]); v_ = np.array([math.cos(a_), math.sin(a_)]); l_ = r9.uniform(3, 9)
+    for o_ in (-0.55, 0.55): decal('skid', c_ + o_ * np.array([-v_[1], v_[0]]), v_, l_, 0.2, (0.8, 0.8, 0.8), r9.uniform(0.35, 0.75), fl9, 0.014)
+for q in range(5): decal('patch', (-985 + r9.uniform(-12, 12), 299 + r9.uniform(-18, 18)), (1, 0), r9.uniform(1.2, 2.8), r9.uniform(1.0, 2.2), (2.6, 2.5, 2.3), 0.55, fl9, 0.004)
 for i, z_ in enumerate((-20.0, 96.0, 176.0)): SP.quaycrane(cell(-1041, z_), -1040.5, z_, float(H(-1041, z_)) + CURB)
 import quay as QY; LADD = QY.quay(cell, hy, decal, prop); SHIPO = CellOut(); SHIP_AT = (-1072.6, 0.0, 115.0); shp = SP.ship(lambda x, z: SHIPO, -1072.6, 40.0, 190.0); MADE['ship'] = shp; poi('ship', 'MV Calder Rose', shp['deck'] if False else shp['bow'], 0.0, gang=[round(float(v), 2) for v in shp['gang']], aft=[round(float(v), 2) for v in shp['aft']], holds=[[round(float(v), 2) for v in h_] for h_ in shp['holds']], bridge=[round(float(v), 2) for v in shp['bridge']])
 def cargo(x, z, y, c, k): SHIPO.props.setdefault('container40', []).append((x, y, z, math.pi / 2, 1.0, *c, k)); SHIPO.cbox((x, y + 1.3, z), (6.1, 1.3, 1.22), math.pi / 2)    # rides with the ship
