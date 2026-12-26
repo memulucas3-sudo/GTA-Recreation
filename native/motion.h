@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 #define MO_API __attribute__((visibility("default")))
-enum { MO_BONES = 33, MO_ACTORS = 128 };
+enum { MO_BONES = 33, MO_ACTORS = 256 };
 // ---- library of clips
 MO_API int   mo_load(const uint8_t *data, int size);                         // 1 = fine
 MO_API int   mo_clips(void);
@@ -25,9 +25,11 @@ MO_API int   mo_clip(int a);
 MO_API int   mo_done(int a);
 MO_API void  mo_match(int a, uint32_t mask, float fade);                      // free movement: the best recorded moment is searched all the time
 MO_API int   mo_mode(int a);                                                  // 0 clip, 1 free movement
-MO_API void  mo_drive(int a, float dt, float gx, float gz, float gyaw, float hmove, float hturn);   // wished velocity and facing -> smooth body movement
+MO_API void  mo_drive(int a, float dt, float gx, float gz, float gyaw, float hmove, float hturn);   // wished velocity and facing -> smooth body movement; hmove/hturn 0 = by itself
 MO_API void  mo_get_drive(int a, float *out);                                 // vx, vz, yaw, turning speed
-MO_API void  mo_body(int a, float x, float y, float z, float yaw, float vx, float vz);              // where the body really is after collisions
+MO_API void  mo_state(int a, float vx, float vz, float yaw);                  // what became of it after collisions
+MO_API void  mo_body(int a, float x, float y, float z, float yaw, float vx, float vz);              // where the body is in the picture that is about to be drawn
+MO_API void  mo_way(int clip, float t, float *out);                           // how far a clip has carried the person after t seconds: x, z, yaw
 MO_API void  mo_feet(int a, float w, float hl, float hr, const float *nl, const float *nr);         // ground under the feet relative to the body; w = how much it counts
 MO_API void  mo_step(int a, float dt);
 MO_API const float *mo_pose(int a);                                           // 33 local rotations (x y z w), hip position, offset of the figure from the body (x, z, yaw)
@@ -42,7 +44,7 @@ MO_API void  mo_gaze(int a, int on, float x, float y, float z);               //
 MO_API void  mo_grip(int a, const float *m12);                                // left wrist relative to the right hand: basis columns, origin
 MO_API void  mo_jolt(int a, float x, float z, float k, int low);
 MO_API void  mo_grab(int a, const float *pose);                               // take over a pose from outside: 33 rotations, hip position in the figure's space
-enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_HANDS, MO_BANK, MO_PITCH, MO_PARAMS };
+enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_HANDS, MO_BANK, MO_PITCH, MO_RATE, MO_ACC, MO_DIP, MO_SWAY, MO_NARROW, MO_CHEST, MO_HEAD, MO_SHOULD, MO_SWING, MO_ABD, MO_ELBOW, MO_PARAMS };
 MO_API int   mo_info(int a, float *out);                                      // for tests: matched row, cost, contacts ...
 #ifdef __cplusplus
 }

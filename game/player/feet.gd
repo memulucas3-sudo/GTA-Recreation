@@ -112,7 +112,19 @@ func _slide(m: Vector3) -> void:
 			if new_: ns.append(q)
 		m = _clip(m, ns); v = _clip(v, ns)
 		if m.length_squared() < 1e-8: break
-	b.global_position = at; b.velocity = v
+	b.global_position = at; b.velocity = v; if ns.size(): wall_t = 0.25
+var wall_t := 0.0
+## What is left of a wish to move when a wall, a car or a thing stands in its way: nobody runs on the spot against a wall
+func open(g: Vector3, dt: float) -> Vector3:
+	wall_t -= dt
+	if wall_t <= 0.0 or g.length_squared() < 0.01: return g
+	_p.from = Transform3D(Basis(), b.global_position); _p.motion = g.normalized() * 0.10; var hit := PhysicsServer3D.body_test_motion(_w.get_rid(), _p, _r) or PhysicsServer3D.body_test_motion(_t.get_rid(), _p, _r)
+	if not hit: return g
+	wall_t = 0.25
+	for k in _r.get_collision_count():
+		var q := _r.get_collision_normal(k); q.y = 0.0
+		if q.length_squared() > 0.3: q = q.normalized(); g -= q * minf(g.dot(q), 0.0)
+	return g if g.length_squared() > 0.5 else Vector3.ZERO
 func _take(fr: Array[Vector3]) -> void:
 	for k in _r.get_collision_count(): var q := _r.get_collision_normal(k); fr.append(q); touched.append([_r.get_collider(k), _r.get_collider_rid(k), _r.get_collision_point(k), q])
 ## What is left of a movement when it may not go into any of these walls

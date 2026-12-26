@@ -337,7 +337,8 @@ func _brawler(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) ->
 		var go := Vector3.ZERO; p.state = Ped.FIGHT; p.want = atan2(d.x, d.z)
 		if l < near - 0.35: go = d.normalized() * -0.95
 		elif p.circle > 0.0: go = Vector3(d.z, 0, -d.x).normalized() * (0.75 if p.look.seed % 2 else -0.75)
-		p.vel = p.vel.lerp(go, 1.0 - exp(-8.0 * dt))
+		if p.core: p.wish = go
+		else: p.vel = p.vel.lerp(go, 1.0 - exp(-8.0 * dt))
 	if cop and f == Game.player and level <= 3 and not Game.player.scary(): return                        # they want to arrest, not to brawl
 	if p.cd > 0.0 or p.hurt_t > 0.0 or l > near + 0.55 or dy > 1.3 or f is Ped and f.state == Ped.DEAD: return
 	if f == Game.player:                                # never more than two at once
@@ -356,7 +357,7 @@ func _brawler(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) ->
 func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> void:
 	var I: Dictionary = Game.arms.INFO[p.gun]; var best: float = {"shotgun": 6.5, "smg": 9.0, "rifle": 15.0, "marksman": 28.0}.get(p.gun, 11.0); var m := p.rig.upper()
 	if p.reload_t > 0.0:
-		p.reload_t -= dt; p.vel *= 0.9
+		p.reload_t -= dt; if not p.core: p.vel *= 0.9
 		if p.reload_t <= 0.0: p.ammo = int(I.mag); m.stop(0.15)
 		return
 	var moving := false
@@ -371,7 +372,8 @@ func _gunner(p: Ped, f: Object, d: Vector3, l: float, v: Vehicle, dt: float) -> 
 		p.state = Ped.CHASE; p.duck = 0.0; p.aim_acc = 0.0; p._steer(p.spot, 4.3 if l > best * 1.6 or p.hp < p.hp0 * 0.5 else 3.0, dt)
 		if m.want > 0.0 and not m.clip.begins_with("hit"): m.play("carry", 0.25) if I.get("two", false) else m.stop(0.25)
 		return
-	p.state = Ped.SHOOT; p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt)); p.want = atan2(d.x, d.z); var a := mid(f); var e := p.chest() + Vector3(0, 0.25, 0); var pitch := atan2(a.y - e.y, maxf(l, 0.5))
+	p.state = Ped.SHOOT; if not p.core: p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt))
+	p.want = atan2(d.x, d.z); var a := mid(f); var e := p.chest() + Vector3(0, 0.25, 0); var pitch := atan2(a.y - e.y, maxf(l, 0.5))
 	if p.duck > 0.0 and p.cd > 0.45: p.aim_acc = 0.0; if m.want > 0.0: m.stop(0.2); return                                       # behind cover between bursts
 	if not p.los:
 		p.aim_acc = 0.0
@@ -416,4 +418,4 @@ func _follow(p: Ped, dt: float) -> void:
 				return
 	elif l > 60.0 and not Game.crowd._seen(p.global_position): p.global_position = P.global_position - Vector3(sin(P.yaw), 0, cos(P.yaw)) * 4.0; p.ground = p.global_position.y
 	if l > 3.4: p._steer(P.global_position - d.normalized() * 2.2, clampf(1.2 + (l - 3.0) * 0.9, 1.3, 5.2), dt)
-	else: p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * dt))
+	elif not p.core: p.vel = p.vel.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * dt))

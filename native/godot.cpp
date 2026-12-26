@@ -35,6 +35,8 @@ static void f_mode(const void *const *a, void *r) { RI = mo_mode(INT(0)); }
 static void f_match(const void *const *a, void *) { mo_match(INT(0), (uint32_t)INT(1), FLT(2)); }
 static void f_drive(const void *const *a, void *r) { mo_drive(INT(0), FLT(1), FLT(2), FLT(3), FLT(4), FLT(5), FLT(6)); float o[4] = { 0, 0, 0, 0 }; mo_get_drive(INT(0), o); for (int k = 0; k < 4; k++) ((float *)r)[k] = o[k]; }
 static void f_body(const void *const *a, void *) { const float *p = VEC(1), *v = VEC(3); mo_body(INT(0), p[0], p[1], p[2], FLT(2), v[0], v[2]); }
+static void f_state(const void *const *a, void *) { const float *v = VEC(1); mo_state(INT(0), v[0], v[2], FLT(2)); }
+static void f_way(const void *const *a, void *r) { mo_way(INT(0), FLT(1), (float *)r); }
 static void f_feet(const void *const *a, void *) { mo_feet(INT(0), FLT(1), FLT(2), FLT(3), VEC(4), VEC(5)); }
 static void f_step(const void *const *a, void *r) { int id = INT(0); mo_step(id, FLT(1)); GDExtensionObjectPtr sk = *(GDExtensionObjectPtr const *)a[2]; if (sk) apply(id, sk, 1); const float *p = mo_pose(id); for (int k = 0; k < 4; k++) ((float *)r)[k] = p ? p[NB * 4 + 3 + k] : 0; }
 static void f_ankle(const void *const *a, void *r) { const float *p = mo_pose(INT(0)); for (int k = 0; k < 3; k++) ((float *)r)[k] = p ? p[NB * 4 + 8 + INT(1) * 3 + k] : 0; }
@@ -52,7 +54,7 @@ static void f_info(const void *const *a, void *r) { float o[16] = { 0 }; mo_info
 static void f_rows(const void *const *, void *r) { RI = mo_rows(); }
 static const Method M[] = {
 	{ "load_moves", f_load, I, 2, { BY, I } }, { "add", f_add, I, 1, { B } }, { "drop", f_drop, NIL, 1, { I } }, { "sex", f_sex, NIL, 2, { I, B } }, { "play", f_play, NIL, 5, { I, I, F, F, B } }, { "pace", f_pace, NIL, 2, { I, F } }, { "seek", f_seek, NIL, 2, { I, F } }, { "time", f_time, F, 1, { I } }, { "length", f_length, F, 1, { I } }, { "clip", f_clip, I, 1, { I } }, { "done", f_done, B, 1, { I } }, { "mode", f_mode, I, 1, { I } },
-	{ "roam", f_match, NIL, 3, { I, I, F } }, { "drive", f_drive, V4, 7, { I, F, F, F, F, F, F } }, { "body", f_body, NIL, 4, { I, V, F, V } }, { "feet", f_feet, NIL, 6, { I, F, F, F, V, V } }, { "step", f_step, V4, 3, { I, F, O } }, { "ankle", f_ankle, V, 2, { I, I } },
+	{ "roam", f_match, NIL, 3, { I, I, F } }, { "drive", f_drive, V4, 7, { I, F, F, F, F, F, F } }, { "body", f_body, NIL, 4, { I, V, F, V } }, { "state", f_state, NIL, 3, { I, V, F } }, { "way", f_way, V, 2, { I, F } }, { "feet", f_feet, NIL, 6, { I, F, F, F, V, V } }, { "step", f_step, V4, 3, { I, F, O } }, { "ankle", f_ankle, V, 2, { I, I } },
 	{ "up_play", f_up_play, NIL, 6, { I, I, F, B, F, B } }, { "up_pose", f_up_pose, NIL, 5, { I, I, F, F, B } }, { "up_stop", f_up_stop, NIL, 2, { I, F } }, { "up_get", f_up_get, F, 2, { I, I } }, { "up_set", f_up_set, NIL, 3, { I, I, F } }, { "put", f_put, NIL, 3, { I, I, F } }, { "gaze", f_gaze, NIL, 3, { I, B, V } }, { "grip", f_grip, NIL, 2, { I, T } }, { "jolt", f_jolt, NIL, 4, { I, V, F, B } }, { "grab", f_grab, NIL, 2, { I, O } }, { "info", f_info, F, 2, { I, I } }, { "rows", f_rows, I, 0, { 0 } },
 };
 enum { NM = sizeof(M) / sizeof(M[0]) };

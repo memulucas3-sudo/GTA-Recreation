@@ -62,10 +62,10 @@ static void glide(f32 &x, f32 &v, f32 &a, f32 vg, f32 half, f32 dt) {           
 }
 // ------------------------------------------------------------------ the library of clips
 struct Clip { i32 first, count; f32 fps; u32 flags; f32 speed, cost; u32 tags; i32 cyc; };
-enum { LOOP = 1, MATCH = 2, MIRROR = 4, STAND = 8 };
+enum { LOOP = 1, MATCH = 2, MIRROR = 4, STAND = 8, IDLE = 16 }; enum : u32 { RUNNING = 1u << 12 };
 static struct { i32 nc, nf, nr; const i32 *par; V3 jt[2][NB], of[2][NB]; f32 sc[2]; V3 curl[NB]; const Clip *c; const f32 *hip, *root; const i16 *q; const u8 *con; } D;
 enum { ROWS = 180000, FT = 28, BOX = 16 };
-static f32 *F; static f32 *Bmin, *Bmax; static i32 *Rc, *Rf; static f32 Fm[FT], Fs[FT]; static i32 rowof[512][2];
+static f32 *F; static f32 *Bmin, *Bmax; static i32 *Rc, *Rf; static f32 Fm[FT], Fs[FT]; static i32 rowof[512][2]; static Q arm_[2][2];                          // how arms hang when nothing happens
 static const i32 SW[NB] = { 0, 1, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20, 21, 22, 23, 24, 7, 8, 9, 10, 11, 12, 13, 14, 15, 29, 30, 31, 32, 25, 26, 27, 28 };
 static u8 heap[ROWS * FT * 4 + (ROWS / BOX + 2) * FT * 8 + ROWS * 8 + 4096] __attribute__((aligned(64))); static size_t used_;
 static void *take(size_t n) { n = (n + 63) & ~(size_t)63; void *p = heap + used_; used_ += n; return used_ <= sizeof(heap) ? p : 0; }
@@ -117,20 +117,22 @@ int mo_load(const u8 *d, int size) {
 	for (i32 e = 0; e < FT; e++) { f32 s = var[GRP[e]] / mx(cnt[GRP[e]], 1); Fs[e] = WGT[e] / mx(s, 1e-4f); }
 	for (i32 r = 0; r < nr; r++) for (i32 e = 0; e < FT; e++) { f32 &x = F[(size_t)r * FT + e]; x = (x - Fm[e]) * Fs[e]; }
 	for (i32 b = 0; b < nr / BOX; b++) for (i32 e = 0; e < FT; e++) { f32 lo = 1e9f, hi = -1e9f; for (i32 r = 0; r < BOX; r++) { f32 x = F[(size_t)(b * BOX + r) * FT + e]; lo = mn(lo, x); hi = mx(hi, x); } Bmin[b * FT + e] = lo; Bmax[b * FT + e] = hi; }
+	for (i32 z = 0; z < 2; z++) arm_[z][0] = arm_[z][1] = q4(0, 0, 0, 1);
+	for (i32 c = 0; c < D.nc; c++) if (D.c[c].flags & STAND) { Q q[NB]; V3 h; sample(D.c[c], 0, 0, q, h, 0); for (i32 z = 0; z < 2; z++) { arm_[z][0] = q[8 + 9 * z]; arm_[z][1] = q[9 + 9 * z]; } break; }
 	return 1;
 }
 int mo_clips(void) { return D.nc; }
 int mo_rows(void) { return D.nr; }
 float mo_length(int c) { return c >= 0 && c < D.nc ? span(D.c[c]) / D.c[c].fps : 0; }
 FI f32 cost(const f32 *q, i32 r, f32 best) { const f32 *f = F + (size_t)r * FT; f32 s = 0; for (i32 e = 0; e < 16; e++) { f32 d = q[e] - f[e]; s += d * d; } if (s >= best) return s; for (i32 e = 16; e < FT; e++) { f32 d = q[e] - f[e]; s += d * d; } return s; }
-static i32 search(const f32 *q, u32 mask, i32 skip, i32 near_, f32 &best) {
-	i32 at = -1; for (i32 c = 0; c < D.nc; c++) {
-		const Clip &C = D.c[c]; if (!(C.tags & mask)) continue;
+static i32 search(const f32 *q, u32 mask, bool fast, bool rest, i32 near_, f32 &best, i32 only = -1) {
+	i32 at = -1; for (i32 c = only < 0 ? 0 : only; c < (only < 0 ? D.nc : only + 1); c++) {
+		const Clip &C = D.c[c]; if (!(C.tags & mask) || ((C.tags & RUNNING) && !fast) || (rest && !(C.flags & STAND)) || (only < 0 && (C.flags & IDLE))) continue;
 		for (i32 m = 0; m < 2; m++) {
 			i32 r0 = rowof[c][m]; if (r0 < 0) continue; i32 n = C.cyc > 0 ? C.cyc : C.count, stop = C.cyc > 0 ? n : n - (i32)(C.fps * 0.25f);
 			for (i32 b = 0; b * BOX < stop; b++) {
 				const f32 *lo = Bmin + (size_t)(r0 / BOX + b) * FT, *hi = Bmax + (size_t)(r0 / BOX + b) * FT; f32 s = C.cost; for (i32 e = 0; e < FT; e++) { f32 d = q[e] - cl(q[e], lo[e], hi[e]); s += d * d; } if (s >= best) continue;
-				for (i32 i = b * BOX; i < stop && i < (b + 1) * BOX; i++) { if (skip == r0 + i) continue; if (near_ >= 0 && r0 + i > near_ - 12 && r0 + i < near_ + 12) continue; f32 k = C.cost + cost(q, r0 + i, best - C.cost); if (k < best) { best = k; at = r0 + i; } }
+				for (i32 i = b * BOX; i < stop && i < (b + 1) * BOX; i++) { if (near_ >= 0 && r0 + i > near_ - 12 && r0 + i < near_ + 12) continue; f32 k = C.cost + cost(q, r0 + i, best - C.cost); if (k < best) { best = k; at = r0 + i; } }
 			}
 		}
 	}
@@ -143,15 +145,15 @@ struct Actor {
 	bool used; i32 fem; i32 mode; i32 clip, mir; f32 t, pace, half; bool fresh;                     // t in frames
 	Q off[NB]; V3 offw[NB], hoff, hoffv; Q base[NB], prev[NB]; V3 hip, phip; f32 pdt;
 	V3 body, bv; f32 byaw; f32 ax, az, ayaw, rvx, rvz, rvy;                                          // body, figure, left-over path speed
-	f32 sx, sz, svx, svz, sax, saz, syaw, sw, gx, gz, gyaw, hm, ht, pgx, pgz; f32 timer, hold; u32 mask; f32 lastcost; i32 hops; f32 rate;
+	f32 svx, svz, sax, saz, syaw, sw, gx, gz, gyaw, hm, ht, pgx, pgz; f32 timer, hold; u32 mask; f32 lastcost; i32 hops; u32 dice; f32 linger, sty; f32 rate, rest, cvx, cvz;
 	Up up; f32 par[MO_PARAMS]; bool gz_on; V3 gzp; f32 gx_, gy_, gvx, gvy; f32 grip[12]; f32 ik; V3 jo, jv, jh, jw; f32 kick, kicku, jaw, slump, lean, twist;
-	Lock lk[2]; f32 gw, gh[2]; V3 gn[2]; f32 foot[2], drop; V3 nrm[2]; f32 bank, pitch; i32 strike; f32 lw[2];
+	Lock lk[2]; f32 gw, gh[2]; V3 gn[2]; f32 foot[2], drop, dip, dipv; V3 nrm[2]; f32 bank, pitch; i32 strike; f32 lw[2];
 	Q out[NB]; f32 res[NB * 4 + 16];
 };
 static Actor A[MO_ACTORS];
 #define OK(a) if (a < 0 || a >= MO_ACTORS || !A[a].used) return
 int mo_new(int fem) {
-	for (i32 i = 0; i < MO_ACTORS; i++) if (!A[i].used) { Actor &a = A[i]; memset(&a, 0, sizeof(a)); a.used = true; a.fem = fem ? 1 : 0; a.clip = -1; a.up.clip = -1; a.up.pclip = -1; a.pace = 1; a.rate = 1; a.mask = 1; a.half = 0.1f; a.par[MO_LOCKS] = 1; a.par[MO_LIFE] = 1; a.nrm[0] = a.nrm[1] = a.gn[0] = a.gn[1] = v3(0, 1, 0); for (i32 b = 0; b < NB; b++) a.off[b] = a.base[b] = a.prev[b] = a.out[b] = q4(0, 0, 0, 1); a.hip = a.phip = D.jt[0][0]; return i; }
+	for (i32 i = 0; i < MO_ACTORS; i++) if (!A[i].used) { Actor &a = A[i]; memset(&a, 0, sizeof(a)); a.used = true; a.fem = fem ? 1 : 0; a.clip = -1; a.up.clip = -1; a.up.pclip = -1; a.pace = 1; a.rate = 1; a.mask = 1; a.half = 0.1f; a.par[MO_LOCKS] = 1; a.par[MO_LIFE] = 0; a.par[MO_RATE] = 1; a.par[MO_ACC] = 1; a.par[MO_SWAY] = 1; a.par[MO_SWING] = 1; a.dice = (u32)i * 2654435761u + 77u; a.linger = 1; a.nrm[0] = a.nrm[1] = a.gn[0] = a.gn[1] = v3(0, 1, 0); for (i32 b = 0; b < NB; b++) a.off[b] = a.base[b] = a.prev[b] = a.out[b] = q4(0, 0, 0, 1); a.hip = a.phip = D.jt[0][0]; return i; }
 	return -1;
 }
 void mo_free(int a) { OK(a); A[a].used = false; }
@@ -175,15 +177,29 @@ f32 mo_time(int i) { if (i < 0 || i >= MO_ACTORS || !A[i].used || A[i].clip < 0)
 int mo_clip(int i) { return i >= 0 && i < MO_ACTORS && A[i].used ? A[i].clip : -1; }
 int mo_mode(int i) { return i >= 0 && i < MO_ACTORS && A[i].used ? A[i].mode : 0; }
 int mo_done(int i) { if (i < 0 || i >= MO_ACTORS || !A[i].used || A[i].clip < 0) return 1; Actor &a = A[i]; const Clip &c = D.c[a.clip]; return a.mode == 0 && !cyclic(c) && a.t >= span(c) - 0.02f * c.fps; }
-void mo_match(int i, u32 mask, f32 fade) { OK(i); Actor &a = A[i]; a.mask = mask; if (a.mode == 1) return; a.mode = 1; a.timer = 0; a.hold = fade; a.svx = a.bv.x; a.svz = a.bv.z; a.sax = a.saz = 0; a.syaw = a.byaw; a.sw = 0; }
+void mo_match(int i, u32 mask, f32 fade) { OK(i); Actor &a = A[i]; if (mask != a.mask) a.timer = 0; a.mask = mask; if (a.mode == 1) return; a.mode = 1; a.timer = 0; a.hold = fade; a.svx = a.bv.x; a.svz = a.bv.z; a.sax = a.saz = 0; a.sw = 0; }
+// Legs can only push so hard: how long a change of speed takes follows from how big it is
+static f32 ease_move(f32 vx, f32 vz, f32 gx, f32 gz, f32 acc) {
+	f32 v = rt(vx * vx + vz * vz), g = rt(gx * gx + gz * gz), dx = gx - vx, dz = gz - vz, d = rt(dx * dx + dz * dz) * 0.51f / acc;
+	if (g < 0.1f) return cl(d / 10.0f, 0.19f, 0.32f); if (v > 0.8f && vx * gx + vz * gz < 0.2f * v * g) return cl(d / 7.0f, 0.22f, 0.55f); return cl(d / 6.5f, 0.20f, 0.42f);
+}
+static f32 ease_turn(f32 v, f32 da) { return cl(0.11f + 0.018f * v + 0.03f * ab(da) + 0.012f * v * ab(da), 0.12f, 0.34f); }
 void mo_drive(int i, f32 dt, f32 gx, f32 gz, f32 gyaw, f32 hm, f32 ht) {
-	OK(i); Actor &a = A[i]; a.gx = gx; a.gz = gz; a.gyaw = gyaw; a.hm = hm; a.ht = ht; f32 x = 0, z = 0; glide(x, a.svx, a.sax, gx, hm, dt); glide(z, a.svz, a.saz, gz, hm, dt); f32 g = a.syaw + wrap(gyaw - a.syaw); spring(a.syaw, a.sw, g, ht, dt); a.syaw = wrap(a.syaw);
+	OK(i); Actor &a = A[i]; f32 k = a.par[MO_ACC]; a.gx = gx; a.gz = gz; a.gyaw = gyaw; f32 e = ease_move(a.svx, a.svz, gx, gz, k), v = rt(a.svx * a.svx + a.svz * a.svz), t = ease_turn(v, wrap(gyaw - a.syaw)) / mx(k, 0.3f); a.hm = hm > 0 ? hm : mx(e, a.hm - 0.30f * dt); if (v > 1.0f && a.svx * gx + a.svz * gz < -0.25f * v * rt(gx * gx + gz * gz)) t = mx(t, cl(e * 0.92f, 0.2f, 0.48f));               // turning right round: brake first, the body comes about as the speed crosses zero
+	a.ht = ht > 0 ? ht : mx(t, a.ht - 0.30f * dt);
+	f32 x = 0, z = 0; glide(x, a.svx, a.sax, gx, a.hm, dt); glide(z, a.svz, a.saz, gz, a.hm, dt); f32 g = a.syaw + wrap(gyaw - a.syaw); spring(a.syaw, a.sw, g, a.ht, dt); a.syaw = wrap(a.syaw);
+	// the body also goes a little towards the figure, so neither has to drag the other along: planted feet stay planted
+	a.cvx = a.cvz = 0; if (a.mode == 1 && dt > 0) { f32 ox = a.ax - a.body.x, oz = a.az - a.body.z, l = rt(ox * ox + oz * oz), s = mn(l * 3.2f, 0.12f + 0.30f * mx(v, rt(gx * gx + gz * gz))); if (l > 0.004f) { a.cvx = ox / l * s; a.cvz = oz / l * s; } }
 }
-void mo_get_drive(int i, f32 *o) { OK(i); Actor &a = A[i]; o[0] = a.svx; o[1] = a.svz; o[2] = a.syaw; o[3] = a.sw; }
+void mo_get_drive(int i, f32 *o) { OK(i); Actor &a = A[i]; o[0] = a.svx + a.cvx; o[1] = a.svz + a.cvz; o[2] = a.syaw; o[3] = a.sw; }
+void mo_state(int i, f32 vx, f32 vz, f32 yaw) {
+	OK(i); Actor &a = A[i]; vx -= a.cvx; vz -= a.cvz; f32 dvx = vx - a.svx, dvz = vz - a.svz; if (dvx * dvx + dvz * dvz > 0.0025f) { a.svx = vx; a.svz = vz; a.sax *= 0.5f; a.saz *= 0.5f; } if (ab(wrap(yaw - a.syaw)) > 0.002f) a.syaw = yaw;
+}
 void mo_body(int i, f32 x, f32 y, f32 z, f32 yaw, f32 vx, f32 vz) {
-	OK(i); Actor &a = A[i]; f32 jx = x - a.body.x, jz = z - a.body.z; if (jx * jx + jz * jz > 4.0f || ab(y - a.body.y) > 3.0f) { a.ax = x; a.az = z; a.ayaw = yaw; for (i32 s = 0; s < 2; s++) { a.lk[s].lock = a.lk[s].state = false; a.lk[s].off = a.lk[s].offv = v3(0, 0, 0); } a.fresh = a.fresh || jx * jx + jz * jz > 100.0f; }      // was put somewhere else
-	a.body = v3(x, y, z); a.byaw = yaw; f32 dvx = vx - a.svx, dvz = vz - a.svz; if (dvx * dvx + dvz * dvz > 0.0025f) { a.svx = vx; a.svz = vz; f32 k = 0.5f; a.sax *= k; a.saz *= k; } a.bv = v3(vx, 0, vz); if (ab(wrap(yaw - a.syaw)) > 0.02f) a.syaw = yaw;
+	OK(i); Actor &a = A[i]; f32 jx = x - a.body.x, jz = z - a.body.z; if (jx * jx + jz * jz > 4.0f || ab(y - a.body.y) > 3.0f) { a.ax = x; a.az = z; a.ayaw = yaw; for (i32 s = 0; s < 2; s++) { a.lk[s].lock = a.lk[s].state = false; a.lk[s].off = a.lk[s].offv = v3(0, 0, 0); a.lk[s].target = v3(1e9f, 0, 0); } a.fresh = a.fresh || jx * jx + jz * jz > 100.0f; }      // was put somewhere else
+	a.body = v3(x, y, z); a.byaw = yaw; a.bv = v3(vx, 0, vz);
 }
+void mo_way(int c, f32 t, f32 *o) { o[0] = o[1] = o[2] = 0; if (c < 0 || c >= D.nc) return; V3 h; Clip k = D.c[c]; k.cyc = 0; k.flags &= ~(u32)LOOP; f32 r[3], r0[3]; sample(k, 0, 0, 0, h, r0); sample(k, t * k.fps, 0, 0, h, r); for (i32 e = 0; e < 3; e++) o[e] = r[e] - r0[e]; }
 void mo_feet(int i, f32 w, f32 hl, f32 hr, const f32 *nl, const f32 *nr) { OK(i); Actor &a = A[i]; a.gw = w; a.gh[0] = hl; a.gh[1] = hr; a.gn[0] = v3(nl[0], nl[1], nl[2]); a.gn[1] = v3(nr[0], nr[1], nr[2]); }
 // ---- on top
 void mo_up_play(int i, int clip, f32 fade, int lock, f32 pace, int restart) {
@@ -197,7 +213,7 @@ void mo_up_pose(int i, int clip, f32 x, f32 fade, int lock) {
 void mo_up_stop(int i, f32 fade) { OK(i); A[i].up.want = 0; A[i].up.fade = fade; }
 f32 mo_up_get(int i, int k) { if (i < 0 || i >= MO_ACTORS || !A[i].used) return 0; Up &u = A[i].up; switch (k) { case 0: return u.w; case 1: return u.want; case 2: return (f32)u.clip; case 3: return u.clip < 0 ? 0 : u.t / D.c[u.clip].fps; case 4: return u.w < 0.01f || u.clip < 0 || (!u.sweep && !cyclic(D.c[u.clip]) && u.t >= span(D.c[u.clip]) - 0.02f * D.c[u.clip].fps) ? 1.0f : 0.0f; } return 0; }
 void mo_up_set(int i, int k, f32 v) { OK(i); Up &u = A[i].up; if (k == 0) u.w = v; else if (k == 3 && u.clip >= 0) u.t = v * D.c[u.clip].fps; else if (k == 5) u.pace = v; }
-void mo_set(int i, int k, f32 v) { OK(i); if (k >= 0 && k < MO_PARAMS) A[i].par[k] = v; if (k == MO_KICK) A[i].kick = v; if (k == MO_KICKUP) A[i].kicku = v; }
+void mo_set(int i, int k, f32 v) { OK(i); if (k >= 0 && k < MO_PARAMS) A[i].par[k] = v; if (k == MO_KICK) A[i].kick = v; if (k == MO_KICKUP) A[i].kicku = v; if (k == MO_DIP) A[i].dipv -= v; }
 void mo_gaze(int i, int on, f32 x, f32 y, f32 z) { OK(i); A[i].gz_on = on != 0; A[i].gzp = v3(x, y, z); }
 void mo_grip(int i, const f32 *m) { OK(i); for (i32 k = 0; k < 12; k++) A[i].grip[k] = m[k]; }
 void mo_jolt(int i, f32 x, f32 z, f32 k, int low) { OK(i); Actor &a = A[i]; V3 r = v3(z, x * 0.9f, -x * 0.7f) * k; if (low) { a.jv = a.jv + r * 5.0f; a.jw = a.jw + v3(-r.x * 6, r.y * 4, r.z * 4); } else { a.jw = a.jw + r * 15.0f; a.jv = a.jv + r * 5.5f; } }
@@ -218,11 +234,15 @@ static void query(Actor &a, f32 *q) {
 	q[27] = 0;
 }
 static void match(Actor &a, f32 dt) {
-	const Clip *c = a.clip >= 0 ? &D.c[a.clip] : 0; bool in = c && a.hold < 0 && rowof[a.clip][a.mir] >= 0; bool end = !in || (!cyclic(*c) && a.t >= span(*c) - 2.0f); a.timer -= dt;
+	f32 v2 = a.svx * a.svx + a.svz * a.svz, g2 = a.gx * a.gx + a.gz * a.gz; bool fast = v2 > 4.0f || g2 > 4.0f; a.rest = g2 < 0.01f && v2 < 0.02f && ab(wrap(a.gyaw - a.syaw)) < 0.15f ? a.rest + dt : 0; bool rest = a.rest > 0.45f;
+	const Clip *c = a.clip >= 0 ? &D.c[a.clip] : 0; bool in = c && a.hold < 0 && rowof[a.clip][a.mir] >= 0 && (c->tags & a.mask) && !(rest && !(c->flags & (STAND | IDLE))); bool end = !in || (!cyclic(*c) && a.t >= span(*c) - 2.0f); a.timer -= dt;
 	f32 ch = (a.gx - a.pgx) * (a.gx - a.pgx) + (a.gz - a.pgz) * (a.gz - a.pgz); bool jump = ch > 0.8f; if (jump) { a.pgx = a.gx; a.pgz = a.gz; } else if (a.timer <= 0) { a.pgx = a.gx; a.pgz = a.gz; }
-	if (a.timer > 0 && !end && !jump) return; f32 q[FT]; query(a, q); f32 best = 1e9f; i32 cur = -1;
-	if (!end) { f32 f = a.t, n = span(*c); if (cyclic(*c)) f -= fl(f / n) * n; cur = rowof[a.clip][a.mir] + (i32)(cl(f, 0, n - 1) + 0.5f); best = cost(q, cur, 1e9f) + c->cost; a.lastcost = best; best *= jump ? 0.98f : 0.92f; }
-	i32 r = search(q, a.mask, -1, cur, best); a.timer = 0.13f; if (r < 0) return; i32 nc = Rc[r] >> 1, nm = Rc[r] & 1; const Clip &C = D.c[nc]; f32 h = a.hold >= 0 ? mx(a.hold * 0.42f, 0.0f) : 0.095f; a.hold = -1; a.lastcost = best; a.hops++; if (a.clip < 0) a.fresh = true;
+	// whoever stands for a while shifts his weight, looks about, takes half a step: a long take of somebody waiting, left to run
+	bool idle = c && (c->flags & IDLE), wait = a.par[MO_LIFE] > 0 && a.rest > a.par[MO_LIFE] * a.linger; if (idle && a.rest > 0 && !end) return;
+	if (a.timer > 0 && !end && !jump && !(wait && !idle)) return; f32 q[FT]; query(a, q); f32 best = 1e9f; i32 cur = -1, only = -1;
+	if (wait) { a.dice = a.dice * 1664525u + 1013904223u; i32 k = 0; for (i32 z = 0; z < D.nc; z++) if ((D.c[z].flags & IDLE) && (D.c[z].tags & a.mask)) k++; if (k) { k = (i32)((a.dice >> 16) % (u32)k); for (i32 z = 0; z < D.nc; z++) if ((D.c[z].flags & IDLE) && (D.c[z].tags & a.mask) && k-- == 0) { only = z; break; } } a.linger = 0.5f + ((a.dice >> 8) & 255) / 170.0f; }
+	if (!end && only < 0) { f32 f = a.t, n = span(*c); if (cyclic(*c)) f -= fl(f / n) * n; cur = rowof[a.clip][a.mir] + (i32)(cl(f, 0, n - 1) + 0.5f); best = cost(q, cur, 1e9f) + c->cost; a.lastcost = best; best *= jump ? 0.98f : 0.92f; }
+	i32 r = search(q, a.mask, fast, rest && only < 0, cur, best, only); a.timer = 0.13f; if (r < 0) return; i32 nc = Rc[r] >> 1, nm = Rc[r] & 1; const Clip &C = D.c[nc]; f32 h = a.hold >= 0 ? mx(a.hold * 0.42f, 0.0f) : rest ? 0.17f : 0.095f; a.hold = -1; a.lastcost = best; a.hops++; if (a.clip < 0) a.fresh = true;
 	f32 dx, dz, dy, ex_, ez, ey; if (c) { f32 w = mn(a.t, (f32)(c->count - 2)); travel(*c, w, w + 1, a.mir, dx, dz, dy); dx *= c->fps; dz *= c->fps; dy *= c->fps; } else dx = dz = dy = 0; travel(C, (f32)Rf[r], (f32)Rf[r] + 1, nm, ex_, ez, ey); a.rvx += dx - ex_ * C.fps; a.rvz += dz - ez * C.fps; a.rvy += dy - ey * C.fps;
 	take_over(a, C, (f32)Rf[r], nm, h); a.clip = nc; a.mir = nm; a.t = (f32)Rf[r];
 }
@@ -236,18 +256,18 @@ static void feet(Actor &a, f32 dt, Q *G, V3 *P, Q *L, u8 con) {
 	f32 s_ = sn(a.ayaw), o_ = cs(a.ayaw), kg = 1 - damp(0.032f, dt); a.strike = 0; f32 tallest = 0;
 	for (i32 s = 0; s < 2; s++) { f32 want = a.gw > 0 ? cl(a.gh[s], -0.42f, 0.42f) * a.gw : 0; a.foot[s] += (want - a.foot[s]) * kg; a.nrm[s] = nz(lerp(a.nrm[s], a.gw > 0 ? a.gn[s] : v3(0, 1, 0), kg)); }
 	V3 tw[2]; for (i32 s = 0; s < 2; s++) {
-		Lock &l = a.lk[s]; f32 rest = D.jt[a.fem][28 + 4 * s].y; V3 w = v3(to[s].x * o_ + to[s].z * s_ + a.ax, to[s].y + a.foot[s], -to[s].x * s_ + to[s].z * o_ + a.az); bool on = ((con >> s) & 1) && a.par[MO_LOCKS] > 0.5f; f32 hl = 0.10f;
-		if (dt <= 0) { l.pos = l.target = w; tw[s] = w; continue; }
+		Lock &l = a.lk[s]; if (a.sty > 0.01f) to[s].x -= (s ? -1.0f : 1.0f) * a.par[MO_NARROW] * a.sty; f32 rest = D.jt[a.fem][28 + 4 * s].y; V3 w = v3(to[s].x * o_ + to[s].z * s_ + a.ax, to[s].y + a.foot[s], -to[s].x * s_ + to[s].z * o_ + a.az); bool on = ((con >> s) & 1) && a.par[MO_LOCKS] > 0.5f; f32 hl = 0.10f;
+		if (dt <= 0 || l.target.x > 1e8f) { l.pos = l.target = w; l.off = l.offv = v3(0, 0, 0); l.lock = false; tw[s] = w; continue; }
 		V3 v = (w - l.target) * (1.0f / dt); f32 vl = len(v); if (vl > 12) v = v * (12 / vl); l.target = w; decay(l.off, l.offv, hl, dt); l.pos = (l.lock ? l.point : w) + l.off; bool far = l.lock && len(l.point - w) > 0.17f;
 		if (on && !l.state) { l.lock = true; l.point = l.pos; l.point.y = mn(l.pos.y, rest + 0.05f + a.foot[s]); l.off = l.pos - l.point; l.offv = v3(0, 0, 0); a.strike |= 1 << s; }
 		else if ((l.lock && !on) || far) { l.lock = false; l.off = l.pos - w; l.offv = v * -1.0f; f32 ol = len(l.offv); if (ol > 3) l.offv = l.offv * (3 / ol); }
 		l.state = on; tw[s] = l.pos; f32 b = l.lock ? 1.0f : 0.0f; a.lw[s] += (b - a.lw[s]) * (1 - damp(0.05f, dt));
 	}
-	f32 low = mn(mn(a.foot[0], a.foot[1]), 0); a.drop += (low - a.drop) * (1 - damp(0.055f, dt)); (void)tallest;
-	V3 t2[2], a2[2]; Q f2[2]; f32 need = 0; V3 hipw = P[0]; hipw.y += a.drop;
+	f32 low = mn(mn(a.foot[0], a.foot[1]), 0); a.drop += (low - a.drop) * (1 - damp(0.055f, dt)); (void)tallest; spring(a.dip, a.dipv, 0, 0.12f, dt); a.dip = cl(a.dip, -0.34f, 0.05f);
+	V3 t2[2], a2[2]; Q f2[2]; f32 need = 0; V3 hipw = P[0]; hipw.y += a.drop + a.dip;
 	for (i32 s = 0; s < 2; s++) {                                                             // back into the figure's space
 		f32 x = tw[s].x - a.ax, z = tw[s].z - a.az; t2[s] = v3(x * o_ - z * s_, tw[s].y, x * s_ + z * o_); f32 up = cl(1 - (to[s].y - D.jt[a.fem][28 + 4 * s].y) / 0.20f, 0, 1); V3 n = a.nrm[s]; n = v3(n.x * o_ - n.z * s_, n.y, n.x * s_ + n.z * o_); Q tilt = arc(v3(0, 1, 0), nz(lerp(v3(0, 1, 0), n, up))); f2[s] = nq(tilt * fr[s]); a2[s] = t2[s] - rot(f2[s], of[28 + 4 * s]);
-		f32 sole = mn(a2[s].y - a.foot[s] - D.jt[a.fem][27 + 4 * s].y + 0.012f, t2[s].y - a.foot[s] - D.jt[a.fem][28 + 4 * s].y + 0.004f); if (sole < 0) a2[s].y -= sole;                      // no sole in the ground
+		f32 sole = mn(a2[s].y - a.foot[s] - D.jt[a.fem][27 + 4 * s].y + 0.012f, t2[s].y - a.foot[s] - D.jt[a.fem][28 + 4 * s].y + 0.004f); if (sole < 0 && a.par[MO_LOCKS] > 0.5f) a2[s].y -= sole;                      // no sole in the ground
 		i32 b = 25 + 4 * s; V3 S = hipw + rot(G[0], of[b]); f32 L_ = len(of[b + 1]) + len(of[b + 2]); V3 d = a2[s] - S; f32 hz = d.x * d.x + d.z * d.z, m = L_ * 0.997f; if (a.lw[s] > 0.3f && hz < m * m) { f32 h = rt(m * m - hz); need = mx(need, (-d.y - h) * a.lw[s]); }
 	}
 	hipw.y -= mn(need, 0.10f); V3 sh = hipw - P[0]; for (i32 b = 0; b < NB; b++) P[b] = P[b] + sh;
@@ -259,15 +279,15 @@ static void feet(Actor &a, f32 dt, Q *G, V3 *P, Q *L, u8 con) {
 void mo_step(int i, f32 dt) {
 	OK(i); Actor &a = A[i]; if (dt < 0) return; if (a.mode == 1) match(a, dt); if (a.clip < 0) return; const Clip &c = D.c[a.clip]; f32 k = D.sc[a.fem];
 	// ---- time and path
-	f32 f0 = a.t;
+	f32 f0 = a.t, dc = dt * a.par[MO_RATE];
 	if (a.mode == 1) {
 		f32 w = mn(f0, (f32)(c.count - 2)), dx, dz, dy; travel(c, mx(w - 2, 0), mn(w + 3, (f32)(c.count - 1)), a.mir, dx, dz, dy); f32 T = (mn(w + 3, (f32)(c.count - 1)) - mx(w - 2, 0)) / c.fps, v = rt(dx * dx + dz * dz) / mx(T, 1e-3f) * k, u = rt(a.svx * a.svx + a.svz * a.svz), r = 1; if (v > 0.5f && u > 0.4f) r = cl(u / v, 0.82f, 1.32f); a.rate += (r - a.rate) * (1 - damp(0.08f, dt));
-		f32 f1 = f0 + dt * c.fps * a.rate; f32 n = span(c); if (!cyclic(c)) f1 = mn(f1, n); travel(c, f0, f1, a.mir, dx, dz, dy); f32 e = damp(0.10f, dt); dx = dx * k + a.rvx * dt * k; dz = dz * k + a.rvz * dt * k; dy += a.rvy * dt; a.rvx *= e; a.rvz *= e; a.rvy *= e;
+		f32 f1 = f0 + dc * c.fps * a.rate; f32 n = span(c); if (!cyclic(c)) f1 = mn(f1, n); travel(c, f0, f1, a.mir, dx, dz, dy); f32 e = damp(0.10f, dt); dx = dx * k + a.rvx * dt * k; dz = dz * k + a.rvz * dt * k; dy += a.rvy * dt; a.rvx *= e; a.rvz *= e; a.rvy *= e;
 		f32 s = sn(a.ayaw), o = cs(a.ayaw); a.ax += dx * o + dz * s; a.az += -dx * s + dz * o; a.ayaw = wrap(a.ayaw + dy); if (cyclic(c) && f1 >= n) f1 -= n; a.t = f1;
-		f32 gx = a.body.x - a.ax, gz = a.body.z - a.az, g = rt(gx * gx + gz * gz), m = g * (1 - damp(0.12f, dt)); m = mn(m, 0.45f * u * dt + 0.0006f); if (g > 1e-5f) { a.ax += gx / g * m; a.az += gz / g * m; g -= m; } if (g > 0.16f) { gx = a.body.x - a.ax; gz = a.body.z - a.az; f32 q = 1 - 0.16f / rt(gx * gx + gz * gz); a.ax += gx * q; a.az += gz * q; }
-		f32 t = wrap(a.syaw - a.ayaw), y = t * (1 - damp(0.14f, dt)), lim = (0.5f * ab(a.sw) + 0.12f + 0.35f * mn(u, 2.0f)) * dt; y = cl(y, -lim, lim); a.ayaw = wrap(a.ayaw + y); t = wrap(a.syaw - a.ayaw); if (ab(t) > 1.25f) a.ayaw = wrap(a.syaw - (t > 0 ? 1.25f : -1.25f));
+		f32 gx = a.body.x - a.ax, gz = a.body.z - a.az, g = rt(gx * gx + gz * gz), m = g * (1 - damp(0.12f, dt)); m = mn(m, 0.45f * u * dt + 0.0006f); if (g > 1e-5f) { a.ax += gx / g * m; a.az += gz / g * m; g -= m; } f32 far = 0.16f + 0.05f * mn(u, 2.0f); if (g > far) { gx = a.body.x - a.ax; gz = a.body.z - a.az; f32 q = 1 - far / rt(gx * gx + gz * gz); a.ax += gx * q; a.az += gz * q; }
+		f32 t = wrap(a.syaw - a.ayaw), y = t * (1 - damp(0.14f, dt)), lim = (0.5f * ab(a.sw) + 0.12f + 0.35f * mn(u, 2.0f)) * dt; y = cl(y, -lim, lim); a.ayaw = wrap(a.ayaw + y); t = wrap(a.syaw - a.ayaw); f32 most = a.up.lock && a.up.want > 0.5f ? 0.75f : 1.25f; if (ab(t) > most) a.ayaw = wrap(a.syaw - (t > 0 ? most : -most));
 	} else {
-		a.t = f0 + dt * c.fps * a.pace; f32 n = span(c); if (cyclic(c)) { if (a.t >= n) a.t -= n * fl(a.t / n); } else a.t = cl(a.t, 0, n); a.rvx = a.rvz = a.rvy = 0;
+		a.t = f0 + dc * c.fps * a.pace; f32 n = span(c); if (cyclic(c)) { if (a.t >= n) a.t -= n * fl(a.t / n); } else a.t = cl(a.t, 0, n); a.rvx = a.rvz = a.rvy = 0;
 		f32 gx = a.body.x - a.ax, gz = a.body.z - a.az, e = damp(0.09f, dt), g = rt(gx * gx + gz * gz); if (g > 0.35f) e *= 0.35f / g; a.ax = a.body.x - gx * e; a.az = a.body.z - gz * e; a.ayaw = wrap(a.byaw - wrap(a.byaw - a.ayaw) * e);
 	}
 	// ---- the recorded pose with what is left of the one before
@@ -275,14 +295,21 @@ void mo_step(int i, f32 dt) {
 	{ f32 y = 2.0f * LN2 / (a.half + 1e-5f), e = ex(-y * dt); for (i32 b = 0; b < NB; b++) { V3 x = lg(a.off[b]), &v = a.offw[b]; if (dot(x, x) + dot(v, v) < 1e-9f) { a.base[b] = q[b]; a.off[b] = q4(0, 0, 0, 1); v = v3(0, 0, 0); continue; } V3 j = v + x * y; x = (x + j * dt) * e; v = (v - j * (y * dt)) * e; a.off[b] = xp(x); a.base[b] = nq(a.off[b] * q[b]); } decay(a.hoff, a.hoffv, a.half, dt); a.hip = h + a.hoff; }
 	if (a.fresh) { a.fresh = false; for (i32 b = 0; b < NB; b++) { a.base[b] = a.prev[b] = q[b]; a.off[b] = q4(0, 0, 0, 1); a.offw[b] = v3(0, 0, 0); } a.hip = a.phip = h; a.hoff = a.hoffv = v3(0, 0, 0); }
 	Q L[NB], G[NB]; V3 P[NB]; for (i32 b = 0; b < NB; b++) L[b] = a.base[b]; V3 hip = a.hip * k;
+	// ---- the way somebody carries himself: hips, back, shoulders, how far the arms swing
+	{ f32 on = a.mode == 1 || c.speed > 0.05f || (c.flags & (STAND | IDLE)) ? 1.0f : 0.0f; a.sty += (on - a.sty) * (1 - damp(0.15f, dt)); f32 w = a.sty; const f32 *p = a.par;
+		if (w > 0.01f) {
+			f32 g = (p[MO_SWAY] - 1) * w; if (ab(g) > 0.01f) { V3 up_ = rot(L[0], v3(0, 1, 0)), fw = rot(L[0], v3(0, 0, 1)); f32 rl = -at2(up_.x, up_.y), yw = at2(fw.x, fw.z); Q d = axis(v3(0, 1, 0), cl(yw * g * 0.6f, -0.2f, 0.2f)) * axis(v3(0, 0, 1), cl(rl * g, -0.16f, 0.16f)); Q was = L[0]; L[0] = nq(d * L[0]); L[1] = nq(inv(L[0]) * was * L[1]); }
+			f32 ch = p[MO_CHEST] * w, hd = p[MO_HEAD] * w, sh = p[MO_SHOULD] * w; if (ab(ch) > 0.002f) { Q s = axis(v3(1, 0, 0), ch / 3); L[1] = s * L[1]; L[2] = s * L[2]; L[3] = s * L[3]; } if (ab(hd) > 0.002f) { L[4] = axis(v3(1, 0, 0), hd * 0.6f) * L[4]; L[5] = axis(v3(1, 0, 0), hd * 0.4f) * L[5]; }
+			for (i32 z = 0; z < 2; z++) { i32 b = 7 + 9 * z; f32 m = z ? -1.0f : 1.0f; if (ab(sh) > 0.002f) L[b] = axis(v3(0, 1, 0), m * sh) * L[b]; f32 sw = 1 + (p[MO_SWING] - 1) * w; if (ab(sw - 1) > 0.01f) { L[b + 1] = arm_[z][0] * nq(xp(lg(pos(inv(arm_[z][0]) * L[b + 1])) * sw)); L[b + 2] = arm_[z][1] * nq(xp(lg(pos(inv(arm_[z][1]) * L[b + 2])) * mn(sw, 1.15f))); }
+				f32 ad = p[MO_ABD] * w, el = p[MO_ELBOW] * w; if (ab(ad) > 0.002f) L[b + 1] = axis(v3(0, 0, 1), m * ad) * L[b + 1]; if (ab(el) > 0.002f) { V3 ax_ = rot(inv(L[b + 2]), v3(1, 0, 0)); L[b + 2] = L[b + 2] * axis(ax_, -el); } } } }
 	// ---- the body leans into curves and speed changes over its feet
 	{ f32 e = 1 - damp(0.09f, dt); a.bank += (a.par[MO_BANK] - a.bank) * e; a.pitch += (a.par[MO_PITCH] - a.pitch) * e; if (ab(a.bank) + ab(a.pitch) > 1e-3f) { Q t = axis(v3(0, 0, 1), -a.bank) * axis(v3(1, 0, 0), a.pitch); hip = rot(t, hip); L[0] = nq(nlerp(q4(0, 0, 0, 1), t, 0.8f) * L[0]); Q s = axis(v3(1, 0, 0), a.pitch * 0.25f); L[2] = nq(s * L[2]); L[4] = nq(axis(v3(1, 0, 0), -a.pitch * 0.5f) * axis(v3(0, 0, 1), a.bank * 0.5f) * L[4]); } }
 	// ---- arms, back and head may do something of their own
 	Up &u = a.up; { f32 s = dt / mx(u.fade, 0.01f); u.w = u.w < u.want ? mn(u.w + s, u.want) : mx(u.w - s, u.want); }
 	if (u.w > 0.001f && u.clip >= 0) {
-		const Clip &C = D.c[u.clip]; if (!u.sweep) { u.t += dt * C.fps * u.pace; if (!cyclic(C)) u.t = mn(u.t, span(C)); else if (u.t >= span(C)) u.t -= span(C); } Q s[NB], p[NB]; V3 hh; sample(C, u.t, 0, s, hh, 0);
+		const Clip &C = D.c[u.clip]; if (!u.sweep) { u.t += dc * C.fps * u.pace; if (!cyclic(C)) u.t = mn(u.t, span(C)); else if (u.t >= span(C)) u.t -= span(C); } Q s[NB], p[NB]; V3 hh; sample(C, u.t, 0, s, hh, 0);
 		if (u.pclip >= 0) { u.pw -= dt / u.pfade; if (u.pw <= 0) u.pclip = -1; else { const Clip &O = D.c[u.pclip]; u.pt += u.sweep ? 0 : dt * O.fps; sample(O, u.pt, 0, p, hh, 0); f32 e = sm(u.pw); for (i32 b = 0; b < 25; b++) s[b] = slerp(s[b], p[b], e); } }
-		f32 e = sm(u.w); for (i32 b = 1; b < 25; b++) { if (b == 6) continue; Q r = s[b]; if (b == 1 && u.lock) r = nq(inv(L[0]) * s[0] * r); L[b] = e < 0.999f ? slerp(L[b], r, e) : r; }
+		f32 e = sm(u.w), off_ = cl(wrap(a.byaw - a.ayaw), -1.0f, 1.0f); for (i32 b = 1; b < 25; b++) { if (b == 6) continue; Q r = s[b]; if (b == 1 && u.lock) r = nq(inv(L[0]) * axis(v3(0, 1, 0), off_) * s[0] * r); L[b] = e < 0.999f ? slerp(L[b], r, e) : r; }
 		a.kick *= damp(0.05f, dt); a.kicku *= damp(0.077f, dt); if (a.kick > 0.002f || a.kicku > 0.002f) { L[3] = axis(v3(1, 0, 0), -a.kick * 0.10f) * L[3]; L[18] = axis(v3(1, 0, 0), -a.kicku * 0.28f) * L[18]; }
 	} else if (u.want < 0.5f) { u.clip = -1; u.pclip = -1; }
 	a.twist += (a.par[MO_TWIST] - a.twist) * (1 - damp(0.05f, dt)); if (ab(a.twist) * u.w > 0.01f) for (i32 b = 1; b < 4; b++) L[b] = axis(v3(0, 1, 0), a.twist * u.w / 3) * L[b];

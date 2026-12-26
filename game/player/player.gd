@@ -37,7 +37,7 @@ func _physics_process(dt: float) -> void:
 		solid_in -= 1
 		if solid_in == 0 and state in [FOOT, SWIM, SCENE] and not down: cs.disabled = false
 	if input == null: return
-	if state != FOOT and rig and rig.get_parent() == self and (lean_ != Vector2.ZERO or rig.mod and rig.mod.legs > 0.0): lean_ = Vector2.ZERO; turn = 0.0; rig.rotation = Vector3.ZERO; rig.upper().plant(1.0, false, 0.0)
+	if state != FOOT and rig and rig.core == null and rig.get_parent() == self and (lean_ != Vector2.ZERO or rig.mod and rig.mod.legs > 0.0): lean_ = Vector2.ZERO; turn = 0.0; rig.rotation = Vector3.ZERO; rig.upper().plant(1.0, false, 0.0)
 	if state in [FOOT, SWIM]: _foot(dt)
 	elif state == CAR: _drive(dt)
 	elif state == RIDE: global_position = car.global_position if car else global_position
@@ -58,7 +58,11 @@ func _foot(dt: float) -> void:
 	if Game.arms and Game.arms.INFO[gun].kind in ["melee", "throw"]: aiming = false
 	guard = pad_aim and (gun == "fist" or Game.arms != null and Game.arms.INFO[gun].kind == "melee") and act == "" and feet.on and stamina > 4.0
 	var sprint := input.is_down("run") and stamina > 1.0 and mag > 0.5 and not aiming and not crouch; var top := 0.0
-	if mag > 0.05: top = 6.1 if sprint else lerpf(1.1, 3.5, clampf((mag - 0.25) / 0.6, 0, 1))
+	if mag > 0.05:
+		if rig.core:                                           # a walk or a jog: nobody moves at the speeds in between
+			if mag > (0.56 if jogs else 0.64) != jogs: jogs = not jogs
+			top = 5.8 if sprint else (lerpf(2.9, 3.6, clampf((mag - 0.6) / 0.35, 0, 1)) if jogs else lerpf(0.9, 1.6, clampf((mag - 0.15) / 0.45, 0, 1)))
+		else: top = 6.1 if sprint else lerpf(1.1, 3.5, clampf((mag - 0.25) / 0.6, 0, 1))
 	if aiming: top = minf(top, 1.9)
 	if guard: top = minf(top, 1.2)
 	if crouch: top = minf(top, 1.5)
@@ -90,8 +94,13 @@ func _foot(dt: float) -> void:
 	if input.take("car"): try_enter()
 	lp = global_position
 ## Legs have weight: the body turns first and walks where it faces, speed is built up and has to be braked away again
-var turn := 0.0; var push_t := 0.0; var speed_ := 0.0
+var turn := 0.0; var push_t := 0.0; var speed_ := 0.0; var jogs := false; var lift0 := 0.0
 func _go(dt: float, hv: Vector3, dir: Vector3, mag: float, top: float, own: bool) -> Vector3:
+	if rig.core:
+		var g := feet.open(dir.normalized() * top, dt) if mag > 0.05 else Vector3.ZERO; var to := cam.yaw if aiming and cam else (want if own else ((atan2(g.x, g.z) if g else atan2(dir.x, dir.z)) if mag > 0.05 else yaw))
+		rig.state(hv, yaw); var q := rig.drive(dt, g, to); turn = q.w
+		if not own: yaw = q.z; want = to
+		return Vector3(q.x, 0.0, q.y)
 	var sp := hv.length()
 	if own:                                             # sidestepping: the eyes stay on something else
 		turn = 0.0; return hv.move_toward(dir.normalized() * top if mag > 0.05 else Vector3.ZERO, (12.0 if mag > 0.05 else 15.0) * dt)
@@ -146,6 +155,7 @@ func _land() -> void:
 		if v > 7.0: Game.audio.at("drop", global_position, -6.0); Game.audio.cry(self, "ugh", 0.8)
 var lean_ := Vector2.ZERO; var pace_ := 0.0
 func _anim_foot(dt: float, hv: Vector3) -> void:
+	if rig.core: _anim_core(dt, hv); return
 	lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); rig.position.y = lift; var u := rig.upper(); var sky := air > 0.12 or not feet.on and rig.clip in ["jump", "leap"]; var on := not sky; var f := Vector3(sin(yaw), 0, cos(yaw)); var a := (hv.dot(f) - pace_) / maxf(dt, 0.001); pace_ = hv.dot(f)
 	var tip := Vector2(clampf(a * 0.013, -0.13, 0.12) + clampf(speed - 3.0, 0.0, 3.0) * 0.016, clampf(turn * speed * 0.0105, -0.20, 0.20)) if on and mo == "" and act == "" else Vector2.ZERO; lean_ = lean_.lerp(tip, 1.0 - exp(-8.0 * dt)); rig.rotation = Vector3(lean_.x, 0, -lean_.y); u.plant(dt, on and mo == "" and act != "roll", global_position.y + rig.position.y)
 	if act_t > 0.0:
@@ -174,6 +184,34 @@ func _anim_foot(dt: float, hv: Vector3) -> void:
 	elif armed_long() and act == "": u.play("carry", 0.25, false)
 	elif phone_up: u.play("phone", 0.3, false)
 	elif u.clip in ["aimp", "raimp", "tubep", "carry", "phone", "block"] or u.done(): u.stop(0.22)
+	if rig.lod == 0 and lock == null and cam and not aiming: var q := cam.global_position - cam.global_basis.z * 14.0; u.gaze = q if (Basis(Vector3.UP, -yaw) * (q - eye())).z > 0 and speed < 1.0 else Vector3.INF
+	else: u.gaze = Vector3.INF
+## The same on the motion core: it knows where the body is and wants to go, and finds the steps for it
+func _anim_core(dt: float, hv: Vector3) -> void:
+	lift0 = lift; lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); var u := rig.upper(); var sky := air > 0.12 or not feet.on and rig.clip in ["jump", "leap"]; var on := not sky
+	u.plant(dt, on and act != "roll", global_position.y + lift); rig.core.put(rig.k, Moves.BANK, clampf(turn * speed * 0.009, -0.16, 0.16) if on and mo == "" and act == "" and speed > 1.8 else 0.0)
+	if act_t > 0.0:
+		act_t -= dt
+		if act_t <= 0.0: act = ""; mo = ""
+	if act in ["roll", "land"] or (act != "" and act_t > 0.0): pass
+	elif sky:
+		if not (rig.clip in ["jump", "leap"]) or rig.done(): rig.play("fall", 0.25)
+	elif aiming and speed > 0.3:
+		var l := Basis(Vector3.UP, -yaw) * hv; var c := "walk"
+		if absf(l.x) > absf(l.z) * 1.2: c = "left" if l.x > 0 else "right"
+		elif l.z < 0: c = "back"
+		rig.stride(c, speed, 0.2)
+	elif aiming: rig.play("crouch" if crouch else "idle", 0.2)
+	elif crouch and speed > 0.25: rig.stride("sneak", speed, 0.2)
+	elif crouch: rig.play("crouch", 0.25)
+	elif speed < 0.3 and fight_t > 0.0 and gun in ["fist", "bat"]: rig.play("fight" if gun == "fist" else "bat_ready", 0.25)
+	else: rig.roam(Moves.MEN)
+	if aiming: var p := clampf(cam.pitch / deg_to_rad(55.0), -1, 1); u.pose(Arms.pose_of(gun), p, 0.12)
+	elif reload_t > 0.0 or swing.size() or throwing > 0.0: pass
+	elif guard: u.play("block", 0.09, false)
+	elif armed_long() and act == "": u.play("carry", 0.25, false)
+	elif phone_up: u.play("phone", 0.3, false)
+	elif u.clip in ["aimp", "raimp", "tubep", "carry", "phone", "block"] or u.clip != "" and u.done(): u.stop(0.22)
 	if rig.lod == 0 and lock == null and cam and not aiming: var q := cam.global_position - cam.global_basis.z * 14.0; u.gaze = q if (Basis(Vector3.UP, -yaw) * (q - eye())).z > 0 and speed < 1.0 else Vector3.INF
 	else: u.gaze = Vector3.INF
 func armed_long() -> bool: return gun_out() and Game.arms.INFO[gun].get("two", false)
@@ -456,7 +494,7 @@ func _open(v: Vehicle) -> void:
 ## Somebody is sitting there. They get dragged out by the jacket; off a bike they get a boot.
 func _haul(v: Vehicle) -> void:
 	var c: RoadCar = v.brain; var p: Ped = Game.crowd.spawn(c.look, v.door_spot(0)); victim = p; var y := v.global_rotation.y; Game.traffic.abandon(c); _empty(v); var bike := v.kind == "bike"
-	p.state = Ped.SCENE; p.act_t = 30.0; p.keep = true; p.yaw = y; p.want = y; p.rotation.y = y; p.cs.disabled = true; p.vel = Vector3.ZERO; p.remove_child(p.rig); v.vis.add_child(p.rig); p.rig.transform = Transform3D(Basis(), v.seat(0)); p.rig.play("bike" if bike else "drive", 0.0, 1.0, true); p.rig.ap.advance(0.0); p.say("carjack", true)
+	p.state = Ped.SCENE; p.act_t = 30.0; p.keep = true; p.yaw = y; p.want = y; p.rotation.y = y; p.cs.disabled = true; p.vel = Vector3.ZERO; p.remove_child(p.rig); v.vis.add_child(p.rig); p.rig.transform = Transform3D(Basis(), v.seat(0)); p.rig.play("bike" if bike else "drive", 0.0, 1.0, true); p.rig.pose(); p.say("carjack", true)
 	if Game.law: Game.law.crime("carjack", v.global_position, p)
 	mutter("jack", 0.6)
 	if seat_i == 1 and not bike: _fling(v, -v.global_basis.z * 1.5); act = "in"; v.set_door(1, 1.05); _board(v); return        # the driver's door is against a wall
@@ -664,6 +702,9 @@ func _process(dt: float) -> void:
 	if wet > 0.0 and state != SWIM: wet = maxf(wet - dt * 0.02, 0.0)
 	if rig.wounds.size() and hp > max_hp * 0.9: rig.heal()
 	var d := cam.global_position.distance_to(rig.global_position) if cam else 3.0; rig.set_lod(0 if d < 16.0 else 1)
-	if state == CAR: rig.ap.advance(dt); rig.mod.step(dt)
+	if rig.core and rig.get_parent() == self and not rig.held:
+		var g := get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), velocity)
+		if state == FOOT or state == ENTER: rig.position.y = lerpf(lift0, lift, Engine.get_physics_interpolation_fraction())
+	if state == CAR: rig.advance(dt)
 	elif state != DEADS or ragd != null: rig.advance(dt)
 	RenderingServer.global_shader_parameter_set("g_player", Vector4(global_position.x, global_position.y, global_position.z, 0.75 if not seated() else 1.6))

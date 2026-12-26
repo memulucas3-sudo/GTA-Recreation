@@ -271,9 +271,15 @@ func _feet() -> void:
 		if n < 4 and q.rig and q.rig.lod <= 1 and q.global_position.distance_squared_to(ear) < 144.0: n += 1; _foot(q, q.rig, q.global_position, 0.42)
 	if feet.size() > 40: feet.clear()
 func _foot(who: Object, r: Rig, p: Vector3, k: float) -> void:
+	if r.core:                                                       # the core says when a foot really lands
+		var hit := r.strike; r.strike = 0
+		var v: float = who.velocity.length() if who is Player else who.vel.length()
+		if hit == 0 or v < 0.4: return
+		step(p, k * clampf(0.35 + v * 0.22, 0.3, 1.35)); if Game.fx: Game.fx.sole(who, p, who.yaw, hit & 1 == 1)
+		return
 	var c := r.clip; var i := who.get_instance_id()
 	if c == "" or not Rig.info.has(c) or float(Rig.info[c][0]) < 0.3 or not Rig.info[c][4] or c in ["swim", "tread", "crawl"]: feet.erase(i); return
-	var L: float = maxf(r.ap.current_animation_length, 0.1); var s := floori(r.ap.current_animation_position / L * 2.0 + 0.04)
+	var s := floori(r.along() * 2.0 + 0.04)
 	if feet.get(i, -9) != s: var first := not feet.has(i); feet[i] = s; if not first: var v: float = float(Rig.info[c][0]) * r.pace; step(p, k * clampf(0.35 + v * 0.22, 0.3, 1.35)); if Game.fx: Game.fx.sole(who, p, who.yaw, s % 2 == 0)
 # ------------------------------------------------------------------ voices
 class Vox:

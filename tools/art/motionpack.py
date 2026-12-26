@@ -4,7 +4,7 @@ import sys, struct, json, os, numpy as np, mocap
 from mocap import *
 from scipy.ndimage import median_filter, gaussian_filter1d as gf, binary_closing, binary_opening
 from multiprocessing import Pool
-F60 = 60; LOOPF, MATCHF, MIRF, STANDF = 1, 2, 4, 8
+F60 = 60; LOOPF, MATCHF, MIRF, STANDF, IDLEF = 1, 2, 4, 8, 16
 OUT = ROOT + '/game/art/people/motion.bin'; CACHE = ROOT + '/build/people/moves'; os.makedirs(CACHE, exist_ok=True)
 TOE_Y = J[BI['toe_l']][1]; ANK_Y = J[BI['foot_l']][1]
 # ------------------------------------------------------------------ path of the figure over the ground
@@ -60,7 +60,7 @@ HANG = dict(index1=22, index2=30, grip1=32, grip2=42, thumb=10)
 if __name__ == '__main__' and '--stance' in sys.argv:
     c = Clip(stance().G[None], stance().P[None]); stick({'stance side': c}, '/tmp/claude-0/s/204506615364/scratchpad/stance.png', n=1); print(c.joints()[0][[BI[k] for k in ('uarm_l', 'farm_l', 'hand_l', 'foot_l', 'toe_l')]].round(3))
 # ------------------------------------------------------------------ takes: name, from, to (seconds), who uses it, how
-MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE = (1 << i for i in range(12))
+MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE, RUN = (1 << i for i in range(13))          # RUN on top of the others: only while somebody runs or is about to
 SUBJ = {}                                                       # performer -> standing frames that tell how he wears his markers
 def neutral(sub):
     """How this performer stands: mean rotation of every bone (facing +z) over moments of quiet standing, and how far his hips are in front of his ankles"""
@@ -96,8 +96,15 @@ def posture(c, sub, k=1.0):
 def legs_to(c, A0):
     Q = c.joints()
     for q in 'lr': th, ca, fo = BI['thigh_' + q], BI['calf_' + q], BI['foot_' + q]; c.G[:, th], c.G[:, ca] = reach_ik(c.G, Q[:, th], A0[q], th, ca, fo, None)
+def live(c):
+    """some recordings stand dead still at an end, in the middle of a stride: the stretch in which somebody really moves"""
+    m = np.abs(np.diff(c.joints(), axis=0)).max((1, 2)) * 60 > 0.004; w = np.where(m)[0]
+    if len(w) == 0: return 0, c.T
+    i, j = w[0], w[-1] + 1; return (i + 5 if i > 3 else 0), (j - 6 if j < c.T - 4 else c.T)
 def take(n, a=0, b=None, tilt=1.0):
-    mocap.FPS = 60; c = retarget(n, a, b, hands=1.0); sub = n.split('_')[0]; posture(c, sub, tilt); c.ground(4); Q = c.joints(); v = np.linalg.norm(np.gradient(gf(c.P, 6, axis=0)[:, [0, 2]], axis=0), axis=1) * 60; on = contacts_(Q, v); plant_feet(c, on); return c, on
+    mocap.FPS = 60; c = retarget(n, a, b, hands=1.0); i, j = live(c)
+    if j - i < c.T: c = retarget(n, a + i / 60, a + j / 60, hands=1.0)
+    sub = n.split('_')[0]; posture(c, sub, tilt); c.ground(4); Q = c.joints(); v = np.linalg.norm(np.gradient(gf(c.P, 6, axis=0)[:, [0, 2]], axis=0), axis=1) * 60; on = contacts_(Q, v); plant_feet(c, on); return c, on
 def contacts_(Q, v, fps=60):
     r = []
     for s in 'lr':
@@ -125,10 +132,11 @@ def curls():
         for b in ('thumb', 'index1', 'index2', 'grip1', 'grip2'): A[BI[f'{b}_{s}']] = ax
     return A
 def write(E_, path=OUT):
-    nf = sum(len(e['con']) for e in E_); o = [struct.pack('<4i', 0x31564f4d, NB, len(E_), nf), np.array(PAR, '<i4').tobytes(), J.astype('<f4').tobytes(), JF.astype('<f4').tobytes(), curls().astype('<f4').tobytes()]; f = 0
-    for e in E_: n = len(e['con']); o.append(struct.pack('<iifIffIi', f, n, e['fps'], e['flags'], e['speed'], e['cost'], e['tags'], e['cyc'])); f += n
-    for k in ('hip', 'root', 'q', 'con'): o += [e[k].tobytes() for e in E_]
-    b = b''.join(o); j = json.dumps(dict(clips=[{k: e[k] for k in ('name', 'speed', 'dir', 'pace', 'hit', 'reach', 'tags', 'cyc', 'fps') if k in e} for e in E_])).encode(); b += b'\0' * (-len(b) % 4); open(path, 'wb').write(b + j + struct.pack('<I', len(j)) + b'MOVJ'); print(len(E_), 'clips', nf, 'frames', round(len(b) / 1e6, 2), 'MB')
+    own = [e for e in E_ if 'share' not in e]; at = {}; nf = sum(len(e['con']) for e in own); o = [struct.pack('<4i', 0x31564f4d, NB, len(E_), nf), np.array(PAR, '<i4').tobytes(), J.astype('<f4').tobytes(), JF.astype('<f4').tobytes(), curls().astype('<f4').tobytes()]; f = 0
+    for e in own: at[id(e['con'])] = f; f += len(e['con'])
+    for e in E_: o.append(struct.pack('<iifIffIi', at[id(e['con'])], len(e['con']), e['fps'], e['flags'], e['speed'], e['cost'], e['tags'], e['cyc']))
+    for k in ('hip', 'root', 'q', 'con'): o += [e[k].tobytes() for e in own]
+    b = b''.join(o); j = json.dumps(dict(clips=[{**{k: e[k] for k in ('name', 'speed', 'dir', 'pace', 'hit', 'reach', 'tags', 'cyc', 'fps') if k in e}, 'loop': 1 if e['flags'] & LOOPF else 0} for e in E_])).encode(); b += b'\0' * (-len(b) % 4); open(path, 'wb').write(b + j + struct.pack('<I', len(j)) + b'MOVJ'); print(len(E_), 'clips', nf, 'frames', round(len(b) / 1e6, 2), 'MB')
 def clip30(name, c, loop=None, tags=0, fps=30, flags=0, cost=0.0, **k):
     """a finished clip in place; loop=None finds out by itself whether it comes back to its start"""
     L = c.local(); e = np.degrees(Rot.from_matrix((np.swapaxes(L[0], 1, 2) @ L[-1])).magnitude()).max(); lp = e < 6 if loop is None else loop; Q = c.joints(); on = np.zeros((c.T, 2), bool)
@@ -142,23 +150,47 @@ def job(t):
     try: n, a, b, tags, flags = t[:5]; c, on = take(n, a, b); return entry(t[5] if len(t) > 5 else n, c, on, tags, flags, trim=(3, 3)), None
     except Exception: import traceback; return None, t[0] + ' ' + traceback.format_exc()[-400:]
 R = lambda s, a, b: [f'{s}_{i:02d}' for i in range(a, b + 1)]
-WALKS = ['104_02', '104_19', '104_22', '104_27', '104_35', '104_39', '105_29', '105_57', '105_62', '105_17', '105_22'] + R(16, 11, 34) + R(69, 20, 33) + ['69_16', '69_17', '69_18', '69_19', '16_47', '16_58']
-RUNS = ['104_01', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
+# clips made by hand (Mesh2Motion, CC0): acting, blows, falls, climbing, weapons; the name in the game starts with m_
+HAND = '''angry chest-open clapping climb-ladder climbup-1m-rm confused consume crawl-rm death-a death-b death-c death-d defend dizzy dodge-back dodge-left dodge-right fighting-idle fighting-left-jab fighting-right-jab
+fixing-kneeling freefall greeting grenade-throw hammering head-nod hit-chest hit-head hit-knockback idle-foldarms idle-hurt idle-listening idle-rail idle-talking idle-talkingphone insult interact jump-start jump-air jump-land jump-running
+kick-front kick-side kick-roundhouse kneel knock land-three-point laytoidle ledge-climb-up ledge-hang open-door overhandthrow pick-up pickup-table pistol-reload pistol-idle pistol-aim-neutral punch-cross punch-jab push reject
+rifle-idle rifle-reload roll salute sit-ground-idle sitting-enter sitting-exit sitting-idle sitting-talking swim-fwd swim-idle texting-walk throw-ball tired-hunched victory weapon-draw yes driving'''.split()
+IDLES = ['40_10', '40_11', '137_28', '113_21', '111_28']                     # people waiting: weight shifts, half steps, looking about
+SIDES = R(69, 34, 67) + ['143_39', '143_40', '127_13', '127_14'] + R(40, 2, 3)          # backwards and sideways while looking elsewhere: aiming, guarding, squaring up
+WALKS = ['104_02', '104_19', '104_22', '104_27', '104_35', '104_39', '105_29', '105_57', '105_62', '105_17', '105_22'] + R(16, 11, 34) + R(69, 20, 33) + ['69_13', '69_16', '69_17', '69_18', '69_19', '16_47', '16_58', '113_22', '113_09', '38_04@0-40']
+RUNS = ['104_01', '143_42', '143_01', '143_02', '143_03', '77_12', '77_13', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
+FAST = {'143_42': (1.25, 1.5), '77_10': (1.2, 1.4), '38_04': (1.3,), '113_22': (1.3, 1.6), '113_09': (1.3,), '104_30': (1.25,), '104_31': (1.25,), '69_16': (1.4,), '69_17': (1.4,), '69_18': (1.4,), '69_19': (1.4,), '69_13': (1.4,), '104_56': (1.2,), '104_57': (1.2,), '127_17': (1.2,), '127_18': (1.2,)}
+def slim(e):
+    """walking needs no 60 pictures a second: every other one"""
+    if e['fps'] != 60 or 'share' in e: return e
+    return {**e, 'q': e['q'][::2].copy(), 'hip': e['hip'][::2].copy(), 'root': e['root'][::2].copy(), 'con': e['con'][::2].copy(), 'fps': 30}
+def quicker(E_):
+    """the same take performed quicker: shares its frames, only the clock runs faster"""
+    r = []
+    for e in E_:
+        for k in FAST.get(e['name'], ()): r.append({**e, 'name': '%s*%d' % (e['name'], round(k * 100)), 'fps': e['fps'] * k, 'share': e['name'], 'cost': e['cost'] + 0.25})
+    return r
+def span_(n):
+    if '@' not in n: return n, 0, None
+    a, b = n.split('@'); b = b.split('-'); return a, float(b[0]), float(b[1]) if len(b) > 1 else None
 def stances(c, name, tags, cost=0.0):
     """one way of standing with the feet in several places, so that whoever comes to a halt finds one that needs no shuffling"""
     r = []
     for i, (f, w) in enumerate(((0, 0), (0.09, 0.0), (-0.09, 0.0), (0.17, 0.02), (-0.17, 0.02), (0, 0.07), (0, -0.05))):
         d = c.copy(); Q = d.joints(); A0 = {}
         for q, sx in (('l', 1), ('r', -1)): A0[q] = Q[:, BI['foot_' + q]] + np.array([sx * w / 2, 0, sx * f / 2])
-        d.P[:, 1] -= 0.004 + abs(f) * 0.05; legs_to(d, A0); e = clip30(f'{name}{i}', d, True, tags, flags=MATCHF | MIRF | STANDF, cost=cost); r.append(e)
+        L_ = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); rise = 9.0            # stand up straight: the longer leg nearly stretched
+        for q in 'lr': h = Q[:, BI['thigh_' + q]] - A0[q]; rise = min(rise, float((np.sqrt((0.9925 * L_) ** 2 - h[:, 0] ** 2 - h[:, 2] ** 2) - h[:, 1]).min()))
+        d.P[:, 1] += rise; legs_to(d, A0); e = clip30(f'{name}{i}', d, True, tags, flags=MATCHF | MIRF | STANDF, cost=cost); r.append(e)
     return r
 if __name__ == '__main__' and '--men' in sys.argv:
     import m2m
-    T_ = [(n, 0, None, MEN, MATCHF | MIRF) for n in WALKS + RUNS]
-    with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1)
-    for e, x in Rr:
+    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES]
+    with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1); Hr = p.map(job_m, HAND, chunksize=4)
+    for e, x in Rr + Hr:
         if x: print(x[-300:])
-    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); write([e for e, x in Rr if e] + stances(c, 'stand', MEN, -0.2) + old_clips(), OUT)
+    HC = [{**e, 'name': 'm_' + e['name']} for e, x in Hr if e]
+    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL, -0.2) + HC + old_clips(), OUT)
 if __name__ == '__main__' and '--test' in sys.argv:
     k = sys.argv.index('--test'); MM = [x[2:] for x in sys.argv[k + 1:] if x.startswith('m:')]; T_ = [(x.split('@')[0], *(map(float, x.split('@')[1].split('-')) if '@' in x else (0, None)), MEN, MATCHF | MIRF) for x in sys.argv[k + 1:] if not x.startswith('m:')]
     subs = sorted({t[0].split('_')[0] for t in T_})

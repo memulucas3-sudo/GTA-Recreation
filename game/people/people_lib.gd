@@ -32,6 +32,10 @@ static func poll() -> void:
 		if not WorkerThreadPool.is_task_completed(_task): return
 		_take()
 	if _wish.size(): _job = _wish.pop_front(); var j := _job; _task = WorkerThreadPool.add_task(func() -> void: j[3] = _sew(j[1], j[2]))
+## The game is closing: nothing may still be sewn when the graphics go away
+static func finish() -> void:
+	_wish.clear(); if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
+	_job = []; _cache.clear(); _used.clear()
 static func _take() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task); _task = -1; if _job.size() and _job[3] != null: _store(_job[0], _job[3])
 	_job = []

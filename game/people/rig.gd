@@ -1,15 +1,25 @@
 class_name Rig extends Node3D
-## An animated person. The base layer plays whole-body clips; an optional upper layer takes over spine, arms and head
-## (aiming, reloading, phoning) while the legs keep walking. Also turns the head towards things and moves the jaw.
+## An animated person. Movement comes from the motion core (Moves.core, native/motion.cpp): whole recorded walks, starts, stops and
+## turns are searched for the moment that fits best, feet stay where they were put down, every change carries its momentum along.
+## Whole-body clips play on the same core; an upper layer takes over spine, arms and head (aiming, phoning) while the legs go on.
+## Without the core (library missing) a plain animation player does the same job with fewer means.
 const SOLE := 0.025
 const UPPER := [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
 static var lib: AnimationLibrary
 static var info: Dictionary
 static var skel: Dictionary
 static var ways: Dictionary
+var core: Object; var k := -1; var held := false; var strike := 0; var off := Vector3.ZERO; var stands := false; var stood := false; var melting := false; var firm := true; var firm_ := true
+## clips without ground under the feet: nothing is planted there
+const LOOSE := ["sit", "sit_b", "sit_phone", "drive", "wheel", "ride", "bike", "bars", "get_in", "get_in_r", "get_out", "get_out_r", "jack_v", "jack_a", "swim", "tread", "ladder", "climb", "jump", "leap", "fall", "roll", "lie_back", "lie_hurt", "crawl", "up_back", "up_front"]
 var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []
 static func setup() -> void:
-	if lib == null: lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel"); ways = lib.get_meta("ways", {})
+	if lib: return
+	lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel"); ways = lib.get_meta("ways", {}); info["move"] = [0.0, 0.0, 1.0, 1.0, true, 0.0, 0.0]
+	if Moves.setup():
+		for i in Moves.list.size():
+			var c: Dictionary = Moves.list[i]
+			if not info.has(c.name): info[c.name] = [float(c.get("speed", 0.0)), float(c.get("dir", 0.0)), 1.0, Moves.core.length(i), int(c.get("loop", 0)) == 1, float(c.get("hit", 0.0)), float(c.get("reach", 0.0))]
 static func skeleton(fem: bool) -> Skeleton3D:
 	var s := Skeleton3D.new(); var P: Array = skel.f if fem else skel.m; var n: Array = skel.names
 	for i in n.size(): s.add_bone(n[i])
@@ -27,8 +37,12 @@ static func skin(fem: bool) -> Skin:
 	return _skins[fem]
 ## look = {parts: [...], col: [skin, hair, top, bot, ext]}; faces = blend shapes for close-ups
 func _init(lk := {}, faces := false) -> void:
-	setup(); fine = faces
+	setup(); fine = faces; core = Moves.core
+	if core: k = core.add(false); if k < 0: core = null
+	if core: physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF          # moved picture by picture, not tick by tick
 	if lk.size(): dress(lk)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and core and k >= 0: core.drop(k); k = -1
 func dress(lk: Dictionary) -> void:
 	look = lk; parts = lk.parts; var fem := false
 	if wounds.size() and mi: heal()
@@ -36,16 +50,22 @@ func dress(lk: Dictionary) -> void:
 	if sk == null or fem != female:
 		if sk: sk.queue_free(); remove_child(sk)
 		female = fem; sk = skeleton(fem); sk.name = "Skel"; sk.position.y = SOLE; sk.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if false else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE; add_child(sk); mi = MeshInstance3D.new(); mi.name = "Body"; mi.skin = skin(fem); sk.add_child(mi); mi.skeleton = NodePath(".."); mi.custom_aabb = AABB(Vector3(-1.1, -0.9, -1.1), Vector3(2.2, 3.0, 2.2)); mi.layers = 1 | 4
-		if ap == null: ap = AnimationPlayer.new(); ap.add_animation_library("", lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; ap.playback_default_blend_time = 0.22; add_child(ap)
-		ap.root_node = NodePath(".."); mod = null
-		if clip: var c := clip; clip = ""; play(c, 0.0)
+		if core: core.sex(k, fem)
+		else:
+			if ap == null: ap = AnimationPlayer.new(); ap.add_animation_library("", lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; ap.playback_default_blend_time = 0.22; add_child(ap)
+			ap.root_node = NodePath("..")
+		if mod and mod.core == null: mod = null
+		if clip and clip != "move": var c := clip; clip = ""; play(c, 0.0)
 	meshes = PeopleLib.compose(parts, fine); var l := maxi(lod, 0); lod = -1; set_lod(l); var ns := ["i_skin", "i_hair", "i_top", "i_bot", "i_ext"]
 	for i in mini(lk.col.size(), 5): if lk.col[i] is Color or str(lk.col[i]) != "": mi.set_instance_shader_parameter(ns[i], Color(lk.col[i]))
+	bear()
 func set_lod(l: int) -> void:
 	l = clampi(l, 0, meshes.size() - 1)
 	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
+	if core == null and not lib.has_animation(c): c = "walk" if speed_of(c) > 0.3 else "idle"
 	pace = speed * float(info[c][2])
+	if core: held = false; clip = c; firm = not c in LOOSE; core.play(k, Moves.id[c], fade, pace, restart); return
 	if c == clip and not restart: return
 	var ph := -1.0
 	if not restart and clip in GAIT and c in GAIT and ap.current_animation_length > 0.1: ph = ap.current_animation_position / ap.current_animation_length
@@ -53,7 +73,18 @@ func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
 	if restart: ap.seek(0.0)
 	elif ph >= 0.0: ap.seek(ph * ap.current_animation_length)                    # every gait starts on the left foot, so they change into each other in step
 ## Playback rate so that feet match a ground speed (m/s)
-func stride(c: String, v: float, fade := 0.22) -> void: play(c, fade); var s := float(info[c][0]) * sk.motion_scale; pace = float(info[c][2]) * (clampf(v / s, 0.55, 1.75) if s > 0.1 else 1.0)
+func stride(c: String, v: float, fade := 0.22) -> void:
+	play(c, fade); var s := float(info[c][0]) * sk.motion_scale; pace = float(info[c][2]) * (clampf(v / s, 0.55, 1.75) if s > 0.1 else 1.0)
+	if core: core.pace(k, pace)
+## Free movement: from now on the core looks for the recorded moment that fits what drive() and state() say. style = Moves.MEN, ...
+func roam(style: int, fade := 0.25) -> void:
+	held = false; clip = "move"; pace = 1.0; firm = true; core.roam(k, style, fade)
+## One physics step of movement: wished velocity and facing -> what a body can really do. Returns velocity x, z, facing, turning speed
+func drive(dt: float, v: Vector3, facing: float) -> Vector4: return core.drive(k, dt, v.x, v.z, facing, 0.0, 0.0)
+## What became of it after collisions
+func state(v: Vector3, y: float) -> void: core.state(k, v, y)
+## Where the body stands in the picture about to be drawn (before advance). The figure may be a hand's breadth ahead or behind: feet do not slide
+func stand(p: Vector3, y: float, v: Vector3) -> void: stands = true; core.body(k, p, y, v)
 static func length(c: String) -> float: return float(info[c][3])
 static func speed_of(c: String) -> float: return float(info[c][0])
 const GAIT := ["walk", "walk_f", "walk_b", "walk_c", "walk_quick", "walk_old", "walk_drunk", "walk_hurt", "walk_phone", "gutwalk", "jog", "run", "sprint", "back", "left", "right", "sneak"]
@@ -62,7 +93,9 @@ static func hit_at(c: String) -> float: return float(info[c][5])
 static func reach(c: String) -> float: return float(info[c][6])
 ## How far a clip has carried the person after t seconds of the recording: x to the left, y ahead
 static func way_at(c: String, t_: float) -> Vector2:
-	if not ways.has(c): return Vector2.ZERO
+	if not ways.has(c):
+		if Moves.core and Moves.id.has(c): var q: Vector3 = Moves.core.way(Moves.id[c], t_); return Vector2(q.x, q.y)
+		return Vector2.ZERO
 	var w: PackedVector2Array = ways[c]; var x := clampf(t_ * 30.0, 0.0, w.size() - 1.0); var i := int(x); return w[i].lerp(w[mini(i + 1, w.size() - 1)], x - i)
 ## The step the clip takes between two moments (seconds of real time since it began), in world space for somebody facing y
 func way_step(c: String, t0: float, t1: float, y: float) -> Vector3:
@@ -70,19 +103,64 @@ func way_step(c: String, t0: float, t1: float, y: float) -> Vector3:
 ## Holds the picture for an instant when a blow lands
 var stop_t := 0.0
 func stop(t: float) -> void: stop_t = maxf(stop_t, t)
-func done() -> bool: return not ap.is_playing() or (not info[clip][4] and ap.current_animation_position >= ap.current_animation_length - 0.02)
-func seek(t: float) -> void: ap.seek(t, true)
+func done() -> bool:
+	if core: return held or core.done(k)
+	return not ap.is_playing() or (not info[clip][4] and ap.current_animation_position >= ap.current_animation_length - 0.02)
+func seek(t: float) -> void:
+	if core: core.seek(k, t)
+	else: ap.seek(t, true)
+## Nothing moves the bones any more: somebody else (a falling body) has them now
+func halt(c := "lie_back") -> void:
+	held = true; clip = c
+	if ap: ap.stop(true)
+## The pose of this moment at once
+func pose() -> void:
+	if core: held = false; core.step(k, 0.0, sk)
+	else: ap.advance(0.0)
+## 0..1 through a clip that is under way
+func along() -> float:
+	if core: return core.time(k) / maxf(core.length(core.clip(k)), 0.01)
+	return ap.current_animation_position / maxf(ap.current_animation_length, 0.1)
 func upper() -> RigMod:
-	if mod == null: mod = RigMod.new(); mod.rig = self; sk.add_child(mod); mod.build()
+	if mod == null:
+		mod = RigMod.new(); mod.rig = self; mod.core = core; mod.k = k
+		if core: add_child(mod, false, Node.INTERNAL_MODE_BACK)
+		else: sk.add_child(mod); mod.build()
 	return mod
 ## every = animate on every n-th call only (distant people)
 func advance(dt: float, every := 1) -> void:
+	if core: _advance(dt, every); return
 	if stop_t > 0.0: stop_t -= dt; if mod: mod.spring(dt); return
 	acc += dt; tick += 1
 	if wounds.size(): _bleed(dt)
 	if tick % every: return
 	var d := acc; acc = 0.0; ap.advance(d * pace)
 	if mod: mod.step(d)
+func _advance(dt: float, every: int) -> void:
+	var frozen := stop_t > 0.0; stop_t -= dt; acc += dt; tick += 1
+	if wounds.size(): _bleed(dt)
+	if held: stands = false; return
+	if tick % every: return
+	var d := minf(acc, 0.12); acc = 0.0
+	if stands != stood:
+		stood = stands
+		if not stands: core.body(k, Vector3.ZERO, 0.0, Vector3.ZERO); core.put(k, Moves.BANK, 0.0); core.put(k, Moves.PITCH, 0.0)
+	core.put(k, Moves.RATE, 0.0 if frozen else 1.0)
+	if (firm and stands) != firm_: firm_ = firm and stands; core.put(k, Moves.LOCKS, 1.0 if firm_ else 0.0)
+	if mod: mod.step(d)
+	var q: Vector4 = core.step(k, d, sk); strike |= int(q.w)
+	if stands: off = Vector3(q.x, 0.0, q.y); position.x = q.x; position.z = q.y; rotation = Vector3(0.0, q.z, 0.0)
+	stands = false
+## How somebody carries himself: the same recorded steps look different on everybody. Hips, width of the steps, back, shoulders, arms
+func bear() -> void:
+	if core == null: return
+	var r := RandomNumberGenerator.new(); r.seed = int(look.get("seed", 1)) * 7 + 3; var f: bool = look.get("sex", 1) == 0; var o: bool = look.get("old", false); var b := {}
+	b[Moves.SWAY] = r.randf_range(1.35, 1.85) if f else r.randf_range(0.75, 1.15); b[Moves.NARROW] = r.randf_range(0.016, 0.034) if f else r.randf_range(-0.016, 0.010); b[Moves.CHEST] = r.randf_range(-0.05, 0.03) if f else r.randf_range(-0.05, 0.08); b[Moves.HEAD] = r.randf_range(-0.05, 0.08); b[Moves.SHOULD] = r.randf_range(-0.05, 0.07)
+	b[Moves.SWING] = r.randf_range(0.70, 1.15); b[Moves.ABD] = r.randf_range(-0.09, -0.04) if f else r.randf_range(-0.04, 0.07); b[Moves.ELBOW] = r.randf_range(0.02, 0.24) if f else r.randf_range(-0.04, 0.14)
+	if o: b[Moves.SWAY] = 0.8; b[Moves.NARROW] = -0.018; b[Moves.CHEST] = r.randf_range(0.16, 0.30); b[Moves.HEAD] = r.randf_range(-0.22, -0.08); b[Moves.SHOULD] = 0.12; b[Moves.SWING] = r.randf_range(0.45, 0.7); b[Moves.ELBOW] = r.randf_range(0.15, 0.35)
+	if look.get("kind", "") in ["jude", "wren"]: b[Moves.CHEST] = -0.02; b[Moves.SWING] = 0.95; b[Moves.HEAD] = 0.0
+	b[Moves.LIFE] = 4.5 if look.get("kind", "") in ["jude", "wren"] else 1.6
+	for i: int in b: core.put(k, i, b[i])
 func bone(n: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n))
 static var gore := true
 func fx(wet := 0.0, blood := 0.0, burnt := 0.0, flash := 0.0) -> void: mi.set_instance_shader_parameter("i_fx", Vector4(wet, blood if gore else 0.0, burnt, flash))

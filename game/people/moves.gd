@@ -2,6 +2,9 @@ class_name Moves
 ## Recorded human movement and the native core that plays it (native/motion.cpp). `core` stays null where the library cannot be loaded:
 ## the figures then fall back to the plain animation player.
 static var core: Object
+## numbers of the core's settings (native/motion.h) and the kinds of movement (tools/art/motionpack.py)
+enum {TWIST, IK, KICK, KICKUP, SLUMP, LEAN, TALK, LOCKS, LIFE, HANDS, BANK, PITCH, RATE, ACC, DIP, SWAY, NARROW, CHEST, HEAD, SHOULD, SWING, ABD, ELBOW}
+const MEN := 1; const WOMEN := 2; const OLD := 4; const DRUNK := 8; const HURT := 16; const CROUCH := 32; const SNEAK := 64; const GUARD := 128; const SIDE := 256; const CASUAL := 512; const CARRY := 1024; const PHONE := 2048
 static var id := {}                      # clip name -> number in the library
 static var list: Array = []
 static var tried := false

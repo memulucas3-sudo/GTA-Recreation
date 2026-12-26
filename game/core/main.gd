@@ -36,3 +36,4 @@ func _catch_fall(p: Vector3, dt: float) -> void:
 	if to.y > h + 1.5 and i >= 0: to = Game.nav.g.walk[i]
 	if pl.seated() and pl.car: pl.car.global_transform = Transform3D(Basis(Vector3.UP, pl.car.global_rotation.y), to + Vector3(0, 0.4, 0)); pl.car.linear_velocity = Vector3.ZERO; pl.car.angular_velocity = Vector3.ZERO; pl.car.reset_physics_interpolation()
 	elif not pl.seated(): pl.warp(to + Vector3(0, 0.05, 0), pl.yaw)
+func _exit_tree() -> void: PeopleLib.finish()

@@ -31,6 +31,15 @@ func _run() -> void:
 				if a.size() > 1: held.erase(a[1])
 				else: held.clear()
 			"press": main.input.press(a[1])
+			"who":                                                  # the nearest people: how far, what they do, how fast
+				var L: Array = Game.crowd.peds.duplicate(); L.sort_custom(func(x, y): return x.global_position.distance_to(pl.global_position) < y.global_position.distance_to(pl.global_position)); var o := ""
+				for p: Ped in L.slice(0, int(a[1]) if a.size() > 1 else 6): var q := p.global_position - pl.global_position; o += "\n   (%.1f %.1f %.1f) state %d act '%s' v %.2f gait %.2f clip %s up %s vis %s" % [q.x, q.y, q.z, p.state, p.act, p.vel.length(), p.gait, p.rig.clip, p.rig.mod.clip if p.rig.mod else "-", p.visible]
+				print("who", o)
+			"pals":                                                 # calls people over and lets them walk past: pals number spacing
+				for w in 400:
+					if Game.crowd.peds.size() >= int(a[1]): break
+					await get_tree().physics_frame
+				for i in mini(int(a[1]), Game.crowd.peds.size()): var p: Ped = Game.crowd.peds[i]; p.global_position = pl.global_position + Vector3(4.0 + i * 1.7, 0, -1.6 - (i % 3) * 1.1); p.ground = p.global_position.y; p.solid(); p.go(p.global_position + Vector3(-26, 0, 0), false, func() -> void: pass); p.reset_physics_interpolation()
 			"hour": Game.sky.hour = float(a[1]); Game.sky.fixed = true; Game.sky._sky_t = 0.0
 			"wet": Game.sky.wet = float(a[1]); Game.sky.rain = float(a[1])
 			"cam": main.cam.yaw = deg_to_rad(float(a[1])); main.cam.pitch = deg_to_rad(float(a[2]) if a.size() > 2 else -8.0)
@@ -281,6 +290,7 @@ func _run() -> void:
 				for q in (6 if first else 3): await get_tree().process_frame
 				first = false; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + a[1] + ".png"); print("%.1fs shot " % (Time.get_ticks_msec() * 0.001), a[1], " t=%.1f draws %d tris %d" % [Game.time, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)]); RenderingServer.render_loop_enabled = false
 			"view":                                 # free camera: x y z yaw pitch (relative to the player with "~")
+				if a[1].is_valid_float(): a.insert(1, "=")
 				var c: FollowCam = main.cam; c.cine = a[1] != "off"
 				if c.cine:
 					var o := Vector3(float(a[2]), float(a[3]), float(a[4])); c.position = pl.global_position + Basis(Vector3.UP, pl.yaw) * o if a[1] == "~" else o; c.rotation = Vector3(deg_to_rad(float(a[6])), deg_to_rad(float(a[5])) + (pl.yaw if a[1] == "~" else 0.0), 0); c.fov = float(a[7]) if a.size() > 7 else 60.0

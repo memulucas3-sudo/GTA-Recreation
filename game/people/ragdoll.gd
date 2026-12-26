@@ -111,14 +111,14 @@ func clear_bodies() -> void:
 	joints.clear(); parts.clear()
 ## Keeps the final pose in the skeleton itself, so that nothing has to run for a body on the ground
 func bake() -> void:
-	rig.ap.stop(true); rig.clip = "lie_back"          # whatever they were doing when they fell must not go on: it would stand them up again
+	rig.halt()          # whatever they were doing when they fell must not go on: it would stand them up again
 	var inv := sk.global_transform.affine_inverse(); var G := []
 	for b in parts: G.append(inv * b.global_transform)
 	_pose(G)
 	clear_bodies(); queue_free()
 ## Starts a clip that begins on the ground so that the body stays where it lies: hips at hip, head towards hd
 static func lay(who: Node3D, clip: String, hip: Vector3, hd: Vector3) -> void:
-	var r: Rig = who.rig; var k := r.sk; r.transform = Transform3D(); r.play(clip, 0.0, 1.0, true); r.ap.advance(0.0); var p0 := k.get_bone_global_pose(0).origin; var h0 := k.get_bone_global_pose(5).origin - p0; var y := atan2(hd.x, hd.z) - atan2(h0.x, h0.z); who.yaw = y; who.want = y; who.rotation.y = y
+	var r: Rig = who.rig; var k := r.sk; r.transform = Transform3D(); r.play(clip, 0.0, 1.0, true); r.pose(); var p0 := k.get_bone_global_pose(0).origin; var h0 := k.get_bone_global_pose(5).origin - p0; var y := atan2(hd.x, hd.z) - atan2(h0.x, h0.z); who.yaw = y; who.want = y; who.rotation.y = y
 	var o := hip - Basis(Vector3.UP, y) * Vector3(p0.x, 0, p0.z); var sp := who.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hip + Vector3(0, 0.6, 0), hip - Vector3(0, 2, 0), 1)); who.ground = sp.position.y if sp.size() else hip.y - 0.1; who.global_position = Vector3(o.x, who.ground, o.z); who.reset_physics_interpolation()
 ## A boot or a bullet for somebody who is still falling or lying there limp
 func kick(at: Vector3, push: Vector3) -> void:

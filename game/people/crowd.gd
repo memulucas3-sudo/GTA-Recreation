@@ -204,7 +204,7 @@ func _bodies() -> void:
 		_lay(b); return
 func _lay(b: Body) -> void:
 	var p := spawn(b.look, b.at, Ped.DEAD); var sk := p.rig.sk; b.ped = p; p.hp = 0.0; p.cash = 0; p.solid_in = 0; p.cs.disabled = true; p.yaw = b.yaw; p.want = b.yaw; p.rotation.y = b.yaw; p.room = b.room; p.age = 2.0; p.ground = b.at.y - 0.1
-	p.rig.ap.stop(true); p.rig.clip = "lie_back"; var n := mini(sk.get_bone_count(), b.pose.size() / 7)
+	p.rig.halt(); var n := mini(sk.get_bone_count(), b.pose.size() / 7)
 	for i in n: var k := i * 7; sk.set_bone_pose_position(i, Vector3(b.pose[k], b.pose[k + 1], b.pose[k + 2])); sk.set_bone_pose_rotation(i, Quaternion(b.pose[k + 3], b.pose[k + 4], b.pose[k + 5], b.pose[k + 6]).normalized())
 	p.rig.mi.set_instance_shader_parameter("i_fx", b.fx); if b.cuts.size(): p.rig.wounds.assign(b.cuts.duplicate(true)); p.rig._bleed(0.0)
 	p.reset_physics_interpolation(); corpses.append(p)

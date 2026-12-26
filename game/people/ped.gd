@@ -88,7 +88,9 @@ func _steer(p: Vector3, sp: float, dt: float) -> float:
 	if state in [CHASE, FIGHT, SHOOT, FOLLOW]: d = _way(p, dt) - global_position; d.y = 0
 	if d.length() > 0.05: want = atan2(d.x, d.z)
 	if dodge_t > 0.0: dodge_t -= dt; want += dodge * 1.15
+	if core: wish = Vector3(sin(want), 0, cos(want)) * minf(sp, l * 2.6); return l
 	vel = vel.lerp(Vector3(sin(want), 0, cos(want)) * minf(sp, l * 5.0), 1.0 - exp(-7.0 * dt)); return l
+var wish := Vector3.ZERO; var core := false
 ## Where to head right now to end up at p: straight there when nothing is in between, else round the houses along the pavements
 var cornering := 0.9
 func _way(p: Vector3, dt: float) -> Vector3:
@@ -200,36 +202,45 @@ func _finish() -> void:
 	var c := on_done; on_done = Callable()
 	if c.is_valid(): c.call()
 func _move(dt: float) -> void:
-	var sp := 0.0
+	var sp := 0.0; core = rig.core != null and dist < 90.0; wish = Vector3.ZERO
 	match state:
 		WALK:
 			if b >= 0 and (_steer(to, gait, dt) < 0.55 or a >= 0 and a != b and (Game.nav.g.walk[b] - Game.nav.g.walk[a]).dot(to - global_position) < 0.0):
 				_next()
 				if phase >= 0 and not _may_cross(): state = WAIT
 		WAIT:
-			vel = vel.lerp(Vector3.ZERO, 0.2)
+			if not core: vel = vel.lerp(Vector3.ZERO, 0.2)
 			if _may_cross(): state = WALK
 		STAND, TALK, SURRENDER, COWER:
-			vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-9.0 * dt))
+			if not core: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-9.0 * dt))
 			if state == STAND and hang != Vector3.INF and foe == null and fear <= 0.0:
 				hang_t -= dt
 				if hang_t <= 0.0: act = ""; roam(hang, hang_r)
 		FLEE:
 			if pi < path.size():
 				if _steer(path[pi], 4.3 * clampf(gait, 0.8, 1.1) if not (hurting() or gutshot) else 1.25, dt) < (0.9 if not snug else 0.4): pi += 1
-			else: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * dt))
+			elif not core: vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * dt))
 		GOTO:
 			if pi < path.size():
 				if _steer(path[pi], gait, dt) < (0.35 if pi == path.size() - 1 else (0.9 if not snug else 0.3)): pi += 1
-			else: vel = Vector3.ZERO; state = STAND; _finish()
+			else:
+				state = STAND; if not core: vel = Vector3.ZERO
+				_finish()
 		CHASE, FIGHT, SHOOT, FOLLOW: _combat(dt)
-	if hurt_t > 0.0: vel *= 0.6
+	if core:
+		if hurt_t > 0.0: wish *= 0.4
+		rig.core.put(rig.k, Moves.ACC, 0.62 if wish.length_squared() < 4.5 and vel.length_squared() < 4.5 else 1.0); rig.state(vel, yaw); var q := rig.drive(dt, wish, want); vel = Vector3(q.x, 0.0, q.y); yaw = q.z
+	elif hurt_t > 0.0: vel *= 0.6
 	if vel.length_squared() > 0.004:
 		gt -= dt; tight -= dt
+		var p0 := global_position
 		if state == WALK and tight <= 0.0: global_position += Vector3(vel.x, 0, vel.z) * dt
-		else: _shove(Vector3(vel.x, 0, vel.z) * dt)
+		else:
+			_shove(Vector3(vel.x, 0, vel.z) * dt)
+			if core: vel = (global_position - p0) / dt; vel.y = 0.0                  # what a wall left of it
 		if gt <= 0.0: gt = 0.07 if dist < 40.0 else 0.2; _ground()
-	global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * dt)); yaw = lerp_angle(yaw, want, 1.0 - exp(-8.0 * dt)); rotation.y = yaw
+	global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * dt)); rotation.y = yaw
+	if not core: yaw = lerp_angle(yaw, want, 1.0 - exp(-8.0 * dt)); rotation.y = yaw
 func _ground() -> void:
 	var w: CityWorld = Game.world; var p := global_position; var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.75, 0), p - Vector3(0, 1.6, 0), 1); var h := get_world_3d().direct_space_state.intersect_ray(q); ground = h.position.y if h.size() else w.height(p.x, p.z)
 func _may_cross() -> bool:
@@ -384,7 +395,8 @@ func drop_gun() -> void:
 func _process(dt: float) -> void:
 	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.set_lod(0 if e < 11.0 else (1 if e < 30.0 else 2)); return
 	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.set_lod(0 if d < 11.0 else (1 if d < 30.0 else 2))
-	if state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
+	if core and mo == "" and _easy(): _stroll()
+	elif state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
 		var v := Vector2(vel.x, vel.z).length()
 		if state == COWER: rig.play("cower", 0.3)
 		elif state == SURRENDER: rig.play("handsup", 0.25)
@@ -404,4 +416,19 @@ func _process(dt: float) -> void:
 	if act_t > 0.0 and rig.mod and state not in [DOWN, SCENE]:
 		act_t -= dt
 		if act_t <= 0.0 and rig.mod.clip.begins_with("hit"): rig.mod.stop(0.15)
-	rig.advance(dt, 1 if d < 26.0 else (2 if d < 45.0 else 4))
+	if rig.core and rig.get_parent() == self and not rig.held: var g := get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), vel)
+	rig.advance(dt, 1 if d < 42.0 or rig.core == null and d < 26.0 else (2 if d < 80.0 else 4))
+## Walking, waiting, standing about: the motion core finds the steps and the natural way to stand, arms and head may do something of their own
+const WAITS := ["", "idle", "idle_b", "idle_c", "idle_f", "idle_old"]
+const HANDS := ["phone", "text", "smoke", "drink", "talk", "talk_b", "talk_c", "listen", "point", "shrug", "wave", "use", "give"]
+func _easy() -> bool:
+	if duck > 0.0 and vel.length_squared() < 0.06: return false
+	if state in [WALK, GOTO, WAIT, FLEE, CHASE, SHOOT, FOLLOW]: return true
+	return state == FIGHT and vel.length_squared() > 0.05 or state in [STAND, TALK] and (act in WAITS or act in HANDS)
+func _stroll() -> void:
+	var v := vel.length()
+	if (gutshot or hurting()) and v > 0.25: rig.stride("gutwalk" if gutshot else "walk_hurt", v, 0.3)
+	else: rig.roam(Moves.MEN | Moves.SIDE if state in [FIGHT, SHOOT] else Moves.MEN)
+	if state == FIGHT: rig.upper().play("fight" if gun == "" else "bat_ready", 0.2, false)
+	elif act in HANDS and state in [WALK, GOTO, STAND, TALK]: rig.upper().play(act, 0.35, false)
+	elif rig.mod and (rig.mod.clip in ["fight", "bat_ready"] or rig.mod.clip in HANDS): rig.mod.stop(0.3)
