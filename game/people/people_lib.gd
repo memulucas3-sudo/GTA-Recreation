@@ -1,24 +1,57 @@
 class_name PeopleLib extends RefCounted
-## Joins body parts into one skinned mesh per detail level. Results are cached by outfit.
+## Joins body parts into one skinned mesh per detail level. Outfits are sewn on a helper thread before anybody wears them; the last MOST stay in store.
+const MOST := 44
 const EXPR := ["blink", "smile", "mad", "fear"]
 static var _parts := {}
 static var _cache := {}
 static var _mats := {}
+static var _fits := {}; static var _used := {}; static var _turn := 0; static var _wish: Array = []; static var _task := -1; static var _job: Array = []
 static func mats() -> Dictionary:
 	if _mats.is_empty(): _mats = {"body": load("res://art/mat/person.tres"), "hair": load("res://art/mat/hair.tres")}
 	return _mats
 static func part(n: String) -> PersonPart:
 	if not _parts.has(n): _parts[n] = load("res://art/people/%s.res" % n)
 	return _parts[n]
+## Everything the helper thread reads must be there before it starts: from then on nobody writes to these lists any more
+static func warm() -> void:
+	mats()
+	for f in ResourceLoader.list_directory("res://art/people"): if f.ends_with(".res") and f != "anims.res": part(f.get_basename())
+	for f in ResourceLoader.list_directory("res://art/people/fit"): if f.ends_with(".res"): _fits[f.get_basename()] = (load("res://art/people/fit/" + f) as PersonPart).meta
+static func _key(names: Array, faces: bool) -> String: return "|".join(names) + ("!" if faces else "")
+## Is this outfit ready to wear? If not, it is put on the list of the helper thread
+static func ready_(names: Array, faces := false) -> bool:
+	var k := _key(names, faces); if _cache.has(k): _turn += 1; _used[k] = _turn; return true
+	if not (_job.size() and _job[0] == k):
+		for w in _wish: if w[0] == k: poll(); return false
+		_wish.append([k, names.duplicate(), faces, null]); if _wish.size() > 24: _wish.pop_front()
+	poll(); return _cache.has(k)
+static func has(names: Array, faces := false) -> bool: return _cache.has(_key(names, faces))
+## Takes finished work from the helper thread and hands it the next outfit (called every frame)
+static func poll() -> void:
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task): return
+		_take()
+	if _wish.size(): _job = _wish.pop_front(); var j := _job; _task = WorkerThreadPool.add_task(func() -> void: j[3] = _sew(j[1], j[2]))
+static func _take() -> void:
+	WorkerThreadPool.wait_for_task_completion(_task); _task = -1; if _job.size() and _job[3] != null: _store(_job[0], _job[3])
+	_job = []
+static func _store(k: String, m: Array) -> void:
+	_turn += 1; _cache[k] = m; _used[k] = _turn
+	while _cache.size() > MOST:
+		var old := ""; var t := _turn + 1
+		for q: String in _used: if int(_used[q]) < t: t = _used[q]; old = q
+		_cache.erase(old); _used.erase(old)
 static func compose(names: Array, faces := false) -> Array:
-	var key := "|".join(names) + ("!" if faces else "")
-	if _cache.has(key): return _cache[key]
+	var k := _key(names, faces); if not _cache.has(k) and _job.size() and _job[0] == k: _take()
+	if _cache.has(k): _turn += 1; _used[k] = _turn; return _cache[k]
+	var t0 := Time.get_ticks_usec(); var m := _sew(names, faces); Meter.lap("outfit sewn at once", t0); _store(k, m); return m
+static func _sew(names: Array, faces: bool) -> Array:
 	var out := []; var mt := mats(); var fit := []
 	for n in names:
 		if part(n).meta.has("fit"): fit = part(n).meta.fit
 	var laid := {}             # the haircuts as they lie on this very head
 	for n: String in names:
-		if n.begins_with("head_") and ResourceLoader.exists("res://art/people/fit/" + n + ".res"): laid = (load("res://art/people/fit/" + n + ".res") as PersonPart).meta
+		if n.begins_with("head_"): laid = _fits.get(n, laid)
 	var cover := 99.0          # a shirt worn outside hides whatever trousers reach above its hem
 	for n in names: cover = minf(cover, part(n).meta.get("cover", 99.0))
 	var cuff := 99.0           # and long trousers hide the shaft of a boot
@@ -67,4 +100,4 @@ static func compose(names: Array, faces := false) -> Array:
 				for e in EXPR: var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = z; bs.append(b)
 			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf])
 		out.append(m)
-	_cache[key] = out; return out
+	return out

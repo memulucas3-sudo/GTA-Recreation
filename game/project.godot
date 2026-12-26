@@ -70,6 +70,8 @@ reflections/sky_reflections/ggx_samples=16
 reflections/sky_reflections/ggx_samples.mobile=8
 limits/spatial_indexer/update_iterations_per_frame=10
 mesh_lod/lod_change/threshold_pixels=1.5
+occlusion_culling/use_occlusion_culling=true
+occlusion_culling/bvh_build_quality=1
 shader_compiler/shader_cache/enabled=true
 
 [shader_globals]

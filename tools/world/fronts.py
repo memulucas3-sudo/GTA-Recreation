@@ -6,7 +6,7 @@ RD = os.path.join(ROOT, 'build', 'rooms')
 KINDS = ['cafe', 'diner', 'bar', 'grocer', 'clothes', 'pharmacy', 'clinic', 'books', 'records', 'guns', 'pawn', 'bank', 'office', 'laundry', 'arcade', 'gym', 'hardware', 'florist', 'flat', 'lobby']
 STYLES = ['glass', 'wood', 'steel', 'lobby']; TILE = {'shop_glass': 'glass', 'shop_wood': 'wood', 'cafe_steel': 'steel', 'lobby': 'lobby'}; NAME = {v: k for k, v in TILE.items()}
 SIGN = {}
-for k_, l_ in dict(cafe=(3, 20, 35), diner=(6, 17, 30, 31, 32, 36), bar=(0, 7, 24, 29, 33), grocer=(2, 11, 38, 40), clothes=(10, 34, 43), pharmacy=(4,), clinic=(26, 46), books=(15,), records=(1,), guns=(41,), pawn=(12, 21, 37, 39), bank=(13,), office=(5, 16, 25, 44, 45, 47), laundry=(9,), arcade=(14, 19), gym=(8, 28), hardware=(23, 27, 42), florist=(22,), flat=(18,)).items():
+for k_, l_ in dict(cafe=(3, 20, 35), diner=(6, 17, 30, 31, 32, 36, 50, 54, 58), bar=(0, 7, 24, 29, 33, 48, 51, 53), grocer=(2, 11, 38, 40, 49), clothes=(10, 34, 43), pharmacy=(4,), clinic=(26, 46), books=(15,), records=(1,), guns=(41,), pawn=(12, 21, 37, 39), bank=(13,), office=(5, 16, 25, 44, 45, 47, 52, 57, 59), laundry=(9,), arcade=(14, 19), gym=(8, 28), hardware=(23, 27, 42, 55, 56), florist=(22,), flat=(18,)).items():
     for i_ in l_: SIGN[i_] = k_
 # painted front in metres of its own tile: what gives way to the real front, and what stays
 CUT = dict(glass=(5.0, 4.3, [(0.28, 0.46, 4.72, 3.24), (1.95, 0.0, 3.05, 0.46)], [(0, 0, 0.28, 4.3), (4.72, 0, 5.0, 4.3), (0.28, 3.24, 4.72, 4.3), (0.28, 0, 1.95, 0.46), (3.05, 0, 4.72, 0.46)], 3.77),

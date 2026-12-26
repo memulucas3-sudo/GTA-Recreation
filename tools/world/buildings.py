@@ -66,7 +66,10 @@ def atlas(S, name, c, right, up, w, h, emit, mirror=False):
 
 class Out:
     """Where a building writes: facade walls, kit trim, atlas quads, collision."""
-    def __init__(s): s.facade = Surf(); s.trim = Surf(); s.atlas = Surf(); s.cp = []; s.ci = []; s.cn = 0; s.lights = []; s.fence = Surf(); s.roof = Surf(); s.room = Surf()
+    def __init__(s): s.facade = Surf(); s.trim = Surf(); s.atlas = Surf(); s.cp = []; s.ci = []; s.cn = 0; s.lights = []; s.fence = Surf(); s.roof = Surf(); s.room = Surf(); s.occ = []
+    def vol(s, P, y0, y1, niches=(), under=False):
+        """Remembers a closed, opaque part of a building: what lies behind it need not be drawn (occlude.py). niches = outlines of walk-in rooms cut out of it, under = the lower side can be seen"""
+        s.occ.append((np.asarray(P, 'f8')[:, :2], float(y0), float(y1), list(niches), under))
     def collide(s, P, I): s.cp.append(np.asarray(P, 'f8').reshape(-1, 3)); s.ci.append(np.asarray(I, int).reshape(-1, 3) + s.cn); s.cn += len(s.cp[-1])
     def cbox(s, c, h, yaw=0):
         """A box that stops whatever comes from outside."""
@@ -74,8 +77,9 @@ class Out:
     def solid(s, V, n, F=((0, 1, 2), (0, 2, 3))):
         """Collision faces that stop whatever comes from the side n points to."""
         V = np.asarray(V, float); n = np.asarray(n, float); s.collide(V, [t if np.dot(-np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), n) > 0 else (t[0], t[2], t[1]) for t in F])
-    def cprism(s, P, y0, y1, ph=0.0):
+    def cprism(s, P, y0, y1, ph=0.0, occ=True, under=False):
         """Hollow block over a footprint; ph = height of a parapet round the roof."""
+        if occ: s.vol(P, y0, y1, (), under)
         if ph > 0:
             n = len(P); d = np.roll(P, -1, 0) - P; d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9); nr = np.stack([d[:, 1], -d[:, 0]], -1); pn = np.roll(nr, 1, 0); Q = P - 0.28 * (nr + pn) / np.maximum(1 + np.sum(nr * pn, 1, keepdims=True), 0.35); t = y1 + ph
             for i in range(n):
@@ -84,6 +88,7 @@ class Out:
                 (ax, az), (bx, bz), (cx, cz), (ex, ez) = P[i], P[j], Q[j], Q[i]; s.solid([(ex, y1, ez), (cx, y1, cz), (cx, t, cz), (ex, t, ez)], (-nr[i, 0], 0, -nr[i, 1])); s.solid([(ax, t, az), (bx, t, bz), (cx, t, cz), (ex, t, ez)], (0, 1, 0)); s.solid([(ax, y1, az), (bx, y1, bz), (bx, t, bz), (ax, t, az)], (nr[i, 0], 0, nr[i, 1]))
         n = len(P); V = np.vstack([np.column_stack([P[:, 0], np.full(n, y), P[:, 1]]) for y in (y0, y1)]); I = [t for i in range(n) for t in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))]; T = ec.triangulate_float64(P.astype('f8'), np.array([n], dtype=np.uint32)).reshape(-1, 3); s.collide(V, I + [tuple(t + n) for t in T])
 
+def niches(ways): return [v.rect(-0.02, -0.8, v.w + 0.02, 7.95) for L in ways.values() for v, *_ in L]
 def rooftop(o, poly, y, r, kind, tall):
     inn = poly.buffer(-1.6)
     if inn.is_empty: return
@@ -175,6 +180,7 @@ def _pitched_emit(o, B, H, P, E, kinds, st, y0, gh, tint, btint, trim, seed, ya,
         if kinds[i] == 'party' or L_ < fw * 0.5: wall(o.facade, a, b, y, top, bl, max(1, round(L_ / 3.2)) if L_ > 1.6 else L_ / 3.2, 0, fl * fh / 3.3, btint, seed, ya)
         else: wall(o.facade, a, b, y, top, mi, max(1, int(round(L_ / fw))), 0, fl, tint, seed, ya)
     if y > y0 + gh + 0.01: [wall(o.facade, *E_[i], y0 + gh, y, bl, l_[i] / 3.2, 0, 0.06, tint if street[i] else btint, seed, ya) for i in range(n) if l_[i] > 0.2]
+    if ways: o.vol(Q, base, y0 + gh, niches(ways))
     if ways: [SF_shell(o, *e_, base, y0 + gh, ways.get(i, [])) for i, e_ in enumerate(E) if np.hypot(*(e_[1] - e_[0])) > 0.01]
     B['top'] = top; B['fronts'] = fronts
     if not pit:                                             # flat roof behind a soft parapet
@@ -194,7 +200,7 @@ def _pitched_emit(o, B, H, P, E, kinds, st, y0, gh, tint, btint, trim, seed, ya,
             if len(G) < 3: continue
             u = 0.5 + (G[:, 0] - L_ / 2) / (gw_ if t_ != 'render_blank' else 3.2); o.facade.add([(a[0] + e[0] * s_, top + h_, a[1] + e[1] * s_) for s_, h_ in G], N, np.stack([u, -G[:, 1] / (gh_ if t_ != 'render_blank' else 3.3)], -1), (TX[t_] + 64 * (tint if face else btint)[0], seed), [(*(tint if face else btint)[1], min((top + h_ - ya) / 20, 1)) for _, h_ in G], [(0, q, q + 1) for q in range(1, len(G) - 1)])
         o.solid([(a[0] + e[0] * s_, top + h_, a[1] + e[1] * s_) for s_, h_ in F], N, [(0, q, q + 1) for q in range(1, len(F) - 1)])
-    o.cprism(Q, (y0 + gh) if ways else base, top); h, hi = pitched(o, Q, top, K, mat, wood, ov, gab); B['top'] = top + hi[0]; B['peak'] = hi; ct = np.mean(Q, 0)
+    o.cprism(Q, (y0 + gh) if ways else base, top, under=bool(ways)); h, hi = pitched(o, Q, top, K, mat, wood, ov, gab); B['top'] = top + hi[0]; B['peak'] = hi; ct = np.mean(Q, 0)
     for j in range(B.get('stacks', 1)):                      # chimneys stand on the walls between the houses, or on the ridge of a hipped roof
         S_ = [i for i in range(n) if kinds[i] == 'party']; i = S_[j % len(S_)] if S_ else None
         if how == 'along' and i is not None: a, b = E_[i]; t = 0.5 + (0.10 if j % 2 else -0.06); p = a + (b - a) * t; p = p - nr[i] * 0.55
@@ -295,7 +301,7 @@ def emit(o, B, H, party, r):
         cr = {'classic': [(0, -0.75), (0.08, -0.72), (0.1, -0.4), (0.32, -0.3), (0.55, -0.05), (0.6, 0.12), (0, 0.16)], 'metal': [(0, -0.9), (0.12, -0.85), (0.12, -0.3), (0.42, -0.1), (0.42, 0.06), (0, 0.1)], 'eave': [(0, -0.2), (0.6, -0.1), (0.66, 0.02), (0, 0.12)], 'deco': [(0, -1.1), (0.1, -1.0), (0.1, -0.7), (0.18, -0.65), (0.18, -0.3), (0.26, -0.25), (0.26, 0.05), (0, 0.08)], 'plain': [(0, -0.12), (0.1, -0.1), (0.1, 0.05), (0, 0.06)], 'glass': [(0, -0.06), (0.06, -0.05), (0.06, 0.04), (0, 0.05)]}[st[4]]
         ring(o.trim, Q, top, cr, trim); ph = 1.05 if st[4] != 'glass' else 1.3; ring(o.trim, Q, top, [(0, 0.0), (0, ph), (-0.28, ph), (-0.28, 0)], trim, ao=0.9); flat(o.roof, pl.buffer(-0.02, join_style='mitre'), top + 0.02, Mat('#5b5853' if r.random() < 0.6 else '#8a857b', 0.95, 0, 'tar'), 0.85)
         if ti_ == 0 and ways:                               # doorways: the street level is made of single walls
-            o.cprism(Q, y0 + gh, top, ph); [FR.shell(o, *e_, base, y0 + gh, ways.get(i, [])) for i, e_ in enumerate(E) if np.hypot(*(e_[1] - e_[0])) > 0.01]
+            o.cprism(Q, y0 + gh, top, ph, under=True); o.vol(Q, base, y0 + gh, niches(ways)); [FR.shell(o, *e_, base, y0 + gh, ways.get(i, [])) for i, e_ in enumerate(E) if np.hypot(*(e_[1] - e_[0])) > 0.01]
         else: o.cprism(Q, base if ti_ == 0 else y - 0.5, top, ph)
         prev = (pl, top); y = top
     pl, top = prev; tall = B['floors'] > 14; B['top'] = top; rooftop(o, pl, top + 0.02, r, 'old' if st[4] in ('classic', 'metal') else 'new', tall)

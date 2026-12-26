@@ -6,7 +6,7 @@ func officer(at: Vector3, _l: int) -> Ped: var p: Ped = story.foe(at, gun if ran
 func _arms_for(_c: Ped, _i: int) -> void: pass
 func send(near := 55.0, far := 150.0) -> bool:
 	var a := Law.lane_for(Game.player, near, far); if a.is_empty(): return false
-	var rc: RoadCar = Game.traffic.spawn(kinds[randi() % kinds.size()], a[0], a[1], Color(["#17191c", "#22262b", "#3a2a18"][randi() % 3])); rc.keep = true; rc.wake(); rc.look = Looks.tallyman(randi()); var u := Law.Unit.new(); u.setup(self, rc); u.crew = crew; units.append(u); Game.hud.blip("pack%d" % u.seed_, rc.v, "enemy", UI.RUST); return true
+	var rc: RoadCar = Game.traffic.spawn(kinds[randi() % kinds.size()], a[0], a[1], Color(["#17191c", "#22262b", "#3a2a18"][randi() % 3])); rc.keep = true; rc.wake(); rc.look = Game.crowd.ready_look(Looks.tallyman); var u := Law.Unit.new(); u.setup(self, rc); u.crew = crew; units.append(u); Game.hud.blip("pack%d" % u.seed_, rc.v, "enemy", UI.RUST); return true
 func alive() -> int:
 	var n := 0
 	for u in units: if is_instance_valid(u.v) and not u.v.dead and u.rc: n += 1

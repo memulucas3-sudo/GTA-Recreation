@@ -122,7 +122,7 @@ func _beat(P: Player) -> void:
 	var i := L[randi() % L.size()]; if Game.crowd._seen(Game.nav.g.walk[i]): return
 	var c := officer(Game.nav.g.walk[i], 0); c.start_walk(i)
 func officer(at: Vector3, lv: int) -> Ped:
-	var c: Ped = Game.crowd.spawn(Looks.police(randi()), at, Ped.STAND); c.team = "police"; c.keep = true; c.hp0 = 80.0 if lv < 4 else 110.0; c.hp = c.hp0; c.armor = 25.0 if lv < 4 else 70.0; c.skill = 0.75 + 0.12 * lv; c.gait = 1.25; c.cash = 0; c.talkable = true; c.walk_clip = "walk"; cops.append(c); return c
+	var c: Ped = Game.crowd.spawn(Game.crowd.ready_look(Looks.police), at, Ped.STAND); c.team = "police"; c.keep = true; c.hp0 = 80.0 if lv < 4 else 110.0; c.hp = c.hp0; c.armor = 25.0 if lv < 4 else 70.0; c.skill = 0.75 + 0.12 * lv; c.gait = 1.25; c.cash = 0; c.talkable = true; c.walk_clip = "walk"; cops.append(c); return c
 func _arms_for(c: Ped, i: int) -> void:
 	var g: String = "" if level < 2 and not Game.player.scary() else ("pistol" if level < 3 else (["pistol", "shotgun"][i % 2] if level == 3 else ["smg", "rifle"][i % 2]))
 	if g != "" and c.gun == "": c.arm(g)

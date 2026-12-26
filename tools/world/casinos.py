@@ -60,7 +60,7 @@ def panel_(M, x0, x1, z0, z1, y, mat, rim=None, t=0.5, two=True):
 def gp(S, P): return ccw(sg.Polygon([S.w(*p)[[0, 2]] for p in P]))
 def mass(S, P, z0, z1, tile, tint, seed=0.3, cap=TARR, par=0.9, mat=CRW2, solid=True, low=None, gear=None, r=None):
     """A part of a building: walls of one kind of front round the outline P (counter-clockwise on paper), flat roof, parapet"""
-    P = [np.array(p, float) for p in P]; t = TX[tile]; w, h = TI[t]['w'], TI[t]['h']; rows = max(1, int(round((z1 - z0) / h))); G = gp(S, P)
+    P = [np.array(p, float) for p in P]; t = TX[tile]; w, h = TI[t]['w'], TI[t]['h']; rows = max(1, int(round((z1 - z0) / h))); G = gp(S, P); z0 < 0.5 and note(S, G, z1); S.o.vol(G, S.y + z0 - (1.6 if z0 < 0.5 else 0.0), S.y + z1, (), z0 >= 0.5)
     for a, b in zip(P, P[1:] + P[:1]):
         L_ = np.hypot(*(b - a)); n = max(1, int(round(L_ / w)))
         if low and z0 < 0.5: tl, hl = TX[low], TI[TX[low]]['h']; bays(S, b, a, z0, z0 + hl, max(1, int(round(L_ / TI[tl]['w']))), tint, tl, seed, 1, S.y, False); bays(S, b, a, z0 + hl, z1, n, tint, t, seed, max(1, int(round((z1 - z0 - hl) / h))), S.y, False)
@@ -68,6 +68,7 @@ def mass(S, P, z0, z1, tile, tint, seed=0.3, cap=TARR, par=0.9, mat=CRW2, solid=
         if z0 < 0.5: bays(S, b, a, z0 - 1.6, z0, 1, tint, BLANK, 0.3, 1, S.y, False)
         if solid: A, B_ = S.w(*a, z0 - 1.6), S.w(*b, z0 - 1.6); d = B_ - A; S.o.solid([A, B_, B_ + (0, z1 - z0 + 1.6, 0), A + (0, z1 - z0 + 1.6, 0)], (-d[2], 0, d[0]))
     q = sg.Polygon(G); flat(S.o.roof, q, S.y + z1, cap); par and ring(S.o.roof, G, S.y + z1, [(0.0, -0.35), (0.22, -0.25), (0.22, par), (-0.12, par), (-0.12, -0.02)], mat); gear and r is not None and rooftop(S.o, q, S.y + z1, r, gear, z1 > 25); return G
+def note(S, G, z1): S.fp = getattr(S, 'fp', []) + [(sg.Polygon(G), S.y + z1)]
 def rect(x0, x1, y0, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def disc(x, y, r, n=24, sx=1.0, sy=1.0, a0=0.0): return [(x + r * sx * math.cos(a0 + 2 * math.pi * k / n), y + r * sy * math.sin(a0 + 2 * math.pi * k / n)) for k in range(n)]
 def bow(x, y, L_, t, sag, n=9):
@@ -85,7 +86,7 @@ def hall(S, x0, x1, y0, y1, h, tint, band=BRZ, rim=RUN_A, tile='render_blank', l
     """The gambling hall: doors and glass along the street, a broad band for the name above"""
     M = S.M; hd = 5.4; n = max(1, int(round((x1 - x0) / 5.0))); bays(S, (x1, y0), (x0, y0), 0, hd, n, tint, TX['casino_front'], 0.4, 1, S.y, True); bays(S, (x1, y0), (x0, y0), -1.6, 0, 1, tint, BLANK, 0.3, 1, S.y, False); bays(S, (x1, y0), (x0, y0), hd, h, n, tint, TX[tile], 36.3 if tile == 'render_blank' else 0.3, max(1, int(round((h - hd) / 3.4))), S.y, True)
     for a, b in (((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))): bays(S, b, a, -1.6, h, max(1, int(np.hypot(b[0] - a[0], b[1] - a[1]) / 3.2)), tint, BLANK, 0.3, max(1, int(h / 3.2)), S.y, True)
-    G = gp(S, rect(x0, x1, y0, y1)); flat(S.o.roof, sg.Polygon(G), S.y + h, TARR); ring(S.o.roof, G, S.y + h, [(0.0, -0.5), (0.35, -0.35), (0.35, 0.9), (-0.12, 0.9), (-0.12, -0.02)], band); S.o.solid([S.w(*p, h) for p in rect(x0, x1, y0, y1)], (0, 1, 0)); r is not None and rooftop(S.o, sg.Polygon(G), S.y + h, r, 'office', False)
+    G = gp(S, rect(x0, x1, y0, y1)); note(S, G, h); S.o.vol(G, S.y - 1.6, S.y + h); flat(S.o.roof, sg.Polygon(G), S.y + h, TARR); ring(S.o.roof, G, S.y + h, [(0.0, -0.5), (0.35, -0.35), (0.35, 0.9), (-0.12, 0.9), (-0.12, -0.02)], band); S.o.solid([S.w(*p, h) for p in rect(x0, x1, y0, y1)], (0, 1, 0)); r is not None and rooftop(S.o, sg.Polygon(G), S.y + h, r, 'office', False)
     rim and [strip(M, [(x0 + 0.2, y0 - 0.42, z), (x1 - 0.2, y0 - 0.42, z)], 0.24, (0, -1, 0), rim) for z in (h - 0.2, h + 0.7)]; lights is not None and [lights.append((*S.w(x, y0 - 4.0)[[0, 2]], 17.0, col, 0.95)) for x in np.arange(x0 + 5, x1 - 3, 11.0)]
 def lattice_tower(S, x, y, h, w0, w1, mat, run, n=11, far=True):
     """A drilling derrick: four legs drawn in towards the top, cross-braced, every edge set with lamps"""
@@ -126,7 +127,7 @@ def snake(M, P, r, mats, head=True):
     if head: d = P[-1] - P[-2]; d /= np.linalg.norm(d); h = P[-1]; M.tube([h, h + d * r * 1.2, h + d * r * 3.0, h + d * r * 4.2], [r, r * 1.75, r * 1.5, r * 0.5], 8, mats[0], True); [M.sphere(r * 0.34, 6, tuple(h + d * r * 2.2 + np.array([s * r * 0.95, -r * 0.7, r * 0.8])), mat=neon('#ffe9a0')) for s in (-1, 1)]; [M.tube([h + d * r * 4.1, h + d * r * 5.6 + np.array([0, 0, -r * 0.2]), h + d * r * 6.4 + np.array([0, 0, s * r * 0.5])], r * 0.10, 4, RED_N, False) for s in (-1, 1)]
 def carpark_deck(S, x0, x1, y0, y1, n, h=3.0):
     """Open parking decks: slabs, breast walls and columns, with lamps under every ceiling"""
-    M = S.M; dk = Mat('#23221f', 0.95, 0, 'concrete')
+    M = S.M; dk = Mat('#23221f', 0.95, 0, 'concrete'); note(S, gp(S, rect(x0, x1, y0, y1)), n * h)
     for k in range(1, n + 1):
         z = k * h; M.box((x0, y0, z - 0.32), (x1, y1, z), 0, CRW2); [M.box(a, b, 0, CRW) for a, b in (((x0, y0 - 0.02, z), (x1, y0 + 0.18, z + 1.05)), ((x0, y1 - 0.18, z), (x1, y1 + 0.02, z + 1.05)), ((x0 - 0.02, y0, z), (x0 + 0.18, y1, z + 1.05)), ((x1 - 0.18, y0, z), (x1 + 0.02, y1, z + 1.05)))]
         for x in np.arange(x0 + 4, x1 - 2, 8.0): [M.box((x - 0.7, y - 0.08, z - 0.40), (x + 0.7, y + 0.08, z - 0.34), 0, WHITE_N) for y in (y0 + 2.5, y1 - 2.5)]
@@ -213,3 +214,72 @@ def welcome(S, C):
     M = S.M; [M.tube([(x, 0, -1), (x * 0.55, 0, 11.6)], 0.22, 8, GLD_, False) for x in (-3.4, 3.4)]; [beam(M, (-3.4 + 0.42 * k, 0, 2.6 * k + 0.4), (3.4 - 0.42 * (k + 1), 0, 2.6 * (k + 1) + 0.4), 0.12, GLD_) for k in range(4)]; q = sg.Polygon([(-6.4, 0), (5.2, 0), (7.6, 2.6), (5.2, 5.2), (-6.4, 5.2), (-5.4, 2.6)])
     for y, s in ((-0.5, 1), (0.5, -1)): face(M, q, lambda u, v: (u * s, y, 7.2 + v), Mat('#7c241c', 0.5, 0, 'paintworn'), s < 0); face(M, q.difference(q.buffer(-0.28)), lambda u, v: (u * s, y - 0.04 * s, 7.2 + v), RUN_A, s < 0); letters(M, 'WELCOME TO', 'BebasNeue', 0.95, (0, y - 0.03 * s, 10.75), WHITE_N, None, 0.05, (s, 0, 0)); letters(M, 'CINDER WELLS', 'Righteous', 1.75, (0, y - 0.03 * s, 8.35), AMBER_N, None, 0.05, (s, 0, 0), fit=10.6)
     P = np.array(q.exterior.coords)[:-1]; [M.quad((p[0], 0.5, 7.2 + p[1]), (p[0], -0.5, 7.2 + p[1]), (n[0], -0.5, 7.2 + n[1]), (n[0], 0.5, 7.2 + n[1]), BRZ) for p, n in zip(P, np.roll(P, -1, 0))]; flame(S, 0, 0, 12.4, 4.6, 1.3, 6); S.o.cbox(S.w(0, 0, 2), (3.6, 3, 0.3), S.yaw); C['lights'].append((*S.pos, 13.0, (1.0, 0.75, 0.45), 0.9)); to(S, 'roof')
+# ------------------------------------------------------------ smaller landmarks of the town
+def arena(S, C):
+    """The Bowl: a drum for fights and shows"""
+    M = S.M; W = C['W'] / 2; R = min(W - 6, 36.0); y = R + 21; t = T_('#6c5a4c'); mass(S, disc(0, y, R, 32), 0, 15.2, 'fins_white', T_('#8d8378', 'painted'), 0.4, par=1.4, mat=Mat('#7c241c', 0.5, 0, 'paintworn'), low='casino_front')
+    M.lathe([(R - 1.5, 15.6), (R * 0.72, 19.6), (R * 0.36, 22.2), (0, 23.0)], 32, 'z', (0, y, 0), Mat('#83796a', 0.6, 0, 'corrugated'), caps=False); A = np.linspace(0, 2 * math.pi, 33); at = lambda r, a, z: (r * math.cos(a), y + r * math.sin(a), z)
+    for z, m in ((5.7, RUN_R), (15.9, RUN_A)): [M.quad(at(R + 0.42, a, z), at(R + 0.42, b, z), at(R + 0.42, b, z + 0.45), at(R + 0.42, a, z + 0.45), m) for a, b in zip(A, A[1:])]
+    canopy(S, -14, 14, 6, 21 + R * 0.09, 5.3, RUN_R, Mat('#3a1712', 0.5, 0, 'paintworn'), lights=C['lights'], col=(1.0, 0.72, 0.5), tin=WHT); panel_(M, -13, 13, 8.0, 14.6, 9.0, BLKP, RUN_A, 0.9); letters(M, 'THE BOWL', 'Righteous', 2.9, (0, 8.94, 11.2), AMBER_N, None, 0.1, fit=23); letters(M, 'FIGHT NIGHT  SAT 9 PM', 'BebasNeue', 1.35, (0, 8.94, 8.75), WHITE_N, None, 0.08, fit=23)
+    for k in range(4): a = math.pi * (0.25 + 0.5 * k); p = np.array(at(R * 0.86, a, 17.5)); M.tube([p, p + (0, 0, 9)], 0.16, 6, STL, True); M.box(p + (-1.5, -0.3, 8.6), p + (1.5, 0.3, 10.2), 0, STL); [M.box(p + (x - 0.4, -0.36, 8.8), p + (x + 0.4, -0.30, 9.4), 0, WHITE_N) for x in (-0.9, 0.0, 0.9)]
+    to(S, 'roof'); return dict(paved=[rect(-W, W, 0, y - R * 0.55)], door=(0, 20.0 + R * 0.08), parking=[rect(-W + 2, W - 2, y + R + 3, C['D'] - 2)], palms=[(x, 3.3) for x in (-34, -26, -18, 18, 26, 34)])
+def gateway(S, half, C, name='CINDER WELLS'):
+    """The arch of light over the boulevard: two lattice masts and a bridge of letters"""
+    M = S.M; hm, w = 15.5, 1.5; m = GLD_
+    for s in (-1, 1):
+        x = s * half; Q = [(x + a * w / 2, b * w / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; [M.box((q[0] - 0.09, q[1] - 0.09, -0.8), (q[0] + 0.09, q[1] + 0.09, hm), 0, m) for q in Q]; M.box((x - 1.0, -1.0, -0.8), (x + 1.0, 1.0, 0.5), 0.05, CRW)
+        for z in np.arange(0.6, hm - 0.4, 1.5):
+            for i in range(4): a, b = Q[i], Q[(i + 1) % 4]; beam(M, (*a, z), (*b, z + 1.5), 0.07, m); beam(M, (*a, z), (*b, z), 0.07, m)
+        [strip(M, [(x + a * (w / 2 + 0.12), b * (w / 2 + 0.12), 0.8), (x + a * (w / 2 + 0.12), b * (w / 2 + 0.12), hm)], 0.2, (0, b, 0), RUN_A) for a in (-1, 1) for b in (-1, 1)]; flame(S, x, 0, hm, 3.4, 0.9, 6); S.o.cbox(S.w(x, 0, 3), (0.95, 4, 0.95), S.yaw); C['lights'].append((*S.w(x, 0)[[0, 2]], 12.0, (1.0, 0.76, 0.42), 0.9))
+    X = np.linspace(-half, half, 17); lo, hi = [9.0 + 2.6 * (1 - (x / half) ** 2) for x in X], [11.0 + 4.6 * (1 - (x / half) ** 2) for x in X]
+    for y in (-0.55, 0.55):
+        for i in range(16):
+            for z in (lo, hi): beam(M, (X[i], y, z[i]), (X[i + 1], y, z[i + 1]), 0.16, m)
+            beam(M, (X[i], y, lo[i]), (X[i + 1], y, hi[i + 1]) if i % 2 else (X[i], y, hi[i]), 0.08, m)
+        for z in (lo, hi): strip(M, [(X[i], y * 1.24, z[i]) for i in range(17)], 0.22, (0, np.sign(y), 0), RUN_A)
+    for i in range(17): beam(M, (X[i], -0.55, hi[i]), (X[i], 0.55, hi[i]), 0.08, m); beam(M, (X[i], -0.55, lo[i]), (X[i], 0.55, lo[i]), 0.08, m)
+    for s in (1, -1): letters(M, name, 'Righteous', 2.7, (0, -0.75 * s, 12.05), AMBER_N, BRZ, 0.25, (s, 0, 0), fit=half * 1.5, back=BLKP)
+    to(S, 'roof')
+def watertower(S, name, r=5.0, h=23.0, body='#a9a08c', ink='#7a2f22'):
+    """The tank everybody sees from afar, with the name of the place all round"""
+    M = S.M; m = Mat(body, 0.7, 0, 'paintworn'); k_ = Mat(ink, 0.7, 0, 'paintworn'); rb = r * 1.12; rt = r * 0.80; P = lambda i, z: ((rb + (rt - rb) * z / h) * math.cos(math.pi * i / 3 + 0.26), (rb + (rt - rb) * z / h) * math.sin(math.pi * i / 3 + 0.26), z)
+    for i in range(6):
+        beam(M, P(i, -1.0), P(i, h), 0.34, m); S.o.cbox(S.w(*P(i, 1.5)), (0.25, 2.5, 0.25), S.yaw)
+        for a, b in zip(np.linspace(0, h, 5), np.linspace(0, h, 5)[1:]): beam(M, P(i, b), P(i + 1, b), 0.14, m); beam(M, P(i, a), P(i + 1, b), 0.07, m); beam(M, P(i + 1, a), P(i, b), 0.07, m)
+    M.lathe([(0.45, -0.5), (0.45, h - 1.5), (r * 0.55, h - 0.6), (r * 0.93, h + 0.8), (r, h + 2.0), (r, h + 7.4), (r * 1.05, h + 7.5), (r * 0.5, h + 9.6), (0.3, h + 10.6), (0, h + 10.8)], 24, 'z', (0, 0, 0), m, caps=False); A = np.linspace(0, 2 * math.pi, 25); W_ = lambda q, a, z: (q * math.cos(a), q * math.sin(a), z)
+    [M.quad(W_(r * 0.98, b, h + 0.6), W_(r * 0.98, a, h + 0.6), W_(r + 0.9, a, h + 0.6), W_(r + 0.9, b, h + 0.6), m) or M.quad(W_(r * 0.98, a, h + 0.66), W_(r * 0.98, b, h + 0.66), W_(r + 0.9, b, h + 0.66), W_(r + 0.9, a, h + 0.66), m) for a, b in zip(A, A[1:])]; [M.tube([W_(r + 0.85, a, h + 0.66), W_(r + 0.85, a, h + 1.7)], 0.03, 3, m, False) for a in A[:-1]]; M.tube([W_(r + 0.85, a, h + 1.7) for a in A], 0.035, 3, m, False)
+    n = len(name); da = 0.205 * 5.0 / r
+    for r0 in (-1.5708, 1.5708):
+        for i, ch in enumerate(name):
+            if ch != ' ': a = r0 + (i - (n - 1) / 2) * da; d = np.array([math.cos(a), math.sin(a), 0]); letters(M, ch, 'Alfa', 1.55, np.array([0, 0, h + 3.9]) + d * (r + 0.03), k_, None, 0.03, right=(-d[1], d[0], 0))
+    M.sphere(0.22, 6, (0, 0, h + 11.0), mat=neon('#ff2010', 0)); to(S, 'roof')
+def motel(S, C, W, D, name, font, col, run, tint, sign=1, storeys=2):
+    """An ordinary motel: a corner of rooms on two floors, a yard for the cars, a sign that promises more"""
+    M = S.M; t = T_(tint, 'painted'); w = W / 2; h = 2.9 * storeys; s = sign; X = lambda a, b: rect(*sorted((s * a, s * b)), 0, 0)[0][0:1]
+    x0, x1 = sorted((-s * w, -s * (w - 8.5))); mass(S, rect(x0, x1, 6, D), 0, h, 'motel_walk', t, 0.44, par=0.45, mat=TEAL); y0 = D - 8.5; a0, a1 = sorted((-s * (w - 8.5), s * w)); mass(S, rect(a0, a1, y0, D), 0, h, 'motel_walk', t, 0.47, par=0.45, mat=TEAL)
+    g0, g1 = sorted((-s * (w - 8.5), -s * (w - 10.0))); rail_ = Mat('#c6c1b2', 0.6, 0, 'paintworn')
+    for k in range(1, storeys): S.box((g0, 6, 2.9 * k - 0.16), (g1, y0 - 1.5, 2.9 * k), CRW); S.box((a0, y0 - 1.5, 2.9 * k - 0.16), (a1, y0, 2.9 * k), CRW); xr = -s * (w - 9.95); rails(S, [(xr, 6.0, 2.9 * k), (xr, y0 - 1.45, 2.9 * k)], 1.0, rail_, 1.5, False); rails(S, [(xr, y0 - 1.45, 2.9 * k), (s * w, y0 - 1.45, 2.9 * k)], 1.0, rail_, 1.5, False)
+    M.box((g0, 6, h - 0.12), (g1, y0 - 1.6, h + 0.05), 0, TEAL); M.box((a0, y0 - 1.6, h - 0.12), (a1, y0, h + 0.05), 0, TEAL); [M.box((-s * (w - 9.95) - 0.05, y - 0.05, -0.4), (-s * (w - 9.95) + 0.05, y + 0.05, h), 0, rail_) for y in np.arange(6.3, y0 - 1.5, 4.2)]; [M.box((x - 0.05, y0 - 1.5, -0.4), (x + 0.05, y0 - 1.4, h), 0, rail_) for x in np.arange(a0 + 3.0, a1, 4.2)]; strip(M, [(a0, y0 - 1.64, h - 0.03), (a1, y0 - 1.64, h - 0.03)], 0.14, (0, -1, 0), run)
+    xs = s * (w - 3.2); [M.box((xs + a - 0.14, 2.0, -0.8), (xs + a + 0.14, 2.3, 9.0), 0, STL) for a in (-1.7, 1.7)]; S.o.cbox(S.w(xs, 2.15, 2), (1.9, 3, 0.2), S.yaw); panel_(M, xs - 3.6, xs + 3.6, 4.6, 9.4, 1.85, TEAL, run, 0.6)
+    for y, r_ in ((1.8, (1, 0, 0)), (2.5, (-1, 0, 0))): letters(M, name, font, 1.55, (xs, y, 7.2), col, None, 0.06, r_, fit=6.3); letters(M, 'MOTEL', 'BebasNeue', 0.95, (xs, y, 5.95), WHITE_N, None, 0.06, r_); letters(M, 'VACANCY', 'BebasNeue', 0.55, (xs, y, 5.0), RED_N, None, 0.06, r_)
+    C['lights'] += [(*S.w(x, y)[[0, 2]], 11.0, (1.0, 0.84, 0.6), 0.7) for x, y in ((-s * (w - 12), 12), (-s * (w - 12), D * 0.55), (0, y0 - 4), (s * w * 0.6, y0 - 4))]; to(S, 'roof'); return dict(yard=rect(*sorted((-s * (w - 10.4), s * w)), 5.0, y0 - 2.2))
+def courthouse(S, C):
+    """The county court: mud walls, a gallery of arches and a tower with a clock"""
+    M = S.M; t = T_('#b89f7e'); cr = Mat('#a89373', 0.9, 0, 'concrete'); mass(S, rect(-11, 11, 7, 23), 0, 9.6, 'adobe_vigas', t, 0.5, par=1.0, mat=cr, solid=True); [mass(S, rect(a, b, 9, 22), 0, 6.4, 'adobe_vigas', t, 0.52, par=0.8, mat=cr) for a, b in ((-27, -11), (11, 27))]
+    for a, b in ((-27, -5.2), (5.2, 27)):                    # the gallery
+        n = max(1, int(round((b - a) / 3.6))); w_ = (b - a) / n; M.box((a, 4.6, 4.15), (b, 9, 4.7), 0, cr); S.o.solid([S.w(*p, 4.7) for p in rect(a, b, 4.6, 9)], (0, 1, 0))
+        for i in range(n):
+            x = a + w_ * (i + 0.5); AR = archring_pts(w_ / 2 - 0.36, 2.3, 8); top_ = 4.2; [M.quad((x + p[0], 4.6, p[1]), (x + q[0], 4.6, q[1]), (x + q[0], 4.6, top_), (x + p[0], 4.6, top_), cr) for p, q in zip(AR[1:-1], AR[2:-1])]; [M.quad((x + p[0], 5.0, p[1]), (x + q[0], 5.0, q[1]), (x + q[0], 4.6, q[1]), (x + p[0], 4.6, p[1]), cr) for p, q in zip(AR[1:-1], AR[2:-1])]
+        for i in range(n + 1): x = a + w_ * i; M.box((x - 0.36, 4.6, -0.8), (x + 0.36, 5.0, 4.2), 0, cr); S.o.cbox(S.w(x, 4.8, 1.7), (0.36, 2.5, 0.2), S.yaw)
+    mass(S, rect(-5.2, 5.2, 4.6, 12), 0, 12.0, 'render_blank', t, 0.5, par=0.0); mass(S, rect(-3.4, 3.4, 5.4, 12.2), 12.0, 18.4, 'render_blank', t, 0.5, par=0.5, mat=cr, solid=False)
+    [M.box((x - 0.55, y - 0.55, 18.4), (x + 0.55, y + 0.55, 22.4), 0, cr) for x in (-2.6, 2.6) for y in (6.2, 11.4)]; M.box((-3.5, 5.3, 22.4), (3.5, 12.3, 23.1), 0, cr); M.lathe([(3.2, 23.1), (3.0, 24.6), (2.1, 26.0), (0.9, 26.8), (0.0, 27.1)], 16, 'z', (0, 8.8, 0), Mat('#8a4a34', 0.7, 0, 'tar'), caps=False); M.tube([(0, 8.8, 27.0), (0, 8.8, 31.0)], 0.05, 5, STL, False); M.lathe([(0.0, 19.2), (0.9, 19.3), (0.75, 20.6), (0.3, 21.1), (0.0, 21.2)], 10, 'z', (0, 8.8, 0), GLD_, caps=False)
+    for y, r_, o_ in ((5.36, 1, -1), (12.24, -1, 1)):        # clock faces
+        q = sg.Point(0, 0).buffer(1.7, quad_segs=8); face(M, q, lambda u, v: (u * r_, y, 15.6 + v), Mat('#d8cfb8', 0.5, 0, 'smooth', 1, 0, 5), r_ < 0); [face(M, af.rotate(sg.box(-0.06, 1.25, 0.06, 1.55), -30 * k, origin=(0, 0)), lambda u, v: (u * r_, y + o_ * 0.02, 15.6 + v), BLKP, r_ < 0) for k in range(12)]; [face(M, af.rotate(sg.box(-0.07, -0.2, 0.07, l_), a_, origin=(0, 0)), lambda u, v: (u * r_, y + o_ * 0.03, 15.6 + v), BLKP, r_ < 0) for l_, a_ in ((0.85, -300), (1.3, -60))]
+    M.box((-1.5, 4.5, 0), (1.5, 4.62, 3.3), 0, Mat('#4a3322', 0.8, 0, 'planks')); letters(M, 'CINDER COUNTY COURT', 'PlayfairSC', 0.85, (0, 4.55, 9.9), Mat('#4a2f20', 0.7, 0, 'paintworn'), None, 0.06, fit=9.6); [S.box((-3.2 - 0.35 * k, 4.6 - 0.35 * (k + 1), -0.8), (3.2 + 0.35 * k, 4.6 - 0.35 * k, 0.32 - 0.16 * k), cr) for k in range(2)]; C['lights'] += [(*S.w(x, 3.0)[[0, 2]], 12.0, (1.0, 0.80, 0.52), 0.85) for x in (-20, -9, 9, 20)]; to(S, 'roof'); return dict(door=(0, 3.0))
+def board(S, text, sub, bg='#7c241c', fg='#e9d9b0', W=11.0, H_=4.2, z=5.2, font='Alfa', back=None, lit=True, surf='trim'):
+    """A billboard beside the road"""
+    M = S.M; b = Mat(bg, 0.7, 0, 'paintworn'); f = Mat(fg, 0.6, 0, 'smooth', 1, 0, 5) if lit else Mat(fg, 0.6, 0, 'paintworn'); f.col = np.asarray(f.col) * (0.30 if lit else 1.0); [M.box((x - 0.16, 0.12, -1.0), (x + 0.16, 0.44, z + H_ - 0.3), 0, RUST) or S.o.cbox(S.w(x, 0.28, 2), (0.18, 3, 0.18), S.yaw) for x in (-W * 0.32, W * 0.32)]; M.box((-W / 2, -0.12, z), (W / 2, 0.12, z + H_), 0, b); M.box((-W / 2 - 0.15, -0.17, z - 0.15), (W / 2 + 0.15, 0.17, z), 0, WHT); M.box((-W / 2 - 0.15, -0.17, z + H_), (W / 2 + 0.15, 0.17, z + H_ + 0.15), 0, WHT); M.box((-W / 2, -0.95, z - 0.32), (W / 2, -0.15, z - 0.25), 0, STL)
+    T = [(1, -0.13, text, sub)] + ([(-1, 0.13, *back)] if back else [])
+    for s, y, a, c in T: letters(M, a, font, H_ * (0.42 if c else 0.5), (0, y, z + H_ * (0.44 if c else 0.27)), f, None, 0.01, (s, 0, 0), fit=W * 0.9); c and letters(M, c, 'BebasNeue', H_ * 0.2, (0, y, z + H_ * 0.13), f, None, 0.01, (s, 0, 0), fit=W * 0.86)
+    [M.box((x - 0.2, -0.95, z - 0.25), (x + 0.2, -0.7, z - 0.08), 0, neon('#ffe6b8', 5)) for x in np.linspace(-W * 0.38, W * 0.38, 4)] if lit else None; to(S, surf)
+RUST = Mat('#6a4a38', 0.85, 0, 'rust')

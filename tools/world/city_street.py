@@ -154,7 +154,7 @@ print('streets', round(time.time() - t0, 1), 's', flush=True)
 PX = float(wp(-150, 700)[0]); zs = np.linspace(700, 760, 121); PZ = next(float(z) for z in zs if not zone.contains(sg.Point(PX, z))) - 0.4; py_ = hy(PX, PZ - 1.5); pr_ = SP.pier(cell, PX, PZ, PZ + 205, py_, H); poi('pier', 'Strand Pier', (PX, py_, PZ + 20), math.pi, end=[PX, py_, PZ + 190], wheel=[round(float(v), 2) for v in pr_['wheel']])
 for k, z_ in enumerate(np.arange(PZ + 8, PZ + 200, 13.0)): [prop('lamp_old' if (k + (q > 0)) % 2 else 'bench', PX + q * 8.1, z_, yawof((-q, 0)), 1.0, py_) for q in (-1, 1)]; lights.append((PX, z_, 10, WARM_L, 0.8))
 [prop('telescope', PX + q, PZ + 203.6, 0.0, 1.0, py_) for q in (-16, -6, 6, 16)]; [prop('stall', PX + q, PZ + 172 + w_, yawof((-np.sign(q), 0)), 1.0, py_, c_, 0) for q, w_, c_ in ((-17, 0, CANVAS[0]), (-17, 14, CANVAS[1]), (17, 8, CANVAS[4]))]
-prom = [np.array(p) for g_ in geoms(zone) for p in LY.resample(np.array([q for q in g_.exterior.coords if q[1] > 640 and -610 < q[0] < 940]), 2.4)] if True else []
+prom = [np.array(p) for g_ in geoms(zone) for Q_ in [[q for q in g_.exterior.coords if q[1] > 640 and -610 < q[0] < 940]] if len(Q_) > 2 for p in LY.resample(np.array(Q_), 2.4)]
 for a, c in zip(prom, prom[1:]):
     l = np.hypot(*(c - a)); m_ = (a + c) / 2
     if l > 4 or m_[1] < 660: continue

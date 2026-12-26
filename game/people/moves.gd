@@ -1,0 +1,20 @@
+class_name Moves
+## Recorded human movement and the native core that plays it (native/motion.cpp). `core` stays null where the library cannot be loaded:
+## the figures then fall back to the plain animation player.
+static var core: Object
+static var id := {}                      # clip name -> number in the library
+static var list: Array = []
+static var tried := false
+static func setup() -> bool:
+	if tried: return core != null
+	tried = true
+	if not ClassDB.class_exists("Motion"): push_warning("motion library missing: using plain clips"); return false
+	var b := FileAccess.get_file_as_bytes("res://art/people/motion.bin"); var n := b.size()
+	if n < 100 or b.slice(n - 4).get_string_from_ascii() != "MOVJ": return false
+	var j := b.decode_u32(n - 8); var h: Variant = JSON.parse_string(b.slice(n - 8 - j, n - 8).get_string_from_utf8())
+	if not h is Dictionary: return false
+	var c: Object = ClassDB.instantiate("Motion")
+	if c == null or int(c.load_moves(b, n)) == 0: push_warning("motion library could not be read"); return false
+	list = h.clips
+	for i in list.size(): id[list[i].name] = i
+	core = c; return true

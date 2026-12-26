@@ -8,7 +8,7 @@ func _init() -> void:
 	if only.has("part"): only.erase("part"); base = "res://world_part/"; suf = "_part"
 	var DST := base + "cells/"; DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DST)); make_materials()
 	if "mats" in only: quit(); return
-	var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join(from + "cells" + suf + "/"); var bytes := 0; var maxf := 0
+	var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join(from + "cells" + suf + "/"); var bytes := 0; var maxf := 0; var maxp := 0
 	if only.is_empty():
 		for old in DirAccess.get_files_at(DST): if not FileAccess.file_exists(src + old.get_basename().replace("c_99_99", "ship") + ".bin"): DirAccess.remove_absolute(DST + old)
 	for f in DirAccess.get_files_at(src):
@@ -23,9 +23,9 @@ func _init() -> void:
 		for k in 4: var tq := build(d, ["trim%d" % k], true); if tq: c.trims.append(tq)
 		c.room = build(d, ["room"], false)
 		if d.h.x.has("col"):
-			var fa := blob(d, d.h.x.col).to_vector3_array(); maxf = maxi(maxf, fa.size() / 3); var pt := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
-			for i in range(0, fa.size(), 3): var m3 := (fa[i] + fa[i + 1] + fa[i + 2]) / 3.0; pt[int(m3.x > 0) + 2 * int(m3.z > 0)].append_array(fa.slice(i, i + 3))
-			for a in pt: c.faces.append(a)
+			var fa := blob(d, d.h.x.col).to_vector3_array(); maxf = maxi(maxf, fa.size() / 3); var pt := []; for i in 36: pt.append(PackedVector3Array())                      # pieces of 32 m, so that no single one takes long to build
+			for i in range(0, fa.size(), 3): var m3 := (fa[i] + fa[i + 1] + fa[i + 2]) / 3.0; pt[clampi(int((m3.x + 96.0) / 32.0), 0, 5) + 6 * clampi(int((m3.z + 96.0) / 32.0), 0, 5)].append_array(fa.slice(i, i + 3))
+			for a: PackedVector3Array in pt: c.faces.append(a); maxp = maxi(maxp, a.size() / 3)
 		var ft := PackedFloat32Array()
 		for k in d.h.x:
 			if not k.begins_with("p:"): continue
@@ -47,7 +47,7 @@ func _init() -> void:
 		var bm := build(d, ["facade", "roof"], true); far.holes.append(holes(bm, ij))
 		far.cells.append(ij); far.base.append(bm); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
 	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, base + "far.res", ResourceSaver.FLAG_COMPRESS)
-	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
+	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, " in one piece ", maxp, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
 ## The packed corners of the shop fronts that make way for walk-in rooms, so that the game can fold them away and bring them back
 var shops_ := {}
 func holes(m: ArrayMesh, c: Vector2i) -> PackedByteArray:

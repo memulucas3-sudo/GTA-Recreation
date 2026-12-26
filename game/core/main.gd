@@ -7,7 +7,7 @@ func _ready() -> void:
 	world = CityWorld.new(); add_child(world); world.setup(); Game.world = world; Game.sky = world.sky
 	await Boot.step("Opening the streets", 0.72)
 	var nav := Nav.new(world.graph); Game.nav = nav; var tr := Traffic.new(); tr.name = "Traffic"; add_child(tr); tr.setup(world, nav); Game.traffic = tr; var cr := Crowd.new(); cr.name = "Crowd"; add_child(cr); cr.setup(world, nav); Game.crowd = cr
-	await Boot.step("Waking people up", 0.78)
+	await Boot.step("Waking people up", 0.78); PeopleLib.warm(); cr.prewarm(20); tr.prewarm(26)
 	input = Controls.new(); add_child(input); pl = Player.new(); pl.name = "Player"; add_child(pl); pl.input = input; cam = FollowCam.new(); add_child(cam); cam.pl = pl; pl.cam = cam; Game.player = pl; Game.cam = cam; cam.current = true; pl.dress(Looks.cast("jude"))
 	for n in ["fx", "amb", "arms", "law", "act", "rooms", "audio", "econ", "pace", "hud", "story"]:
 		var path: String = {"fx": "res://fx/fx.gd", "amb": "res://fx/ambient.gd", "arms": "res://combat/arms.gd", "law": "res://core/law.gd", "act": "res://core/interact.gd", "rooms": "res://world/rooms.gd", "audio": "res://audio/sound.gd", "econ": "res://core/econ.gd", "pace": "res://core/pace.gd", "hud": "res://ui/hud.gd", "story": "res://missions/story.gd"}[n]

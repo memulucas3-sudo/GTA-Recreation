@@ -196,8 +196,9 @@ def scatter(oc, g, wants, r, lightcol=WARM_L):
             if k_ == 'car': park(p, n); oc.mark(*p, rad)
             else: oc.put(k_, p, n, rad, r.uniform(0.6, 0.95) if k_.startswith('tree') else 1.0, (1, 1, 1), int(r.integers(4))); k_.startswith('lamp') and lights.append((*p, 12, lightcol, 0.75))
             break
-for f_, k_ in (('county_alder.py', 'alder'), ('county_cinder.py', 'cinder'), ('county_coast.py', None), ('county_sites.py', None), ('county_land.py', None)):
+MOVERS = []                                                 # things that turn, nod or spout: (kind, x, y, z, yaw, scale, speed, phase)
+for f_, k_ in (('county_rows.py', None), ('county_alder.py', 'alder'), ('county_cinder.py', 'cinder'), ('county_coast.py', None), ('county_sites.py', None), ('county_land.py', None)):
     if k_ and not town_blocks(k_): continue
     q_ = os.path.join(os.path.dirname(os.path.abspath(LY.__file__)), f_)
-    if os.path.exists(q_): exec(compile(open(q_).read(), f_, 'exec'))
+    if os.path.exists(q_): exec(compile(open(q_).read(), f_, 'exec'), globals() if f_ == 'county_rows.py' else globals() if os.environ.get('HOOK') else dict(globals()))      # each town keeps its own names; what it adds to the shared lists stays
 SF.tell(BUILD)

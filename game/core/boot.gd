@@ -22,6 +22,14 @@ static func shader_files() -> PackedStringArray:
 	return L
 static func warm() -> void:
 	if shaders.is_empty(): for f in shader_files(): shaders.append(build(f))
+	order()
+## The mobile renderer sorts solid surfaces by this number and then by material, not by distance, and it has no depth pass beforehand. What usually stands in
+## front is therefore painted first and hides the rest before it costs anything: people, cars, shop fronts, houses, then the ground, trees, sea and sky.
+const FIRST := {"person": -60, "held": -56, "car": -52, "hair": -48, "trim": -42, "room": -20, "bark": -28, "ground": -18, "terrain": -16, "atlas": -12, "chain": -11, "leaf": -10, "far": 0}
+static var mats: Array[Material] = []
+static func order() -> void:
+	if mats.size(): return
+	for k: String in FIRST: var m: Material = load("res://art/mat/%s.tres" % k); m.render_priority = FIRST[k]; mats.append(m)
 static func build(f: String) -> Shader: var s: Shader = load(f); s.get_rid(); return s
 static func done() -> void:
 	if on == null or not is_instance_valid(on): return

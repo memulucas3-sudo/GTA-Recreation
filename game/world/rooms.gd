@@ -11,7 +11,7 @@ const DESK := {"cafe": ["Order something", "food"], "diner": ["Order something",
 class Room:
 	var i := -1; var xf := Transform3D(); var inv := Transform3D(); var k := 1.0; var w := 5.0; var style := 0; var kind := ""; var sig := -1; var cell := Vector2i.ZERO; var first := 0; var quads := 0; var hole := 0; var poi := {}
 	var K: RoomKind; var F: RoomKind; var node: Node3D; var lv := 0; var d := 0.0; var parts: Array[Node3D] = []; var leaf: Node3D; var panes: Array[MeshInstance3D] = []; var broken := false; var open := 0.0; var turn := 1.0; var box := []; var h := 3.36
-	var keeper: Ped; var folk: Array[Ped] = []; var used := {}; var stay := {}; var wants := 0; var staffed := false; var mood := 0; var fright := 0.0; var calm := 0.0
+	var next := {}; var keeper: Ped; var folk: Array[Ped] = []; var used := {}; var stay := {}; var wants := 0; var staffed := false; var mood := 0; var fright := 0.0; var calm := 0.0
 	var shut := false; var bare := false; var glass := 0; var tape: Node3D            # closed after a killing; taped and dark; 0 whole windows 1 gaping 2 boards
 	func at(p: Vector3) -> Vector3: var l := inv * p; return Vector3(l.x / k, -l.z, l.y)            # room coordinates: to the right (out of 5), into the room, up
 	func spot(x: float, y: float, z := 0.0) -> Vector3: return xf * Vector3(x * k, z, -y)
@@ -53,7 +53,7 @@ func _process(dt: float) -> void:
 		here = h
 		if h: _enter(h)
 	_doors(dt); _light(); _tone(dt)
-	if _ft <= 0.0: _ft = 0.3; _folk()
+	if _ft <= 0.0: _ft = 0.3; var t0 := Time.get_ticks_usec(); _folk(); Meter.lap("people in shops", t0)
 	if _vt <= 0.0: _vt = randf_range(5.0, 11.0); _visit()
 	if here: _stickup(dt, here)
 func _scan() -> void:
@@ -82,8 +82,9 @@ func _scan() -> void:
 ## One change a frame, nearest first
 func _step() -> void:
 	if todo.is_empty(): return
-	var q: Array = todo.pop_front(); var R: Room = live.get(q[0]); if R == null: R = _make(q[0])
-	R.d = q[2]; _dress(R, q[1])
+	var q: Array = todo.pop_front(); var R: Room = live.get(q[0]); var t0 := Time.get_ticks_usec()
+	if R == null: R = _make(q[0]); Meter.lap("shop opened", t0); t0 = Time.get_ticks_usec()
+	R.d = q[2]; _dress(R, q[1]); Meter.lap("shop furnished", t0)
 func _make(i: int) -> Room:
 	var s: Array = rows[i]; var R := Room.new(); R.i = i; R.xf = Transform3D(Basis(Vector3.UP, float(s[3])), Vector3(s[0], s[1], s[2])); R.inv = R.xf.affine_inverse(); R.w = s[4]; R.k = R.w / 5.0; R.style = int(s[5]); R.kind = KIND[int(s[6])]; R.sig = int(s[7]); R.cell = Vector2i(int(s[8]), int(s[9])); R.first = int(s[10]); R.quads = int(s[11]); R.hole = hole_at[i]
 	R.K = res(R.kind + "_" + STYLE[R.style]); R.F = res("front_" + STYLE[R.style]); R.h = R.K.meta.h; live[i] = R
@@ -238,17 +239,20 @@ func _folk() -> void:
 	for R: Room in S:
 		if not Game.world.has_ground(R.door()): continue
 		if not R.staffed:
-			R.staffed = true; if R.K.meta.keeper == null or R.kind == "flat" or R.shut: continue
+			if R.K.meta.keeper == null or R.kind == "flat" or R.shut: R.staffed = true; continue
 			_keeper(R); return
 		if n >= people or R.wants <= 0: continue
-		R.wants -= 1; _guest(R); return
+		if R.next.is_empty(): R.next = Looks.random(randi(), Nav.district(R.door()), -1, "jog" if R.kind == "gym" else "")
+		if not PeopleLib.ready_(R.next.parts): return
+		R.wants -= 1; _guest(R, R.next); R.next = {}; return
 func _forget(R: Room, p: Ped) -> void:
 	R.stay.erase(p); for k in R.used.keys(): if R.used[k] == p: R.used.erase(k)
 	if R.keeper == p: R.keeper = null
 func _keeper(R: Room) -> void:
 	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()))
 	if R.poi.get("name", "") == "Osei's Kitchen" and Game.story: lk = Game.story.look_of("mama")
-	var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)
+	if not PeopleLib.ready_(lk.parts): return                         # still being dressed; asked again in a moment
+	R.staffed = true; var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)
 	p.brave = (0.9 if (R.i + n) % 3 != 1 else 0.1) if R.kind in ["guns", "bar", "pawn"] else (0.75 if (R.i + n * 2) % 7 in ([2] if n == 0 else [2, 3, 5]) else 0.1); if cop: p.team = "police"; p.tag = ""
 	if R.poi.get("name", "") == "Osei's Kitchen": p.floor_hp = 1.0                    # Abena's mother gets up again
 func _at_post(R: Room, p: Ped) -> void:
@@ -262,9 +266,9 @@ func _free_place(R: Room, seats: bool) -> int:
 func _spot(R: Room, j: int) -> Array:
 	var N: int = R.K.meta.sit.size(); if j >= N: return R.K.meta.look[j - N]
 	var q: Array = R.K.meta.sit[j]; return [q[0], q[1], q[2], 0.29 if R.kind == "bar" and (absf(q[0] - 2.8) < 0.05 or absf(q[0] - 2.2) < 0.05) or R.kind == "diner" and (absf(q[0] - 1.98) < 0.05 or absf(q[0] - 3.02) < 0.05) else 0.0]
-func _guest(R: Room) -> void:
+func _guest(R: Room, lk: Dictionary) -> void:
 	var j := _free_place(R, true); if j < 0: return
-	var q := _spot(R, j); var p: Ped = Game.crowd.spawn(Looks.random(randi(), Nav.district(R.door()), -1, "jog" if R.kind == "gym" else ""), R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; R.folk.append(p); R.used[j] = p
+	var q := _spot(R, j); var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; R.folk.append(p); R.used[j] = p
 	if j < R.K.meta.sit.size(): var y := R.yaw(q[2]); var s := R.spot(q[0], q[1], q[3]) + Vector3(sin(y), 0, cos(y)) * 0.05; p.sit(Transform3D(Basis(Vector3.UP, y), s)); _place(p, s, y); p.stool = float(q[3]) > 0.1
 	else: _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); _browse(R, p, q); R.stay[p] = Game.time + randf_range(8.0, 45.0)
 func _browse(R: Room, p: Ped, q: Array) -> void:

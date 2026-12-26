@@ -19,6 +19,7 @@ void fragment() {
 	float up = smoothstep(0.5, 0.9, (INV_VIEW_MATRIX * vec4(N, 0.0)).y);
 	vec2 nz = texture(g_noise, wp.xz * 0.013).rg; float macro = nz.r * 0.6 + texture(g_noise, wp.xz * 0.0031).g * 0.4;
 	vec3 alb = A.rgb * lt * COLOR.rgb * mix(0.80, 1.16, macro);
+	if (layer > 6.5 && layer < 10.5) alb *= mix(vec3(1.0), IRON, desert(wp.xz));
 	vec4 L = street_light(wp.xz);
 	float hard = 1.0 - step(5.5, layer) * step(layer, 9.5);          // soil and grass soak water up
 	float wet = g_wet * up; float pud = smoothstep(0.52, 0.72, nz.g * 0.75 + (1.0 - A.a) * 0.42) * hard * wet;

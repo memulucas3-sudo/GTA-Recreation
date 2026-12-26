@@ -305,6 +305,10 @@ func _run() -> void:
 					var m := await _ms(); print("  without %s: %.2f ms (saves %.2f)" % [k, m, base - m])
 					for x in st: x[0].process_mode = x[1]
 			"cost": await _cost()
+			"bench":                                # bench 0,1,2|all [parts] : the built-in performance test
+				var B := Bench.new(); B.quiet = true; add_child(B); var wl := []; if a.size() > 1 and a[1] != "all": for x in a[1].split(","): wl.append(int(x))
+				print(await B.run(wl, a.size() > 2)); for o in B.rows: print("  ", o.name, " n ", o.n); for r in o.table: print("      %-14s total %.1f ms  longest %.2f  %d times" % r)
+			"phone": get_viewport().mesh_lod_threshold *= float(get_viewport().size.x) / 2400.0; print("phone: detail levels as on a screen 2400 pixels wide")
 			"quality": Store.set_.quality = int(a[1]); Store.apply(false); print("quality ", a[1])
 			"buttons": await _buttons(a[1] if a.size() > 1 else "")
 			"own":                                  # sit in a car that belongs to the player: own kind x z

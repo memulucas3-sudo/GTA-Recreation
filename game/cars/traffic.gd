@@ -16,6 +16,12 @@ static func choose(mix: Dictionary, r: float) -> String:
 		r -= mix[k]
 		if r <= 0.0: return k
 	return mix.keys()[0]
+## Bodies and figures made behind the loading screen, so that none has to be built while somebody plays
+func prewarm(n: int) -> void:
+	for k: String in Vehicle.LABEL: if ResourceLoader.exists("res://art/cars/%s.res" % k): Vehicle.hull_of(k)
+	var L: Array[Vehicle] = []; for i in n: L.append(take("corvane", Transform3D(Basis(), Vector3(0, -500, 0)), Vehicle.ROAD))
+	for v in L: give(v)
+	for i in 9: rig_pool.append(Rig.new(Looks.random(i % 6 * 7919 + 3, "midtown")))
 func take(n: String, xf: Transform3D, m := Vehicle.PHYS, col = null) -> Vehicle:
 	var v: Vehicle = pool.pop_back() if pool.size() else null
 	if v == null: v = Vehicle.new(); add_child(v); v.crashed.connect(_crash)
@@ -109,6 +115,7 @@ func spawn(k: String, l: int, s: float, col = null) -> RoadCar:
 func _riders() -> void:
 	for c in cars:
 		var near := c.v.cam_d < 30.0 and c.v.driver == null and not c.v.dead
+		if c.rider == null and c.look.size() and c.v.cam_d < 80.0 and c.v.driver == null and not PeopleLib.ready_(c.look.parts): continue
 		if near and c.rider == null and c.look.size():
 			var r: Rig = rig_pool.pop_back() if rig_pool.size() else null
 			if r == null and rig_pool.size() < 9: r = Rig.new(c.look)

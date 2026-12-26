@@ -5,6 +5,24 @@ const BUSY := {"downtown": 1.25, "midtown": 1.0, "oldquay": 1.15, "beach": 1.3, 
 var feel: CharacterBody3D; var mp := PhysicsTestMotionParameters3D.new(); var mr := PhysicsTestMotionResult3D.new()       # one body to feel ahead for everybody
 func setup(w: CityWorld, n: Nav) -> void:
 	world = w; nav = n; feel = CharacterBody3D.new(); feel.collision_layer = 0; feel.collision_mask = 1 | 2 | 8; var c := CollisionShape3D.new(); var k := CapsuleShape3D.new(); k.radius = 0.26; k.height = 1.3; c.shape = k; c.position.y = 1.04; feel.add_child(c); add_child(feel); feel.position = Vector3(0, -900, 0); mp.margin = 0.02; mp.recovery_as_collision = false
+## A passer-by whose clothes lie ready. Five at a time are being sewn on the helper thread; nothing yet = try again in a moment
+var stock := {}
+func fresh(dist: String, want := "") -> Dictionary:
+	var L: Array = stock.get_or_add(dist + want, []); var got := {}
+	while L.size() < 5: L.append(Looks.random(randi(), dist, -1, want))
+	for lk: Dictionary in L: if PeopleLib.ready_(lk.parts) and got.is_empty(): got = lk
+	if got.size(): L.erase(got); L.append(Looks.random(randi(), dist, -1, want))
+	if stock.size() > 6: stock = {dist + want: L}
+	return got
+## The same for people whose looks somebody else decides (police, gang): one of a few tries that is already sewn, else the first
+func ready_look(make: Callable) -> Dictionary:
+	var first: Dictionary = make.call(randi())
+	if PeopleLib.has(first.parts): return first
+	for i in 7: var lk: Dictionary = make.call(randi()); if PeopleLib.has(lk.parts): return lk
+	return first
+## A troop of bodies made behind the loading screen, so that none has to be built while somebody plays
+func prewarm(n: int) -> void:
+	for i in n: var p := Ped.new(); add_child(p); p.setup(Looks.random(i % 6 * 7919 + 3, ["midtown", "port", "beach", "downtown", "suburb", "oldquay"][i % 6]), Vector3(0, -400, 0)); p.retire(); pool.append(p)
 func get_ped() -> Ped:
 	if pool.size(): return pool.pop_back()
 	var p := Ped.new(); add_child(p); return p
@@ -21,7 +39,7 @@ func remove(p: Ped, forget := false) -> void:
 	if not pool.has(p): pool.append(p)
 func _physics_process(dt: float) -> void:
 	if world == null: return
-	_t -= dt; _h -= dt; var hz := []
+	PeopleLib.poll(); _t -= dt; _h -= dt; var hz := []
 	for p in peds: if p.state != Ped.DEAD and p.state != Ped.RIDE: hz.append([p.global_position, p.vel, 0.3])
 	if Game.player and Game.player.on_foot(): hz.append([Game.player.global_position, Game.player.vel(), 0.35])
 	if Game.traffic: Game.traffic.hazards = hz
@@ -70,7 +88,8 @@ func _hangers(h: float) -> bool:
 		for t in 5:
 			var a := randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * sqrt(randf()) * float(g[1]); var s := PhysicsRayQueryParameters3D.create(q + Vector3(0, 2.4, 0), q - Vector3(0, 3.5, 0), 1 | 2 | 8); var hit := get_viewport().world_3d.direct_space_state.intersect_ray(s)
 			if hit.is_empty() or hit.normal.y < 0.8 or not world.has_ground(q) or (q.distance_to(center) < 60.0 and Game.time > 3.0 and _seen(q)) or q.distance_to(center) > 90.0: continue
-			var p := spawn(Looks.random(randi(), g[3]), hit.position); p.hang_r = g[1]; p.hang = c; p.yaw = randf() * TAU; p.want = p.yaw; p.linger(); return true
+			var lk := fresh(g[3]); if lk.is_empty(): return true
+			var p := spawn(lk, hit.position); p.hang_r = g[1]; p.hang = c; p.yaw = randf() * TAU; p.want = p.yaw; p.linger(); return true
 	return false
 func _seen(p: Vector3) -> bool: var c := get_viewport().get_camera_3d(); return c != null and c.is_position_in_frustum(p + Vector3.UP) and c.global_position.distance_to(p) < 75.0
 ## One walker, a pair chatting, somebody on the phone, a jogger, a person on a bench...
@@ -82,10 +101,13 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 			var k := Vector3i(b.origin)
 			if benches.has(k) and is_instance_valid(benches[k]) and benches[k].state == Ped.SIT and benches[k].visible: continue
 			if b.origin.distance_to(center) < 30.0 and _seen(b.origin): continue
-			var p := spawn(Looks.random(randi(), dist), b.origin); p.sit(b); benches[k] = p; return
+			var lk := fresh(dist); if lk.is_empty(): return
+			var p := spawn(lk, b.origin); p.sit(b); benches[k] = p; return
 	if r < 0.30:
-		var a := spawn(Looks.random(randi(), dist), q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(Looks.random(randi(), dist), q + o); a.chat(b, ["talk_c", "talk", "talk_b"][randi() % 3]); b.chat(a, "listen"); return
-	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var p := spawn(Looks.random(randi(), dist, -1, "jog" if jog else ""), q); p.off = randf_range(-0.9, 0.9)
+		var la := fresh(dist); var lb := fresh(dist) if la.size() else {}; if lb.is_empty(): return
+		var a := spawn(la, q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(lb, q + o); a.chat(b, ["talk_c", "talk", "talk_b"][randi() % 3]); b.chat(a, "listen"); return
+	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var lk := fresh(dist, "jog" if jog else ""); if lk.is_empty(): return
+	var p := spawn(lk, q); p.off = randf_range(-0.9, 0.9)
 	if jog: p.gait = randf_range(2.6, 3.0)
 	elif r < 0.40: p.act = ["phone", "text", "smoke", "idle_b"][randi() % 4]; p.state = Ped.STAND; p.wary = 20.0; return
 	elif r < 0.52: p.act = "phone"
