@@ -4,8 +4,12 @@ from buildings import *
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from PIL import Image, ImageDraw
-import layout as LY
-t0 = time.time(); D = pickle.load(open(os.path.join(BUILD, 'layout.pkl'), 'rb')); nodes, edges, blocks, zone, land, HF, road, road_sharp, rural, xw, deg, PADS = [D[k] for k in ('nodes', 'edges', 'blocks', 'zone', 'land', 'H', 'road', 'road_sharp', 'rural', 'xw', 'deg', 'PADS')]
+import laylite; LY = laylite.load() if laylite.fresh() else __import__('layout')
+t0 = time.time(); D = pickle.load(open(os.path.join(BUILD, 'layout.pkl'), 'rb')); nodes, edges, blocks, zone, land, HF, road, road_sharp, rural, xw, deg, PADS, SITES, NOLD, CITY, TOWNS, DESERT = [D[k] for k in ('nodes', 'edges', 'blocks', 'zone', 'land', 'H', 'road', 'road_sharp', 'rural', 'xw', 'deg', 'PADS', 'SITES', 'NOLD', 'CITY', 'TOWNS', 'desert')]
+PART = os.environ.get('PART', ''); OLDT = PART in ('', 'old'); COUNTY = PART != 'old'      # PART = one town (alder, cinder, merrin, strip) or a window x0,z0,x1,z1: only that piece is built, for a quick look
+WIN = None if not PART or PART == 'old' else sg.box(*TOWNS[PART]['zone'].buffer(130).bounds) if PART in TOWNS else sg.box(*[float(v) for v in PART.split(',')])
+def inwin(g): return WIN is None or WIN.intersects(g)
+def desert_at(x, z): return ndi.map_coordinates(DESERT, [(np.atleast_1d(np.asarray(z, float)) - Z0) / 6, (np.atleast_1d(np.asarray(x, float)) - X0) / 6], order=1, mode='nearest')
 def H(x, z): return LY.sample(HF, x, z)
 def split_blocks(bl):                                       # the outer ring touches the port, the promenade and the suburbs: cut it up
     out = []
@@ -14,15 +18,22 @@ def split_blocks(bl):                                       # the outer ring tou
         for q in ([sg.box(-2000, -2000, 2000, 2000)] if max(x1 - x0, z1 - z0) < 900 else [sg.box(-2000, -2000, -600, 2000), sg.box(-600, -2000, 930, 0), sg.box(-600, 0, 930, 2000), sg.box(930, -2000, 2000, 430), sg.box(930, 430, 2000, 2000)]):
             for g in getattr(b['poly'].intersection(q), 'geoms', [b['poly'].intersection(q)]):
                 if g.geom_type == 'Polygon' and g.area > 60: c = g.representative_point(); out.append(dict(id=len(out), poly=g, dist=LY.district(c.x, c.y), c=(c.x, c.y)))
+    rest = []
+    for b in out:                                           # a new road out of town takes a bite: the larger part keeps the number, so the houses of all other blocks stay what they were
+        if b['poly'].intersection(D['CUT']).area > 1: q = sorted((t for t in getattr(b['poly'].difference(D['CUT']), 'geoms', [b['poly'].difference(D['CUT'])]) if t.area > 60), key=lambda t: -t.area); b['poly'] = q[0]; rest += [dict(poly=t, dist=b['dist'], c=b['c']) for t in q[1:]]
+    for b in rest + new_: b['id'] = len(out); out.append(b)
     return out
-blocks = split_blocks(blocks)
+new_ = [dict(b, key=i) for i, b in enumerate(blocks[NOLD:])]; new_ = [b for b in new_ if COUNTY and inwin(b['poly'])]
+if OLDT: blocks = split_blocks(blocks[:NOLD]); NTOWN = len(blocks) - len(new_)
+else: blocks = [dict(b, id=i) for i, b in enumerate(new_)]; NTOWN = 0
+TB = blocks[:NTOWN]; NB = blocks[NTOWN:]; TE = [e for e in edges if not e.get('new')] if OLDT else []; NE = [e for e in edges if e.get('new') and inwin(sg.LineString(e['pts']))] if COUNTY else []; ONODE = {n for e in edges if not e.get('new') for n in (e['a'], e['b'])}
 rng = np.random.default_rng(2024); MK = json.load(open(os.path.join(ROOT, 'build', 'marks', 'marks.json')))
 GL = {n: i for i, n in enumerate(['asphalt', 'asphalt_old', 'sidewalk', 'concrete', 'herring', 'setts', 'grass', 'dry', 'dirt', 'sand', 'rock', 'roof', 'planks', 'field', 'plaza', 'granite'])}; GM = [5, 5, 6, 6, 2.4, 1.6, 2.6, 2.6, 4, 4, 8, 5, 3.6, 6, 4, 3]
 class CellOut(Out):
     def __init__(s): super().__init__(); s.ground = Surf(); s.decal = Surf(); s.props = {}
 cells = {}
 def cell(x, z):
-    k = (int(np.clip((x + HALF) // CELL, 0, NC - 1)), int(np.clip((z + HALF) // CELL, 0, NC - 1)))
+    k = (int(np.clip((x + HALF) // CELL, 0, NC - 1)), int(np.clip((z + HALF) // CELL, CJ0, CJ0 + NC - 1)))
     if k not in cells: cells[k] = CellOut()
     return cells[k]
 def prop(kind, x, z, yaw=0.0, sc=1.0, y=None, tint=(1, 1, 1), extra=0.0): cell(x, z).props.setdefault(kind, []).append((x, float(H(x, z)) if y is None else y, z, yaw, sc, *tint, extra))
@@ -99,12 +110,14 @@ def decalV(kind, c, d, l, w, **k):
     u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); c = np.asarray(c, float); p = [c - d * l / 2 - s * w / 2, c - d * l / 2 + s * w / 2, c + d * l / 2 + s * w / 2, c + d * l / 2 - s * w / 2]; o = cell(*c); o.decal.quad(*[(q[0], float(H(*q)) + 0.016, q[1]) for q in p], (0, 1, 0), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], (0, 0), (*k.get('col', (0.92, 0.92, 0.9)), k.get('a', 0.85)))
 
 # ============================================================ street polygons
-SWALK = {'downtown': 4.4, 'midtown': 3.8, 'oldquay': 3.3, 'beach': 4.4, 'northside': 3.5, 'industrial': 2.8, 'port': 2.2, 'suburb': 2.6}
+SWALK = {'downtown': 4.4, 'midtown': 3.8, 'oldquay': 3.3, 'beach': 4.4, 'northside': 3.5, 'industrial': 2.8, 'port': 2.2, 'suburb': 2.6, 'mainst': 2.7, 'village': 1.7, 'strip': 2.4, 'close': 2.0, 'oldcity': 2.1, 'villas': 2.0, 'casino': 6.0, 'wells': 3.4, 'ranch': 2.2}
 hw_pts = next(e for e in edges if e['cls'] == 'hwy'); XP = hw_pts['pts']; XL = hw_pts['elev']; XH = LY.CLASS['hwy']['hw']
 ramp = so_ramp = shapely.union_all([sg.LineString(XP[i:i + 2]).buffer(XH + 0.4, cap_style='flat') for i in range(len(XP) - 1) if min(XL[i], XL[i + 1]) < 4.7]).buffer(0.3)
 xshadow = sg.LineString(XP).buffer(XH + 1.2, cap_style='flat')
-old = shapely.union_all([b['poly'].buffer(12) for b in blocks if b['dist'] in ('oldquay', 'industrial', 'port', 'northside')])
-R = road.difference(ramp); setts = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 7) for e in edges if e['cls'] == 'st' and LY.district(*e['pts'][len(e['pts']) // 2]) == 'oldquay' and e['a'][0] == e['b'][0]]).buffer(-6.5) if True else None
+old = shapely.union_all([b['poly'].buffer(12) for b in blocks if b['dist'] in ('oldquay', 'industrial', 'port', 'northside', 'mainst', 'village', 'wells', 'ranch', 'villas')])
+R = road.difference(ramp); setts = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 7) for e in edges if e['cls'] == 'st' and LY.district(*e['pts'][len(e['pts']) // 2]) == 'oldquay' and e['a'][0] == e['b'][0]]).buffer(-6.5)
+COBB = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 1.2) for e in NE if not e['rural'] and TOWNS['alder']['core'].buffer(9).contains(sg.Point(e['pts'][len(e['pts']) // 2]))]); setts = shapely.union_all([setts, COBB])
+if WIN is not None: R = R.intersection(WIN)
 ground(R.intersection(setts), 'setts'); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old'); ground(R2.difference(old), 'asphalt')
 RB = R.buffer(0.35); shapely.prepare(RB)
 def is_road(x, z): return shapely.contains_xy(RB, x, z)
@@ -122,12 +135,12 @@ for b in blocks:
                 if is_road(*out): vwall([a, c], lambda x, z: float(H(x, z)) - 0.12, lambda x, z: float(H(x, z)) + CURB, 'granite', 1.0, False)
                 elif not land.contains(sg.Point(m + np.array([-d[1], d[0]]) * 2.0)): vwall([a, c], lambda x, z: -7.0, lambda x, z: float(H(x, z)) + CURB, 'plaza', 0.62)
                 else: vwall([a, c], lambda x, z: float(H(x, z)) - 1.8, lambda x, z: float(H(x, z)) + CURB, 'concrete', 0.8, False); SKIRT.append((a, c))
-    rim_ = p.difference(p.buffer(-0.32)); ground(rim_, 'granite', CURB, b['ang']); inner = p.buffer(-sw, join_style='mitre'); walk = p.buffer(-0.32).difference(inner); ground(walk, {'oldquay': 'plaza', 'downtown': 'sidewalk', 'beach': 'plaza'}.get(b['dist'], 'sidewalk'), CURB, b['ang'], 0.94 if b['dist'] in ('industrial', 'port') else 1.0); b['inner'] = inner; b['used'] = []
+    rim_ = p.difference(p.buffer(-0.32)); ground(rim_, 'granite', CURB, b['ang']); inner = p.buffer(-sw, join_style='mitre'); walk = p.buffer(-0.32).difference(inner); ground(walk, {'oldquay': 'plaza', 'downtown': 'sidewalk', 'beach': 'plaza', 'mainst': 'plaza', 'close': 'plaza', 'oldcity': 'plaza', 'casino': 'plaza', 'wells': 'concrete', 'ranch': 'concrete'}.get(b['dist'], 'sidewalk'), CURB, b['ang'], {'industrial': 0.94, 'port': 0.94, 'casino': 1.08, 'wells': 1.04}.get(b['dist'], 1.0)); b['inner'] = inner; b['used'] = []
 print('ground', round(time.time() - t0, 1), 's', flush=True)
 # ============================================================ node trims / signals / markings
 def edge_dir(e, end):
     P = e['pts']; d = (P[1] - P[0]) if end == 0 else (P[-2] - P[-1]); return d / np.hypot(*d)
-E = {e['id']: e for e in edges}; trims = {}; sig = {}
+E = {e['id']: e for e in edges}; trims = {}; sig = {}; rng2 = np.random.default_rng(2025)      # rng2: the dice of everything that is new, so that the old town never changes
 for n, L_ in deg.items():
     if len(L_) < 2: continue
     for i in L_:
@@ -139,7 +152,7 @@ for n, L_ in deg.items():
             t = max(t, (f['hw'] + e['hw'] * abs(co)) / si)
         trims[(i, end)] = min(t + 1.5, 26)
     big = [E[i] for i in L_ if E[i]['cls'] in ('ave', 'blvd')]
-    if isinstance(n, tuple) and len(L_) >= 3 and (len(big) >= 2 or sum(E[i]['cls'] == 'st' for i in L_) >= 4 and LY.district(*nodes[n]) in ('downtown', 'midtown')): sig[n] = round(float(rng.random()) * 40, 1)
+    if isinstance(n, tuple) and len(L_) >= 3 and (n in ONODE or LY.town_at(*nodes[n]) == 'cinder') and (len(big) >= 2 or sum(E[i]['cls'] == 'st' for i in L_) >= 4 and LY.district(*nodes[n]) in ('downtown', 'midtown')): sig[n] = round(float((rng if n in ONODE else rng2).random()) * 40, 1)
 def along(e, s):
     P = e['pts']; d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; s = np.clip(s, 0, d[-1]); i = min(np.searchsorted(d, s, side='right') - 1, len(P) - 2); t = (s - d[i]) / (d[i + 1] - d[i]); v = (P[i + 1] - P[i]) / (d[i + 1] - d[i]); return P[i] + (P[i + 1] - P[i]) * t, v
 def elen(e): return float(np.hypot(*np.diff(e['pts'], axis=0).T).sum())
@@ -151,22 +164,23 @@ def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
 xy = cKDTree(XP); 
 def deck(x, z): d_, i = xy.query((x, z)); i0 = max(0, min(i, len(XP) - 2)); a, b_ = XP[i0], XP[i0 + 1]; v = b_ - a; t = float(np.clip(np.dot((x, z) - a, v) / (v @ v), -1, 1)); t = t if t >= 0 or i0 == 0 else t; j = i0 if t >= 0 else i0 - 1; t = t if t >= 0 else 1 + t; j = max(j, 0); c = XP[j] + (XP[j + 1] - XP[j]) * t; return float(H(*c) + XL[j] + (XL[j + 1] - XL[j]) * t)
 MANH = []
-for e in edges:
-    L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple); 
+for e in TE + NE:
+    L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple) and not e['rural']; rg_ = rng2 if e.get('new') else rng; old_ = COBB.intersects(sg.Point(e['pts'][len(e['pts']) // 2]))      # no paint on old setts
     if e['elev'] is not None: s0, s1 = 0, L_
     if s1 - s0 < 3: continue
-    if cl in ('st', 'lane', 'rural'): stripe(e, -0.1, s0, s1, 0.1, YEL, None if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf); stripe(e, 0.1, s0, s1, 0.1, YEL, (4, 6) if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf)
+    if cl in ('st', 'lane', 'rural') and not old_: stripe(e, -0.1, s0, s1, 0.1, YEL, None if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf); stripe(e, 0.1, s0, s1, 0.1, YEL, (4, 6) if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf)
     if cl == 'rural': [stripe(e, q * (hw - 0.55), s0, s1, 0.13) for q in (-1, 1)]
-    if cl == 'ave': [stripe(e, q, s0, s1, 0.11, YEL) for q in (-0.13, 0.13)]
-    if cl in ('ave', 'blvd', 'hwy'):
+    if cl == 'trunk': [stripe(e, q * (hw - 0.9), s0, s1, 0.16) for q in (-1, 1)]
+    if cl in ('ave', 'trunk'): [stripe(e, q, s0, s1, 0.11, YEL) for q in (-0.13, 0.13)]
+    if cl in ('ave', 'blvd', 'hwy', 'trunk'):
         for q in (-1, 1): stripe(e, q * (e['med'] + 0.35 + e['lw']), s0, s1, 0.13, WHITE_, (3, 6), yf)
     if cl in ('hwy',): [stripe(e, q * o_, s0, s1, 0.15, c, None, yf) for q in (-1, 1) for o_, c in ((e['med'] + 0.35, YEL), (hw - 1.1, WHITE_))]
-    if cl == 'st' and urban:                                 # parking bays
+    if cl == 'st' and urban and not old_:                    # parking bays
         s = s0 + 5
         while s < s1 - 11:
             for q in (-1, 1): p, v = along(e, s); r_ = np.array([-v[1], v[0]]); decal('paint', p + r_ * q * (hw - 1.15), r_, 2.1, 0.1, WHITE_, 0.75, rep=True)
             s += 6.4
-    if e['elev'] is None and urban:
+    if e['elev'] is None and urban and not old_:
         for end, t in ((0, ta), (1, tb)):
             n = e['a'] if end == 0 else e['b']
             if len(deg[n]) < 3: continue
@@ -177,14 +191,15 @@ for e in edges:
                 for ln in range(2): c, _ = along(e, (t + 11) if end == 0 else L_ - t - 11); decalV(('ar_l' if ln == 0 else 'ar_sr'), c - r_ * (e['med'] + 0.35 + e['lw'] * (ln + 0.5)), -v, 4.2, 1.7)
     if e['elev'] is None:                                    # wear and ironwork
         for _ in range(int(L_ / 15)):
-            p, v = along(e, rng.uniform(ta, max(L_ - tb, ta + 1))); r_ = np.array([-v[1], v[0]]); q = rng.uniform(-hw * 0.75, hw * 0.75); k = rng.random()
+            p, v = along(e, rg_.uniform(ta, max(L_ - tb, ta + 1))); r_ = np.array([-v[1], v[0]]); q = rg_.uniform(-hw * 0.75, hw * 0.75); k = rg_.random()
             if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8); MANH.append([round(float(p[0] + r_[0] * q), 2), round(float(p[1] + r_[1] * q), 2)])
-            elif k < 0.4: decal('crack%d' % rng.integers(2), p + r_ * q, v, 3.4, 3.4, a=0.8)
-            elif k < 0.72: decal('stain%d' % rng.integers(2), p + r_ * q, v, rng.uniform(1.5, 4), rng.uniform(1.2, 2.4), a=0.8)
-            elif k < 0.86 and urban: decal('patch', p + r_ * q, v, rng.uniform(1.8, 5), rng.uniform(1.4, 2.6), a=0.8)
+            elif k < 0.4 and not old_: decal('crack%d' % rg_.integers(2), p + r_ * q, v, 3.4, 3.4, a=0.8)
+            elif k < 0.72: decal('stain%d' % rg_.integers(2), p + r_ * q, v, rg_.uniform(1.5, 4), rg_.uniform(1.2, 2.4), a=0.8)
+            elif k < 0.86 and urban and not old_: decal('patch', p + r_ * q, v, rg_.uniform(1.8, 5), rg_.uniform(1.4, 2.6), a=0.8)
         if urban and cl != 'lane':
             for q in (-1, 1): p, v = along(e, min(ta + 7, L_ / 2)); r_ = np.array([-v[1], v[0]]); decal('drain', p + r_ * q * (hw - 0.4), v, 0.95, 0.7)
 print('markings', round(time.time() - t0, 1), 's  signals', len(sig), flush=True)
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_lots.py')).read())
-if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_street.py')): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_street.py')).read())
-if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_export.py')): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_export.py')).read())
+for f_, w_ in (('city_base.py', True), ('city_lots.py', OLDT), ('city_street.py', OLDT), ('city_county.py', COUNTY), ('city_export.py', True)):
+    q_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), f_)
+    if f_ == 'city_export.py' and os.environ.get('HOOK'): exec(compile(open(os.environ['HOOK']).read(), 'hook', 'exec'))      # for looking at what the towns came out like without writing anything
+    if w_ and os.path.exists(q_): exec(compile(open(q_).read(), f_, 'exec'))

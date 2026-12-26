@@ -1,17 +1,16 @@
 # ============================================================ street furniture, trees, expressway, countryside, seafront (runs inside city.py)
-NZ = LY.NZ; rs = np.random.default_rng(404); SG_ = []                     # stunt ramps
+rs = np.random.default_rng(404); SG_ = []                     # stunt ramps
 OS, ox0, oz0 = 0.5, -1110.0, -670.0; occ_ = Image.new('L', (int(2330 / OS), int(1750 / OS)), 0); od_ = ImageDraw.Draw(occ_)
 def paint_(g, v=1):
     for q in geoms(g): od_.polygon([((x - ox0) / OS, (z - oz0) / OS) for x, z in q.exterior.coords], fill=v); [od_.polygon([((x - ox0) / OS, (z - oz0) / OS) for x, z in h.coords], fill=0) for h in q.interiors]
 paint_(R)
-for b in blocks: [paint_(f) for f in b['fp']]; [paint_(b[k]) for k in ('pave', 'pond', 'sand') if k in b]; [paint_(g_[0]) for g_ in b.get('gaps', []) if g_[1] != 'vacant']
+for b in TB: [paint_(f) for f in b['fp']]; [paint_(b[k]) for k in ('pave', 'pond', 'sand') if k in b]; [paint_(g_[0]) for g_ in b.get('gaps', []) if g_[1] != 'vacant']
 paint_(ramp); OC = np.array(occ_) > 0
 def can(x, z, r=0.5): i, j, k = int((x - ox0) / OS), int((z - oz0) / OS), max(1, int(round(r / OS))); return not OC[max(j - k + 1, 0):j + k, max(i - k + 1, 0):i + k].any()
 def mark(x, z, r=0.5): i, j, k = int((x - ox0) / OS), int((z - oz0) / OS), max(1, int(round(r / OS))); OC[max(j - k + 1, 0):j + k, max(i - k + 1, 0):i + k] = True
 def put_(kind, p, n, r=0.45, sc=1.0, tint=(1, 1, 1), extra=0.0, force=False, y=None):
     if not force and not can(*p, r): return False
     prop(kind, float(p[0]), float(p[1]), yawof(n), sc, hy(*p) if y is None else y, tint, extra); mark(*p, r + 0.15); return True
-WARM_L, COOL_L, SOD = (1.0, 0.78, 0.48), (0.86, 0.93, 1.0), (1.0, 0.62, 0.28)
 LAMP = {'downtown': ('lamp_mod', COOL_L), 'midtown': ('lamp_street', WARM_L), 'oldquay': ('lamp_old', WARM_L), 'beach': ('lamp_old', WARM_L), 'northside': ('lamp_street', SOD), 'industrial': ('lamp_street', SOD), 'port': ('lamp_street', SOD), 'suburb': ('lamp_street', WARM_L)}
 TREE = {'downtown': ['tree_plane'], 'midtown': ['tree_maple', 'tree_plane'], 'oldquay': ['tree_birch'], 'beach': ['palm', 'palm', 'palm_b'], 'northside': ['tree_plane', 'tree_birch'], 'industrial': [], 'port': [], 'suburb': ['tree_maple', 'tree_birch', 'tree_plane']}
 wires = {}; frontpts = []
@@ -22,16 +21,12 @@ DOORS = [(np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5,
 def beside(v, c, u, half):                                               # a place along the shop front that leaves the way to the door free
     d = float((np.array(v.at((SF.WAY[v.style][0] + SF.WAY[v.style][1]) / 2 * v.w / 5, 0, 0))[[0, 2]] - c) @ u) if v.room else 0.0; L = [t for t in np.arange(-v.w / 2 + 0.45, v.w / 2 - 0.44, 0.1) if abs(t - d) > 1.0 + half]
     return float(L[rs.integers(len(L))]) if L else None
-def wire(p, q, sag, r=0.012, bulbs=0, n=7, mat=None):
-    p, q = np.asarray(p, float), np.asarray(q, float); o = cell(*((p + q) / 2)[[0, 2]]); t = np.linspace(0, 1, n); P = p + (q - p) * t[:, None]; P[:, 1] -= sag * 4 * t * (1 - t); M = Mesh(); M.tube(P * (1, 1, 1), r, 3, mat or rk.BLK, False)
-    for k in range(bulbs): s_ = (k + 0.5) / bulbs; c = p + (q - p) * s_; c[1] -= sag * 4 * s_ * (1 - s_) + 0.09; M.sphere(0.055, 4, c, mat=SP.GLW)
-    V = M.v; M.v = [np.stack([v[:, 0], -v[:, 2], v[:, 1]], -1) for v in V]; put(o.trim, kit_arrays(M), (0, 0, 0))     # points already are in game space
 for n, L_ in deg.items():                                                # the places of the traffic lights are taken before anything else is put down
-    if not isinstance(n, tuple) or len(L_) < 3 or n not in sig: continue
+    if not isinstance(n, tuple) or n not in ONODE or len(L_) < 3 or n not in sig: continue
     for i in L_:
         e = E[i]
         if e['elev'] is None: end = 0 if e['a'] == n else 1; s = trims[(i, end)] + 3.6; p, v = along(e, s if end == 0 else e['len'] - s); v = v if end == 0 else -v; mark(*(p + np.array([v[1], -v[0]]) * (e['hw'] + 0.75)), 1.0)
-for e in edges:
+for e in TE:
     if e['elev'] is not None or not (isinstance(e['a'], tuple) and isinstance(e['b'], tuple)): continue
     L_, ta, tb, hw, cl = e['len'], e['ta'], e['tb'], e['hw'], e['cls']; m_, _ = along(e, L_ / 2); dist = LY.district(*m_); lk, lc = LAMP[dist]; s0, s1 = ta + 3.5, L_ - tb - 3.5; sidew = SWALK[dist]
     if s1 - s0 < 8: continue
@@ -77,10 +72,10 @@ for e in edges:
         for s in np.arange(s0 + 6, s1 - 4, 17.0): p, v = along(e, s); r_ = np.array([-v[1], v[0]]); w_ = hw + sidew + 0.1; a_, c_ = p - r_ * w_, p + r_ * w_; y_ = hy(*p) + 5.6; (not can(*(a_ - r_ * 1.2), 0.5) and not can(*(c_ + r_ * 1.2), 0.5)) and wire((a_[0], y_ + rs.uniform(-0.3, 0.3), a_[1]), (c_[0], y_ + rs.uniform(-0.3, 0.3), c_[1]), 0.55, 0.012, bulbs=9, n=9)
 # junctions: signals, stop signs, street names, corner bollards
 for n, L_ in deg.items():
-    if not isinstance(n, tuple) or len(L_) < 3: continue
+    if not isinstance(n, tuple) or n not in ONODE or len(L_) < 3: continue
     for i in L_:
         e = E[i]
-        if e['elev'] is not None: continue
+        if e['elev'] is not None or e.get('new'): continue
         end = 0 if e['a'] == n else 1; t = trims[(i, end)]; s = t + 3.6; p, v = along(e, s if end == 0 else e['len'] - s); v = v if end == 0 else -v; rh = np.array([v[1], -v[0]]); c = p + rh * (e['hw'] + 0.75); ax_ = 0 if abs(v[1]) > abs(v[0]) else 1
         if n in sig: k_ = 'signal_long' if e['cls'] in ('ave', 'blvd') else 'signal'; prop(k_, *c, yawof(v), 1.0, hy(*c), (1, 1, 1), sig[n] + 100 * ax_); mark(*c, 0.6)
         elif e['cls'] in ('st', 'lane') and len(L_) >= 3: put_('sign_stop', c, v, 0.3); 
@@ -97,7 +92,7 @@ for c, n, s_, v_ in frontpts:
     if e_ is None: continue
     put_(kd, c + n * out_ + u * e_, n, r_, 1.0, CANVAS[rs.integers(6)] if food else (1, 1, 1), 0.0 if kd in ('cafe', 'crate_fruit') else int(rs.integers(4)))
 # courtyards and back lanes
-for b in blocks:
+for b in TB:
     r = np.random.default_rng(b['id'] + 50); gr_ = b.get('green', [])
     for q in b['courts']:
         A_ = q.area; green = any(q.intersection(g_).area > A_ * 0.4 for g_ in gr_); x0, z0, x1, z1 = q.bounds; inn = q.buffer(-1.2); shapely.prepare(inn); wants = (['tree_maple', 'tree_birch', 'tree_plane'] * int(A_ / 260 + 1) + ['bench', 'washing', 'swing', 'veg', 'shrub', 'shrub', 'shrub', 'flowers', 'flowers', 'bbq', 'patio', 'lamp_park']) if green else (['dumpster', 'dumpster', 'trash', 'trash', 'trash', 'pallets', 'boxes', 'crate', 'ebox', 'barrel', 'trolley', 'milkcrate', 'mattress', 'cone', 'lamp_street'] + ['tree_birch'] * int(A_ / 700) + ['car'] * int(A_ / 90))
@@ -111,7 +106,7 @@ for b in blocks:
                 else: put_(k_, p, n, rad, r.uniform(0.55, 0.85) if k_.startswith('tree') else 1.0, (1, 1, 1), int(r.integers(4))); k_.startswith('lamp') and lights.append((*p, 11, WARM_L, 0.7))
                 break
 # park planting
-g = parkP; x0, z0, x1, z1 = g.bounds; got = []; r = np.random.default_rng(8); near_ = shapely.union_all([pathP.buffer(1.4), pond.buffer(2.0), b['sand'] if 'sand' in b else sg.Point(0, 0)] + [f.buffer(1) for bb in blocks if bb.get('special') == 'park' for f in bb['fp']]); shapely.prepare(near_)
+g = parkP; x0, z0, x1, z1 = g.bounds; got = []; r = np.random.default_rng(8); near_ = shapely.union_all([pathP.buffer(1.4), pond.buffer(2.0), b['sand'] if 'sand' in b else sg.Point(0, 0)] + [f.buffer(1) for bb in TB if bb.get('special') == 'park' for f in bb['fp']]); shapely.prepare(near_)
 for _ in range(1500):
     p = np.array([r.uniform(x0 + 2, x1 - 2), r.uniform(z0 + 2, z1 - 2)]); pt = sg.Point(p)
     if len(got) < 120 and g.buffer(-1.5).contains(pt) and not near_.contains(pt) and all(np.hypot(*(p - q)) > 6.2 for q in got) and NZ.fbm(p[0] / 40, p[1] / 40, 3) > -0.12: got.append(p); prop(['tree_oak', 'tree_maple', 'tree_plane', 'tree_birch', 'tree_oak'][r.integers(5)], *p, r.uniform(0, 6.28), r.uniform(0.7, 1.15), hy(*p))
@@ -195,7 +190,7 @@ for cx, cz, w_, h_, a_, kd in ((-470, -1010, 74, 46, 0.25, 'corn'), (-600, -985,
     for u in np.arange(-w_ / 2 + 2, w_ / 2 - 1, 7.0 if kd == 'orchard' else 2.4):
         for v in np.arange(-h_ / 2 + 2, h_ / 2 - 1, 7.0 if kd == 'orchard' else 2.0): p = np.array([cx + u * math.cos(a_) - v * math.sin(a_), cz + u * math.sin(a_) + v * math.cos(a_)]); F.buffer(-1).contains(sg.Point(p)) and prop({'orchard': 'tree_apple', 'corn': 'corn', 'wheat': 'wheat', 'cabbage': 'cabbage'}[kd], *p, a_ if kd != 'orchard' else r.uniform(0, 6.28), r.uniform(0.85, 1.1), float(H(*p)) - 0.03)
 x, z, y = PADS['quarry']; SP.quarry(cell(x, z), x, z, y, r); poi('quarry', 'Ridge Quarry', (x - 8, y, z - 16), 0); [prop(k_, x + u, z + v, a_, 1.0, float(H(x + u, z + v))) for k_, u, v, a_ in (('barrel_red', -14, -18, 0), ('barrel_red', -13, -17.2, 0), ('barrel', -15.2, -17, 0), ('pallets', 6, -26, 0.4), ('cone', -20, -26, 0), ('cone', -17, -27, 0), ('barrier', -23, -25, 0.3), ('skip', 26, -20, 1), ('portaloo', 30, -14, 1), ('cement', 9, -24, 0), ('pipes', 14, -30, 0.2), ('spool', -26, -10, 0), ('rubble', -4, 10, 0), ('rubble', 2, -4, 0), ('rock_l', -34, 20, 0), ('rock_l', 34, 24, 1), ('rock_s', -30, 2, 1))]; park((x + 4, z - 34), (1, 0.2), 'truck'); park((x - 12, z - 34), (1, 0.1), 'pickup')
-RUR = [e for e in edges if e['cls'] == 'rural']; rb_ = rural.buffer(3.2); shapely.prepare(rb_); zb_ = zone.buffer(5); shapely.prepare(zb_)
+RUR = [e for e in TE if e['cls'] == 'rural']; rb_ = rural.buffer(3.2); shapely.prepare(rb_); zb_ = zone.buffer(5); shapely.prepare(zb_)
 for e in RUR:
     L_ = float(np.hypot(*np.diff(e['pts'], axis=0).T).sum())
     for s in np.arange(6, L_ - 4, 4.0):
@@ -212,20 +207,20 @@ for e in RUR:
         for s in np.linspace(12, L_ - 12, nn_): p, v = along(e, s); r_ = np.array([-v[1], v[0]]); c = p + r_ * (e['hw'] + 4.5); (zone.contains(sg.Point(c)) or rural.buffer(1).contains(sg.Point(c))) or (prop('pole_util', *c, yawof(v), 1.0, float(H(*c))), ps.append((c, r_)))
         for (a_, ra), (c_, rb) in zip(ps, ps[1:]):
             if np.hypot(*(a_ - c_)) < 60: [wire(((a_ + ra * u)[0], float(H(*a_)) + 8.4, (a_ + ra * u)[1]), ((c_ + rb * u)[0], float(H(*c_)) + 8.4, (c_ + rb * u)[1]), 0.8, 0.014, n=6) for u in (-0.95, 0.0, 0.95)]
-fl_ = shapely.union_all([f[0].buffer(4) for f in FIELDS] + [sg.Point(v[0], v[1]).buffer({'farm': 46, 'quarry': 58, 'light': 24, 'lookout': 27}[k]) for k, v in PADS.items()]); shapely.prepare(fl_); G_ = 7.5; ax_ = np.arange(-HALF + 5, HALF - 5, G_); X, Z = np.meshgrid(ax_, ax_); X = X.ravel() + r.uniform(-3, 3, X.size); Z = Z.ravel() + r.uniform(-3, 3, Z.size); Y = H(X, Z); e_ = 3.0; sl = np.hypot(H(X + e_, Z) - H(X - e_, Z), H(X, Z + e_) - H(X, Z - e_)) / (2 * e_); den = NZ.fbm(X / 170 + 9, Z / 170 - 4, 4); ok = (Y > 3.4) & shapely.contains_xy(land, X, Z) & ~shapely.contains_xy(zb_, X, Z) & ~shapely.contains_xy(rb_, X, Z) & ~shapely.contains_xy(fl_, X, Z) & (Z < 600) | (X > 1150) & (Z > 400) & (Y > 4.5) & ~shapely.contains_xy(rb_, X, Z) & ~shapely.contains_xy(fl_, X, Z) & ~shapely.contains_xy(zb_, X, Z) & shapely.contains_xy(land, X, Z)
+fl_ = shapely.union_all([f[0].buffer(4) for f in FIELDS] + [sg.Point(v[0], v[1]).buffer({'farm': 46, 'quarry': 58, 'light': 24, 'lookout': 27}[k]) for k, v in PADS.items()] + [s_['poly'].buffer(5) for s_ in SITES]); shapely.prepare(fl_); G_ = 7.5; ax_ = np.arange(-HALF + 5, HALF - 5, G_); X, Z = np.meshgrid(ax_, ax_); X = X.ravel() + r.uniform(-3, 3, X.size); Z = Z.ravel() + r.uniform(-3, 3, Z.size); Y = H(X, Z); e_ = 3.0; sl = np.hypot(H(X + e_, Z) - H(X - e_, Z), H(X, Z + e_) - H(X, Z - e_)) / (2 * e_); den = NZ.fbm(X / 170 + 9, Z / 170 - 4, 4); ok = (Y > 3.4) & shapely.contains_xy(land, X, Z) & ~shapely.contains_xy(zb_, X, Z) & ~shapely.contains_xy(rb_, X, Z) & ~shapely.contains_xy(fl_, X, Z) & (Z < 600) | (X > 1150) & (Z > 400) & (Y > 4.5) & ~shapely.contains_xy(rb_, X, Z) & ~shapely.contains_xy(fl_, X, Z) & ~shapely.contains_xy(zb_, X, Z) & shapely.contains_xy(land, X, Z)
 forest = ok & (sl < 0.75) & (den > 0.02) & (r.random(X.size) < np.clip(0.25 + 1.9 * den, 0, 0.8)); lone = ok & ~forest & (sl < 0.6) & (r.random(X.size) < 0.018); bush = ok & (sl < 0.9) & (r.random(X.size) < 0.075); rocks = ok & (sl > 0.42) & (r.random(X.size) < np.clip((sl - 0.4) * 0.35, 0, 0.16))
 for x, z, y in zip(X[forest | lone], Z[forest | lone], Y[forest | lone]): hi = y + 26 * float(NZ(x / 60, z / 60)); kd = ['tree_pine', 'tree_pine', 'tree_spruce'][r.integers(3)] if hi > 72 else ['tree_oak', 'tree_maple', 'tree_birch', 'tree_oak', 'tree_pine'][r.integers(5)]; prop(kd, x, z, r.uniform(0, 6.28), r.uniform(0.75, 1.35), y - 0.12)
 for x, z, y in zip(X[bush], Z[bush], Y[bush]): prop(['shrub', 'shrub', 'fern', 'heather'][r.integers(4)], x + r.uniform(-2, 2), z + r.uniform(-2, 2), r.uniform(0, 6.28), r.uniform(0.8, 1.6), None)
 for x, z, y in zip(X[rocks], Z[rocks], Y[rocks]): prop(['rock_l', 'rock_s', 'rock_s'][r.integers(3)], x, z, r.uniform(0, 6.28), r.uniform(0.6, 1.7), y - 0.2)
 cg = land.boundary.intersection(sg.box(-HALF, -HALF, HALF, HALF)); cg = max(getattr(cg, 'geoms', [cg]), key=lambda t: t.length)
-hard_ = shapely.union_all([b['poly'].buffer(1.2) for b in blocks if b['dist'] in ('port', 'industrial')])
+hard_ = shapely.union_all([b['poly'].buffer(1.2) for b in TB if b['dist'] in ('port', 'industrial')])
 for s in np.arange(0, cg.length, 5.0): p = cg.interpolate(s); (p.y < -620 or p.x > 1230) and r.random() < 0.7 and prop(['rock_l', 'rock_s'][r.integers(2)], p.x + r.normal(0, 3), p.y + r.normal(0, 3), r.uniform(0, 6.28), r.uniform(0.9, 2.4), None)
 for s in np.arange(0, cg.length, 1.7):                    # rock armour along the harbour, wherever there is no quay wall
     p = cg.interpolate(s)
     if p.x < -870 and p.y < 470 and hard_.distance(p) > 0.5: q_ = (p.x + r.normal(0, 2.2), p.y + r.normal(0, 2.2)); hard_.contains(sg.Point(q_)) or prop(['rock_l', 'rock_l', 'rock_s'][r.integers(3)], *q_, r.uniform(0, 6.28), r.uniform(0.6, 1.5), None)
 # ------------------------------------------------------------ glass floats and ramps
 FLOATS = [(PX + 19, py_, PZ + 201), (PADS['light'][0] + 9, None, PADS['light'][1] + 8), (PADS['lookout'][0] + 5, None, PADS['lookout'][1] - 12), (PADS['farm'][0] + 34, None, PADS['farm'][1] - 25), (PADS['quarry'][0] + 18, None, PADS['quarry'][1] + 34), tuple(float(v) for v in (cs.w(-9, 5, 18.05))), tuple(float(v) for v in shp['float']), tuple(float(v) for v in MADE['wh']['office']), (float(lp(-0.5, -0.02)[0]), hy(*lp(-0.5, -0.02)) + 0.62, float(lp(-0.5, -0.02)[1]) + 1.5), (-1048.0, None, -560.0), (1360.0, None, 960.0), (-700.0, None, -840.0), (505.0, None, -1330.0)]
-cts = [q for b in blocks for q in b['courts'] if q.area > 250]; r = np.random.default_rng(17); r.shuffle(cts)
+cts = [q for b in TB for q in b['courts'] if q.area > 250]; r = np.random.default_rng(17); r.shuffle(cts)
 for q in cts:
     if len(FLOATS) >= 30: break
     c = q.representative_point()

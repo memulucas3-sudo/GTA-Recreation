@@ -1,15 +1,22 @@
 extends SceneTree
 ## Converts build/world/cells/*.bin into engine resources. Run: godot --headless --path game -s dev/import_world.gd [-- c_7_9 ...]
-const SRC := "res://../build/world/cells/"
-const DST := "res://world/cells/"
+## With the word "part" the quick build of a single town goes into its own folder: res://world_part
+var base := "res://world/"; var from := "../build/world/"; var suf := ""
 var mats := {}
 func _init() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DST)); make_materials()
-	if "mats" in OS.get_cmdline_user_args(): quit(); return
-	var only := OS.get_cmdline_user_args(); var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join("../build/world/cells/"); var bytes := 0; var maxf := 0
+	var only := Array(OS.get_cmdline_user_args())
+	if only.has("part"): only.erase("part"); base = "res://world_part/"; suf = "_part"
+	var DST := base + "cells/"; DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DST)); make_materials()
+	if "mats" in only: quit(); return
+	var far := FarData.new(); var t0 := Time.get_ticks_msec(); var n := 0; var src := ProjectSettings.globalize_path("res://").path_join(from + "cells" + suf + "/"); var bytes := 0; var maxf := 0
+	if only.is_empty():
+		for old in DirAccess.get_files_at(DST): if not FileAccess.file_exists(src + old.get_basename().replace("c_99_99", "ship") + ".bin"): DirAccess.remove_absolute(DST + old)
 	for f in DirAccess.get_files_at(src):
 		var key := f.get_basename()
 		if only.size() and only[0] != "far" and not only.has(key): continue
+		if key.begins_with("far_"):
+			if only.is_empty() or only[0] == "far": var g := read(src + f); far.groups.append(Vector2i(int(key.split("_")[1]), int(key.split("_")[2]))); far.group_mesh.append(build(g, ["far"], true))
+			continue
 		var isl := key == "ship"; var ij := Vector2i(99, 99) if isl else Vector2i(int(key.split("_")[1]), int(key.split("_")[2])); if isl: key = "c_99_99"
 		var d := read(src + f)
 		var m := build(d, ["ground", "terrain", "decal", "atlas"], true); var c := CellData.new(); c.mesh = m
@@ -39,14 +46,14 @@ func _init() -> void:
 		if isl: n += 1; continue
 		var bm := build(d, ["facade", "roof"], true); far.holes.append(holes(bm, ij))
 		far.cells.append(ij); far.base.append(bm); far.ground.append(build(d, ["far"], true)); far.trees.append(ft); n += 1
-	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, "res://world/far.res", ResourceSaver.FLAG_COMPRESS)
+	if only.is_empty() or only[0] == "far": ResourceSaver.save(far, base + "far.res", ResourceSaver.FLAG_COMPRESS)
 	print("cells ", n, "  MB ", bytes / 1e6, "  max collision tris ", maxf, "  ", (Time.get_ticks_msec() - t0) / 1000.0, " s"); quit()
 ## The packed corners of the shop fronts that make way for walk-in rooms, so that the game can fold them away and bring them back
 var shops_ := {}
 func holes(m: ArrayMesh, c: Vector2i) -> PackedByteArray:
 	if shops_.is_empty():
 		shops_[Vector2i(-9, -9)] = []
-		for s: Array in JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../build/world/maps/places.json"))).get("shops", []): shops_.get_or_add(Vector2i(int(s[8]), int(s[9])), []).append([int(s[10]), int(s[11])])
+		for s: Array in JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join(from + "maps" + suf + "/places.json"))).get("shops", []): shops_.get_or_add(Vector2i(int(s[8]), int(s[9])), []).append([int(s[10]), int(s[11])])
 	var out := PackedByteArray()
 	if not shops_.has(c): return out
 	var q: Dictionary = RenderingServer.mesh_get_surface(m.get_rid(), 0); var v: PackedByteArray = q.vertex_data
@@ -109,7 +116,7 @@ func make_materials() -> void:
 		for u in defs[k][1]: m.set_shader_parameter(u, load(T + defs[k][1][u]))
 		if k == "facade":
 			var ti: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/tiles.json")); var cv: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/coverage.json")); var v := PackedVector4Array()
-			for i in 32: v.append(Vector4(ti[i].w, ti[i].h, cv[i][0], cv[i][1]))
+			for i in 48: v.append(Vector4(ti[i].w, ti[i].h, cv[i][0], cv[i][1]))
 			m.set_shader_parameter("tile", v)
 			var wj: Array = JSON.parse_string(FileAccess.get_file_as_string("res://../build/walls.json")); var cl := PackedVector4Array()
 			for i in 16: var c_: Array = CLAD.get(wj[i].name, [0.0, 0.7]); cl.append(Vector4(wj[i].m, c_[0], c_[1], 0.0))

@@ -23,6 +23,7 @@ void fragment() {
 	vec3 alb = mix(calm, base, e) * min(A.rgb * 2.0, vec3(1.9)); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(N, VERTEX, UV); NORMAL = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
 	r = clamp(r * B.z * 2.0, 0.04, 1.0);
 	if (soil > 0.01 && e < 0.5 && li > 3 && li < 6) { float g = dot(alb, vec3(0.30, 0.55, 0.15)); alb = mix(alb, vec3(1.04, 0.97, 0.88) * g * 0.94, soil * (0.34 + 0.22 * rnd)); }      // timber left out in the salt air goes grey
+	if (li == 14 && soil > 0.01) { vec2 q = vec2(lp.x + lp.y * 0.4, lp.z + lp.y * 0.4) * 0.043; float a = texture(g_noise, q).r, b = texture(g_noise, q * 4.1).g, c = texture(g_noise, q * 1.7 + 0.31).g; alb *= (0.62 + 0.76 * a) * (0.86 + 0.28 * b); alb = mix(alb, vec3(0.075, 0.080, 0.042), smoothstep(0.52, 0.86, c * 0.6 + b * 0.5) * 0.45); }      // slates and tiles: patched, streaked and mossy
 	if (soil > 0.01 && e < 0.5) {
 		float flatf = smoothstep(0.55, 0.80, abs(lp.w)); vec4 G = texture(g_grime, mix(vec2(lp.x + lp.z * 0.73, -lp.y), lp.xz, step(0.68, abs(lp.w))) * 0.25); float nook = 1.0 - ao; float k = soil * (0.55 + 0.75 * rnd);
 		float ru = RUST[li] * smoothstep(0.025, -0.025, G.b - RUST[li] * k * (0.075 + 0.16 * nook + 0.05 * G.r)); alb = mix(alb, vec3(0.105, 0.042, 0.017) * (0.55 + 0.9 * G.a), ru * 0.9); m *= 1.0 - ru; r = mix(r, 0.93, ru);
@@ -31,10 +32,13 @@ void fragment() {
 	}
 	vec4 L = street_light(wp.xz + (INV_VIEW_MATRIX * vec4(N, 0.0)).xz * 0.8); float up = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0, 1.0); alb *= mix(1.0, 0.72, g_wet * up * (1.0 - m)); r = mix(r, r * 0.45, g_wet * up);
 	vec3 em = alb * L.rgb * g_night * street * (0.86 + 0.24 * (INV_VIEW_MATRIX * vec4(N, 0.0)).y) * (0.6 + 0.4 * ao);
+	if (flag > 5.5 && flag < 6.5) em += alb * flood_light(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	if (e > 0.5) {
 		if (flag > 1.5 && flag < 4.5) {                    // traffic light lenses: inst.a = offset + 100 * axis
 			float axis = step(100.0, inst.a); float t = mod(g_clock + mod(inst.a, 100.0) + axis * 20.0, 40.0); float st = t < 16.0 ? 4.0 : (t < 19.0 ? 3.0 : 2.0); em = base * (abs(flag - st) < 0.5 ? 4.5 : 0.05);
 		} else if (flag > 4.5 && flag < 5.5) em = base * mix(0.12, 5.0, g_night);
+		else if (flag > 6.5 && flag < 7.5) em = base * mix(0.75, 4.4, g_night) * (0.22 + 0.78 * step(0.45, fract((UV.x + UV.y) * 0.8 - g_clock * 1.4)));      // running lights
+		else if (flag > 7.5) em = base * mix(0.75, 3.6, g_night) * (0.72 + 0.28 * sin(g_clock * 9.0 + lp.x * 1.3 + lp.y * 0.7) * sin(g_clock * 5.3 + lp.y * 0.9));      // flames
 		else em = base * mix(0.9, 3.2, g_night);
 	}
 	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.42; AO = ao * B.w * mix(0.52, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)

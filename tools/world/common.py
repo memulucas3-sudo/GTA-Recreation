@@ -2,11 +2,15 @@
 import os, numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BUILD = os.path.join(ROOT, 'build', 'world'); os.makedirs(BUILD, exist_ok=True)
-HALF = 1536.0            # map spans [-HALF, HALF] on x and z
+HALF = 1536.0            # the town's own square spans [-HALF, HALF] on x and z; every lattice counts from its corner
 CELL = 192.0             # streaming cell size
-NC = 16                  # cells per side
-HRES = 1025; HSTEP = 3.0 # heightfield
+X0, Z0, SPAN = -1536.0, -4608.0, 6144.0          # the whole county: north-west corner and side
+NC = 32; CJ0 = -16       # cells per side; rows count from the town's corner, so the ones to the north are negative
+HRES = 2049; HSTEP = 3.0 # heightfield (outside the town it only holds what a 6 m grid can show, see coarse() in layout.py)
 CURB = 0.15
+ALIAS = {'mainst': 'oldquay', 'village': 'suburb', 'strip': 'northside'}      # quarters of the small places out in the county that take whatever is not set for them from one in the town
+class ByDist(dict):
+    def __missing__(s, k): return dict.__getitem__(s, ALIAS[k])
 
 def smooth(a, b, x):
     t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
@@ -35,6 +39,19 @@ class Noise:
         for i in range(o):
             t = t + a * (1 - np.abs(s(x + i * 11.7, y + i * 5.3))) ** 2; n += a; a *= 0.5; x = x * 2.03; y = y * 2.03
         return t / n
+
+def _noised(N, x, y):
+    """Gradient noise with its slope."""
+    xi = np.floor(x).astype(int); yi = np.floor(y).astype(int); xf = x - xi; yf = y - yi; u = xf ** 3 * (xf * (xf * 6 - 15) + 10); v = yf ** 3 * (yf * (yf * 6 - 15) + 10); du = 30 * xf ** 2 * (xf * (xf - 2) + 1); dv = 30 * yf ** 2 * (yf * (yf - 2) + 1)
+    G = [N.g[N.p[(N.p[(xi + i) & 255] + yi + j) & 255]] for i, j in ((0, 0), (1, 0), (0, 1), (1, 1))]; a, b, c, d = [g[..., 0] * (xf - i) + g[..., 1] * (yf - j) for g, (i, j) in zip(G, ((0, 0), (1, 0), (0, 1), (1, 1)))]; k = a - b - c + d
+    gx, gy = [G[0][..., q] + u * (G[1][..., q] - G[0][..., q]) + v * (G[2][..., q] - G[0][..., q]) + u * v * (G[0][..., q] - G[1][..., q] - G[2][..., q] + G[3][..., q]) for q in (0, 1)]
+    return (a + u * (b - a) + v * (c - a) + u * v * k) * 1.5, (gx + du * (b - a + v * k)) * 1.5, (gy + dv * (c - a + u * k)) * 1.5
+def worn(N, x, y, o=7, k=1.0, gain=0.5):
+    """Weathered land: detail fades where the ground is already steep, so slopes run down smoothly into the valleys and the crests stay rough."""
+    x = np.asarray(x, float); y = np.asarray(y, float); t = np.zeros(np.broadcast(x, y).shape); sx = np.zeros_like(t); sy = np.zeros_like(t); a = 1.0; c, s = 0.8, 0.6
+    for _ in range(o):
+        n, gx, gy = _noised(N, x, y); sx += gx; sy += gy; t += a * n / (1 + k * (sx * sx + sy * sy)); a *= gain; x, y = (c * x - s * y) * 2.0 + 13.7, (s * x + c * y) * 2.0 - 7.1
+    return t
 
 def catmull(pts, step=8.0):
     """Centripetal-ish Catmull-Rom through 2D points, resampled near `step` metres."""

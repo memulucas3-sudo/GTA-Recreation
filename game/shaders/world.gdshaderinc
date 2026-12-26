@@ -1,5 +1,6 @@
 // Shared by every world surface: baked street lighting, sky visibility, wetness.
 global uniform sampler2D g_lamp : filter_linear_mipmap, repeat_disable;
+global uniform sampler2D g_lamp2 : filter_linear_mipmap, repeat_disable;     // the same for the whole county, 3 m a point
 global uniform sampler2D g_noise : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D g_grime : filter_linear_mipmap, repeat_enable;      // 4 m a side: r run-off streaks, g blotches, b flaking (rank 0..1), a fine grain
 global uniform float g_night;
@@ -10,7 +11,12 @@ global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; g
 global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
 global uniform vec4 g_in; global uniform vec4 g_inb; global uniform vec4 g_ind;                                       // lamplit room around the player: colour + ceiling height; middle x z + long axis / half length; cross axis / half width + floor height
 global uniform vec4 g_au; global uniform vec4 g_ah; global uniform vec4 g_ad; global uniform vec4 g_ax;                  // light from all round: sky above + sun direction x, level + sun direction z, thrown up by the street, thrown back by the sunny side
-const float WORLD = 3072.0;
+const float WORLD = 3072.0; const float COUNTY = 6144.0; const vec2 CORNER = vec2(1536.0, 4608.0);
+bool home(vec2 p) { return max(abs(p.x), abs(p.y)) < 1536.0; }                 // Port Maren has its own, finer pictures
+vec2 county_uv(vec2 p) { return (p + CORNER) / COUNTY; }
+vec4 lamp_map(vec2 p, float lod) { if (home(p)) return textureLod(g_lamp, p / WORLD + 0.5, lod); return textureLod(g_lamp2, county_uv(p), max(lod - 1.0, 0.0)); }
+// how dry the land is: the basin round Cinder Wells (same shape as in tools/world/layout.py)
+float desert(vec2 p) { return (1.0 - smoothstep(1050.0, 1560.0, length(p - vec2(3310.0, -2060.0)))) * smoothstep(2180.0, 2680.0, p.x); }
 // What reaches a surface that lies in the shade, by the way it faces (n = normal in the world)
 vec3 hemi(vec3 n) { return (n.y > 0.0 ? mix(g_ah.rgb, g_au.rgb, n.y) : mix(g_ah.rgb, g_ad.rgb, -n.y)) + g_ax.rgb * max(-(n.x * g_au.w + n.z * g_ah.w), 0.0); }
 vec3 spark_light(vec4 l, vec3 c, vec3 p, vec3 n) { vec3 d = l.xyz - p; float q = dot(d, d); float a = max(1.0 - q / (l.w * l.w), 0.0); return c * a * a * (0.35 + 0.65 * max(dot(n, d) * inversesqrt(q + 0.01), 0.0)); }
@@ -27,7 +33,9 @@ vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); vec2 q = p.xz - g_in
 // what the surroundings throw back at a flat angle: the light of this street, not that of an open field
 #define SHEEN(k) RADIANCE = vec4(mix(g_ah.rgb, g_au.rgb, 0.35) * (k), 1.0);
 // lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder: between two lamps the pavement keeps about half the light it has under them.
-vec4 street_light(vec2 xz) { vec4 l = textureLod(g_lamp, xz / WORLD + 0.5, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }
+// Lamps in the ground that shine up the walls of a landmark: pools of warm light, brightest on what looks down or sideways
+vec3 flood_light(vec3 p, vec3 n) { float u = p.x * 0.62 + p.z * 0.79; return vec3(1.0, 0.76, 0.46) * (0.74 + 0.26 * sin(u * 0.9 + sin(u * 0.23) * 2.0)) * (0.66 - 0.44 * n.y) * g_night * 1.25; }
+vec4 street_light(vec2 xz) { vec4 l = lamp_map(xz, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }
 // the same light on something that stands there: n = its normal in the world, h = metres above the street
 // The same light on a body: the map gets brighter towards the lamp, so its slope tells where the lamp stands. The side turned to it is lit, the other falls into shade
 vec3 lamp_on(vec4 L, vec2 xz, vec3 n) {

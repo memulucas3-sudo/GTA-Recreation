@@ -1,6 +1,7 @@
 """Lots -> buildings. Every wall is emitted as whole window bays so facades never get sliced."""
 from wmesh import *
 import roofkit as rk, fronts as FR, json, shapely, shapely.geometry as sg, shapely.affinity as af, mapbox_earcut as ec
+SF_shell = lambda *a: FR.shell(*a)
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'art'))
 TI = json.load(open(os.path.join(ROOT, 'build', 'tiles.json'))); TX = {t['name']: i for i, t in enumerate(TI)}
 UVS = json.load(open(os.path.join(ROOT, 'build', 'signs', 'signs.json')))
@@ -17,7 +18,18 @@ STY = {  # main tile -> (ground options, claddings (name, paints or None = as ph
  'limestone_deco': (['stone_base', 'lobby', 'stone_base'], [('stone', LIMES)], [('ashlar', LIMES)], '#9f957f', 'deco'), 'hotel_slider': (['lobby', 'shop_glass'], [('fine', HOTEL), ('blotchy', HOTEL), ('fine', HOTEL)], None, '#b3aea1', 'plain'), 'panel_block': (['brick_entry', 'shutter_mural'], [('soiled', CONC), ('concrete', CONC)], None, '#7a766e', 'plain'),
  'factory_steel': (['dock_door', 'shutter_mural'], [MIX_, RED_, DARK_], None, '#79746a', 'metal'), 'metal_highwin': (['dock_door'], [('sheet', TIN), ('sheet', TIN), ('oldsheet', TIN)], None, '#4f5352', 'plain'), 'fins_white': (['lobby'], [('concrete', ['#a5a39c'])], None, '#b0afa9', 'glass'), 'deco_eyebrow': (['shop_glass', 'lobby'], [('fine', HOTEL), ('blotchy', HOTEL)], None, '#b9b4a7', 'deco'),
  'mod_spandrel': (['lobby', 'shop_glass'], [('fine', PANELC)], [('concrete', CONC)], '#7f8284', 'glass'), 'brick_grey_modern': (['cafe_steel', 'lobby', 'brick_entry'], [('dark', ['#5d5954', '#4c4a48', '#6b665f']), DARK_], None, '#1d2123', 'plain')}
+# the old walled city: limewash between dark timbers, pale limestone, red brick; the desert city: mud walls, sun-bleached paint, gold glass
+LIMEW = ['#b0a99b', '#a59b87', '#b8b2a5', '#988c76', '#a29284', '#a9997d', '#938f80', '#b1a592']; STONEG = ['#878072', '#7a7365', '#918b7b', '#726b5c', '#858076', '#968f80']; TILESN = ['#58392c', '#603f31', '#4f3429', '#664737', '#55402f', '#5b4738']      # the old north: lime wash, grey stone, brown tiles
+CREAM = ['#c9bfa6', '#c2b695', '#cdc5b0', '#b8ab8c', '#c4b498', '#b3a792', '#c7b297', '#bdb9a6', '#bf9f7e', '#a9ab95']; SAND_ = ['#a3957a', '#9a8c72', '#ab9f86', '#8f836c', '#a89878', '#b0a590']; ADOBE = ['#b5754e', '#c08a62', '#a9683f', '#c39670', '#b98f6c', '#9f6a4a', '#c49c78', '#b07a58']; PASTEL = ['#bf958a', '#9fae9e', '#c0a684', '#98a9ad', '#c0af98', '#b69b9e', '#b0ab92', '#c4b49e']; TRAILC = ['#a9aca6', '#9fa8a8', '#b0a894', '#8f9c9a', '#b3aea0']
+STY.update({
+ 'timber_frame': (['shop_wood'], [('fine', LIMEW), ('stained', LIMEW), ('fine', LIMEW)], [None, ('fine', LIMEW)], '#2c2119', 'beam'), 'timber_brace': (['shop_wood'], [('fine', LIMEW), ('stained', LIMEW), ('blotchy', LIMEW)], [None, ('fine', LIMEW)], '#2c2119', 'beam'),
+ 'stone_sash': (['shop_wood', 'georgian_door'], [('ashlar', STONEG), ('stone', STONEG), ('ashlar', STONEG)], [('stone', STONEG), RED_], '#958d7c', 'classic'), 'brick_bay': (['shop_wood', 'georgian_door'], [RED_, RED_, BUFF_, MIX_], None, '#958d7c', 'classic'), 'stone_lancet': (['stone_lancet'], [('ashlar', STONEG), ('stone', STONEG)], None, '#a3977e', 'classic'), 'cottage_case': (['house_door'], [('stone', STONEG), ('fine', LIMEW), ('stone', STONEG), ('ashlar', STONEG)], None, '#8d8470', 'beam'),
+ 'adobe_vigas': (['shop_wood', 'adobe_store'], [('fine', ADOBE), ('stained', ADOBE), ('blotchy', ADOBE)], None, None, 'adobe'), 'motel_walk': (['motel_walk'], [('fine', PASTEL), ('painted', PASTEL)], None, '#8d877a', 'plain'), 'breeze_block': (['shop_glass', 'lobby'], [('fine', PASTEL), ('stained', PASTEL)], None, '#a39d8d', 'plain'), 'trailer': (['trailer'], [('sheet', TRAILC)], None, '#8e8f8a', 'plain'),
+ 'clapboard_window': (['house_door'], [('fine', PASTEL), ('stained', ADOBE), ('boards', HOUSEC), ('fine', ADOBE)], None, '#b9b3a4', 'eaves'),
+ 'casino_gold': (['casino_front', 'lobby'], [('concrete', ['#43331a'])], None, '#a5823f', 'glass'), 'pastel_balcony': (['casino_front', 'lobby'], [('fine', PASTEL), ('blotchy', PASTEL)], None, '#b9b3a4', 'plain')})
 NTINT = dict(brick_sash=6, brick_loft=6, brick_arch=6, stucco_shutter=8, ribbon_concrete=6, precast_grid=6, curtain_blue=1, curtain_bronze=1, limestone_deco=3, hotel_slider=6, panel_block=6, factory_steel=6, metal_highwin=4, fins_white=1, deco_eyebrow=6, mod_spandrel=6, brick_grey_modern=3)
+[NTINT.setdefault(k_, 6) for k_ in STY]
+SLATE = ['#45494c', '#4d5052', '#3d4346', '#54534e', '#4a4640']; TILES_ = ['#6d4030', '#744a36', '#5f3a2c', '#7a5440', '#64463a']
 def clad(opt, k, j=1.0):
     """(cladding index, linear colour) for one option; k = a number in 0..1 that picks the paint"""
     n, pal = opt; c = WC[n] if pal is None else srgb(pal[int(k * 997) % len(pal)]); return WI[n], np.clip(c * j, 0, 1)
@@ -29,7 +41,7 @@ def ccw(poly):
     P = np.array(sg.polygon.orient(poly, 1).exterior.coords)[:-1]; return P
 def wall(S, A, B, y0, y1, layer, nu, v0, v1, tint, seed, ya, uoff=0):
     """tint = (cladding index, linear colour of the wall)"""
-    d = B - A; L_ = np.hypot(*d); n = np.array([d[1], 0, -d[0]]) / L_; a = lambda y: min(max((y - ya) / 20, 0), 1); layer = layer + 32 * tint[0]; tint = tint[1]
+    d = B - A; L_ = np.hypot(*d); n = np.array([d[1], 0, -d[0]]) / L_; a = lambda y: min(max((y - ya) / 20, 0), 1); layer = layer + 64 * tint[0]; tint = tint[1]
     S.add([(B[0], y1, B[1]), (A[0], y1, A[1]), (A[0], y0, A[1]), (B[0], y0, B[1])], n, [(uoff, v0), (uoff + nu, v0), (uoff + nu, v1), (uoff, v1)], (layer, seed), [(*tint, a(y1)), (*tint, a(y1)), (*tint, a(y0)), (*tint, a(y0))], [(0, 1, 2), (0, 2, 3)])
 def ring(S, P, y, prof, mat, mask=None, ao=1.0):
     """Sweep an (outset, height) moulding round a footprint with mitred corners."""
@@ -95,35 +107,144 @@ def rooftop(o, poly, y, r, kind, tall):
     if kind == 'old' and r.random() < 0.3 and a > 50: place('skylight', 1.9)
     if tall and r.random() < 0.55: place('mast', 0.6)
 
+def jut(P, d):
+    """Footprint with every edge i moved outwards by d[i] metres"""
+    n = len(P); e = np.roll(P, -1, 0) - P; e = e / np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9); nr = np.stack([e[:, 1], -e[:, 0]], -1); Q = []
+    for i in range(n):
+        j = i - 1; A = np.array([nr[j], nr[i]]); b = np.array([P[i] @ nr[j] + d[j], P[i] @ nr[i] + d[i]]); Q.append(np.linalg.solve(A, b) if abs(np.linalg.det(A)) > 0.05 else P[i] + (nr[j] * d[j] + nr[i] * d[i]) / 2)
+    return np.array(Q)
+def clip(V, n, c):
+    """The part of a convex polygon where V.n <= c"""
+    out = []; h = V @ n - c
+    for i in range(len(V)):
+        j = (i + 1) % len(V)
+        if h[i] <= 0: out.append(V[i])
+        if (h[i] < 0) != (h[j] < 0) and abs(h[i] - h[j]) > 1e-12: out.append(V[i] + (V[j] - V[i]) * h[i] / (h[i] - h[j]))
+    return np.array(out).reshape(-1, 2)
+def pitched(o, Q, y, k, mat, wood, ov, gable=None, up=0.10, solid=True):
+    """Pitched roof over a convex footprint. k[i] = slope (tangent) of the face that rises from edge i, 0 = the wall goes up to the roof there; ov[i] = how far it sticks out.
+    gable(edge, a, b, profile) draws the wall under an unsloped edge; profile = [(metres along the edge, height above y)]. Returns height(p) above y and the highest point."""
+    n = len(Q); e = np.roll(Q, -1, 0) - Q; L_ = np.maximum(np.linalg.norm(e, axis=1), 1e-9); e = e / L_[:, None]; nr = np.stack([e[:, 1], -e[:, 0]], -1); c = np.sum(Q * nr, 1); S_ = [i for i in range(n) if k[i] > 0]; q = 1 / KIT_M[mat.layer]; w_ = 1 / KIT_M[wood.layer]; W = jut(Q, ov)
+    h = lambda p: min((c[i] - p @ nr[i]) * k[i] for i in S_); hi = (0, None); lay = (mat.layer, mat.rough); wl = (wood.layer, wood.rough); wc = (*wood.col, 0.8)
+    for i in S_:
+        F = W.copy()
+        for j in S_:
+            if j != i and len(F): F = clip(F, nr[j] * k[j] - nr[i] * k[i], c[j] * k[j] - c[i] * k[i])      # where the face of edge i is the lower one
+        if len(F) < 3: continue
+        t = (c[i] - F @ nr[i]) * k[i]; V = np.column_stack([F[:, 0], y + t + up, F[:, 1]]); N = np.array([nr[i, 0] * k[i], 1.0, nr[i, 1] * k[i]]) / math.sqrt(1 + k[i] ** 2); m = int(np.argmax(t)); hi = (float(t[m]), F[m]) if t[m] > hi[0] else hi
+        o.roof.add(V, N, np.stack([(F - Q[i]) @ e[i] * q, -t / k[i] * math.sqrt(1 + k[i] ** 2) * q], -1), lay, (*mat.col, 0.95), [(0, a, a + 1) for a in range(1, len(F) - 1)]); solid and o.solid(V, (0, 1, 0), [(0, a, a + 1) for a in range(1, len(F) - 1)])
+        if ov[i] > 0.02:                                    # soffit and gutter board under the eaves
+            a, b = W[i], W[(i + 1) % n]; u, v = [p + nr[i] * (c[i] - p @ nr[i]) for p in (a, b)]; ya, yb = y - ov[i] * k[i], y; l = np.linalg.norm(b - a)
+            o.trim.quad((a[0], ya - 0.03, a[1]), (b[0], ya - 0.03, b[1]), (v[0], yb - 0.03, v[1]), (u[0], yb - 0.03, u[1]), -N, [(0, 0), (l * w_, 0), (l * w_, ov[i] * w_), (0, ov[i] * w_)], wl, (*wood.col, 0.45)); o.trim.quad((a[0], ya + up, a[1]), (b[0], ya + up, b[1]), (b[0], ya - 0.03, b[1]), (a[0], ya - 0.03, a[1]), (nr[i, 0], 0, nr[i, 1]), [(0, 0), (l * w_, 0), (l * w_, 0.15 * w_), (0, 0.15 * w_)], wl, wc)
+    for i in range(n):
+        if k[i] > 0 or L_[i] < 0.3: continue
+        a, b = Q[i], Q[(i + 1) % n]; T = sorted({0.0, 1.0} | {float(np.clip(s_, 0, 1)) for x in S_ for z in S_ if x < z for s_ in [((c[x] - a @ nr[x]) * k[x] - (c[z] - a @ nr[z]) * k[z]) / (((b - a) @ nr[x]) * k[x] - ((b - a) @ nr[z]) * k[z])] if abs(((b - a) @ nr[x]) * k[x] - ((b - a) @ nr[z]) * k[z]) > 1e-9 and -1e-6 < s_ < 1.000001}); prof = [(t * L_[i], max(h(a + (b - a) * t), 0.0)) for t in T]
+        if gable: gable(i, a, b, prof)
+        if ov[i] > 0.02:                                    # barge boards along the edge of a gable that looks into the street
+            sh = nr[i] * ov[i]
+            for (s0, h0), (s1, h1) in zip(prof, prof[1:]):
+                p, r_ = a + e[i] * s0 + sh, a + e[i] * s1 + sh; l = math.hypot(s1 - s0, h1 - h0); ext = 0.0
+                for d, m, f in ((0.0, (nr[i, 0], 0, nr[i, 1]), 1), (-0.05, (-nr[i, 0], 0, -nr[i, 1]), 0.6)): p_, r__ = p + nr[i] * d, r_ + nr[i] * d; o.trim.quad((p_[0], y + h0 + up + 0.02, p_[1]), (r__[0], y + h1 + up + 0.02, r__[1]), (r__[0], y + h1 - 0.19, r__[1]), (p_[0], y + h0 - 0.19, p_[1]), m, [(0, 0), (l * w_, 0), (l * w_, 0.3 * w_), (0, 0.3 * w_)], wl, (*wood.col, 0.95 * f))
+                g_ = np.array([-(h1 - h0) * e[i, 0], (s1 - s0), -(h1 - h0) * e[i, 1]]) / max(l, 1e-9); o.trim.quad((p[0], y + h0 - 0.0, p[1]), (r_[0], y + h1 - 0.0, r_[1]), (r_[0] - sh[0], y + h1 - 0.0, r_[1] - sh[1]), (p[0] - sh[0], y + h0 - 0.0, p[1] - sh[1]), -g_, [(0, 0), (l * w_, 0), (l * w_, ov[i] * w_), (0, ov[i] * w_)], wl, (*wood.col, 0.4))
+    return h, hi
+def dormer(o, a, e, nor, s, back, y, k, w, tint, seed, ya, mat, wood, tile='cottage_case', hh=1.25):
+    """A small gabled window in a roof face with slope k: a = left end of the eaves line, e = along it, nor = outwards, s = middle, back = metres behind the wall line"""
+    c = a + e * s - nor * back; y0 = y + back * k + 0.08; g = 0.5 * w * 0.95; l, r_ = c - e * w / 2, c + e * w / 2; X = lambda p, h: (p[0], h, p[1]); N = (nor[0], 0, nor[1]); t = TX[tile] + 64 * tint[0]; col = (*tint[1], 0.6); y1 = y0 + hh; yr = y1 + g; bk = lambda h: (h - y) / k - back      # how far a level line runs back until it meets the roof
+    o.facade.add([X(l, y1), X(r_, y1), X(r_, y0 - 0.1), X(l, y0 - 0.1)], N, [(0.10, 0.08), (0.90, 0.08), (0.90, 0.80), (0.10, 0.80)], (t, seed), col, [(0, 1, 2), (0, 2, 3)]); o.facade.add([X(l, y1), X(c, yr), X(r_, y1)], N, [(0.0, 0.0), (0.1, -0.2), (0.2, 0.0)], (TX['render_blank'] + 64 * tint[0], seed), col, [(0, 1, 2)]); q = 1 / KIT_M[mat.layer]; f = 0.16; w_ = 1 / KIT_M[wood.layer]
+    for p, sg_ in ((l, -1), (r_, 1)):
+        b0, b1 = p - nor * max(bk(y0), 0.0), p - nor * bk(y1); o.trim.add([X(p, y1), X(b1, y1), X(p, y0 - 0.1)], (e[0] * sg_, 0, e[1] * sg_), [(0, 0), (bk(y1) * q, 0), (0, hh * q)], (mat.layer, mat.rough), (*mat.col, 0.75), [(0, 1, 2)])
+        n_ = np.array([e[0] * sg_ * g, w / 2, e[1] * sg_ * g]); n_ /= np.linalg.norm(n_); p_ = p + e * sg_ * 0.12; yl = y1 - 0.12 * g / (w / 2); fr = nor * f; o.roof.add([X(c + fr, yr + 0.05), X(p_ + fr, yl + 0.05), X(p_ - nor * bk(yl), yl + 0.05), X(c - nor * bk(yr), yr + 0.05)], n_, [(0, 0), (0, w * 0.7 * q), (bk(yl) * q, w * 0.7 * q), (bk(yr) * q, 0)], (mat.layer, mat.rough), (*mat.col, 0.95), [(0, 1, 2), (0, 2, 3)])
+        o.trim.add([X(c + fr, yr + 0.05), X(p_ + fr, yl + 0.05), X(p_ + fr, yl - 0.09), X(c + fr, yr - 0.09)], N, [(0, 0), (w * 0.7 * w_, 0), (w * 0.7 * w_, 0.14 * w_), (0, 0.14 * w_)], (wood.layer, wood.rough), (*wood.col, 0.95), [(0, 1, 2), (0, 2, 3)])
+
+LOW = {'clapboard_window': 'clapboard_window', 'timber_frame': 'cottage_case', 'timber_brace': 'cottage_case', 'stone_sash': 'stone_arcade', 'brick_bay': 'georgian_door', 'stone_lancet': 'stone_lancet', 'cottage_case': 'cottage_case', 'adobe_vigas': 'adobe_store', 'motel_walk': 'motel_walk', 'breeze_block': 'motel_walk', 'casino_gold': 'casino_front', 'pastel_balcony': 'casino_front', 'trailer': 'trailer'}      # street level where no room fits
+DOORL = {'georgian_door': (1.4, 6.0, (1.0, 0.76, 0.46), 0.50), 'house_door': (1.4, 5.5, (1.0, 0.76, 0.46), 0.50), 'stone_arcade': (1.8, 7.0, (1.0, 0.80, 0.52), 0.55), 'adobe_store': (1.6, 7.0, (1.0, 0.74, 0.42), 0.60), 'motel_walk': (1.3, 5.0, (1.0, 0.80, 0.50), 0.45), 'casino_front': (3.0, 12.0, (1.0, 0.78, 0.44), 0.95)}
+def _pitched_emit(o, B, H, P, E, kinds, st, y0, gh, tint, btint, trim, seed, ya, base, ways, fronts, r):
+    """What stands on the street level of a house in the two new cities: overhanging timber floors, a pitched roof with dormers and chimneys, or mud walls with beam ends and a rounded parapet"""
+    main = B['main']; mi = TX[main]; fw, fh = TI[mi]['w'], TI[mi]['h']; bl = TX['render_blank']; fl = B['floors']; pit = B.get('roof'); n = len(P); wood = Mat('#33271d', 0.8, 0, 'grain') if st[4] == 'beam' else Mat(B.get('wood', '#8f8a7c'), 0.7, 0, 'grain'); street = [k == 'street' for k in kinds]; y = y0 + gh; d_ = np.roll(P, -1, 0) - P; l_ = np.maximum(np.linalg.norm(d_, axis=1), 1e-9); d_ = d_ / l_[:, None]; nr = np.stack([d_[:, 1], -d_[:, 0]], -1); Q = P; J = B.get('jetty', 0.0) if fl else 0.0
+    if J:
+        Q = jut(P, [J if s_ else 0.0 for s_ in street]); flat(o.trim, sg.Polygon(Q).difference(sg.Polygon(P)), y - 0.02, wood, 0.5, (0, -1, 0)); M = Mesh()
+        for i in range(n):
+            if not street[i] or l_[i] < 1.5: continue
+            a, b = Q[i], Q[(i + 1) % n]; e = (b - a) / np.linalg.norm(b - a); L_ = np.linalg.norm(b - a); m = Mesh(); m.box((-L_ / 2, 0.0, -0.05), (L_ / 2, 0.14, 0.20), 0, wood, skip='xX'); [m.box((x - 0.07, 0.03, -0.20), (x + 0.07, J + 0.12, -0.02), 0, wood, skip='YZ') for x in np.arange(-L_ / 2 + 0.3, L_ / 2 - 0.2, 0.72)]; c = (a + b) / 2; put(o.trim, kit_arrays(m), (c[0] + nr[i][0] * 0.02, y, c[1] + nr[i][1] * 0.02), yawof(nr[i]))
+    elif st[4] == 'classic': ring(o.trim, P, y - 0.02, [(0, 0), (0.12, 0.05), (0.12, 0.17), (0.04, 0.24), (0, 0.24)], trim, street); y += 0.2
+    elif st[4] == 'beam' and fl: ring(o.trim, P, y - 0.06, [(0, 0), (0.05, 0.0), (0.05, 0.14), (0, 0.14)], trim, street)
+    top = y + fl * fh; E_ = [(Q[i], Q[(i + 1) % n]) for i in range(n)]
+    for i, (a, b) in enumerate(E_):
+        L_ = float(np.hypot(*(b - a)))
+        if L_ < 0.2 or not fl: continue
+        if kinds[i] == 'party' or L_ < fw * 0.5: wall(o.facade, a, b, y, top, bl, max(1, round(L_ / 3.2)) if L_ > 1.6 else L_ / 3.2, 0, fl * fh / 3.3, btint, seed, ya)
+        else: wall(o.facade, a, b, y, top, mi, max(1, int(round(L_ / fw))), 0, fl, tint, seed, ya)
+    if y > y0 + gh + 0.01: [wall(o.facade, *E_[i], y0 + gh, y, bl, l_[i] / 3.2, 0, 0.06, tint if street[i] else btint, seed, ya) for i in range(n) if l_[i] > 0.2]
+    if ways: [SF_shell(o, *e_, base, y0 + gh, ways.get(i, [])) for i, e_ in enumerate(E) if np.hypot(*(e_[1] - e_[0])) > 0.01]
+    B['top'] = top; B['fronts'] = fronts
+    if not pit:                                             # flat roof behind a soft parapet
+        ph = B.get('para', 0.9); [wall(o.facade, *E_[i], top, top + ph, bl, l_[i] / 3.2, 0, ph / 3.3, tint, seed, ya) for i in range(n) if l_[i] > 0.2]; ring(o.trim, Q, top, [(0, ph), (-0.05, ph + 0.05), (-0.23, ph + 0.05), (-0.28, ph), (-0.28, 0)], trim, ao=0.9); flat(o.roof, sg.Polygon(Q).buffer(-0.02, join_style='mitre'), top + 0.02, Mat('#8f8474' if r.random() < 0.6 else '#77706a', 0.95, 0, 'tar'), 0.85); o.cprism(Q, (y0 + gh) if ways else base, top, ph); rooftop(o, sg.Polygon(Q), top + 0.02, r, 'new', False)
+        if B.get('vigas'):
+            for i in range(n):
+                if not street[i] or l_[i] < 2: continue
+                m = Mesh(); [m.cyl(0.085, 0.55, 6, (x, -0.42, 0.0), 'y', mat=Mat('#4f3a28', 0.85, 0, 'grain')) for x in np.arange(-l_[i] / 2 + 0.7, l_[i] / 2 - 0.4, 1.15)]; c = (E_[i][0] + E_[i][1]) / 2; put(o.trim, kit_arrays(m), (c[0], top - 0.32, c[1]), yawof(nr[i]))
+        return
+    k = B.get('slope', 1.0); how = pit; i0 = max(range(n), key=lambda i: (street[i], l_[i])); flank = [abs(nr[i] @ nr[i0]) < 0.6 for i in range(n)]; K = [k if (how == 'hip' or (how == 'along') == (not flank[i])) else 0.0 for i in range(n)]
+    if not any(K): K = [k] * n
+    ov = [0.0 if kinds[i] == 'party' else (0.34 if K[i] else 0.24) for i in range(n)]; mat = Mat(B['tiles'], 0.82, 0, 'shingle'); gt = main if st[4] == 'beam' and main != 'cottage_case' else 'cottage_case'; gw_, gh_ = TI[TX[gt]]['w'], TI[TX[gt]]['h']
+    def gab(i, a, b, prof):
+        e = (b - a) / max(np.hypot(*(b - a)), 1e-9); L_ = prof[-1][0]; F = np.array([(0.0, 0.0), (L_, 0.0)] + [q for q in prof[::-1] if q[1] > 0.01]); N = (nr[i][0], 0, nr[i][1]); face = kinds[i] != 'party'
+        if len(F) < 3: return
+        for t_, G in ((gt, clip(F, np.array([0, 1.0]), gh_)), ('render_blank', clip(F, np.array([0, -1.0]), -gh_))) if face else (('render_blank', F),):
+            if len(G) < 3: continue
+            u = 0.5 + (G[:, 0] - L_ / 2) / (gw_ if t_ != 'render_blank' else 3.2); o.facade.add([(a[0] + e[0] * s_, top + h_, a[1] + e[1] * s_) for s_, h_ in G], N, np.stack([u, -G[:, 1] / (gh_ if t_ != 'render_blank' else 3.3)], -1), (TX[t_] + 64 * (tint if face else btint)[0], seed), [(*(tint if face else btint)[1], min((top + h_ - ya) / 20, 1)) for _, h_ in G], [(0, q, q + 1) for q in range(1, len(G) - 1)])
+        o.solid([(a[0] + e[0] * s_, top + h_, a[1] + e[1] * s_) for s_, h_ in F], N, [(0, q, q + 1) for q in range(1, len(F) - 1)])
+    o.cprism(Q, (y0 + gh) if ways else base, top); h, hi = pitched(o, Q, top, K, mat, wood, ov, gab); B['top'] = top + hi[0]; B['peak'] = hi; ct = np.mean(Q, 0)
+    for j in range(B.get('stacks', 1)):                      # chimneys stand on the walls between the houses, or on the ridge of a hipped roof
+        S_ = [i for i in range(n) if kinds[i] == 'party']; i = S_[j % len(S_)] if S_ else None
+        if how == 'along' and i is not None: a, b = E_[i]; t = 0.5 + (0.10 if j % 2 else -0.06); p = a + (b - a) * t; p = p - nr[i] * 0.55
+        elif i is not None: a, b = E_[i]; p = a + (b - a) * (0.72 if (b - a) @ nr[street.index(True)] < 0 else 0.28); p = p - nr[i] * 0.6 if True in street else ct
+        else: p = ct + (hi[1] - ct) * 0.8 + np.array([0.6, 0.3])
+        cs = np.array([1.0, 1.0, 1.0]) if tint[0] in (WI['red'], WI['mixed'], WI['fine'], WI['stained'], WI['blotchy']) else np.array([1.15, 1.75, 2.0]); put(o.trim, rk.get('chimney'), (p[0], top + max(h(p), 0.5) - 0.1 + (0.5 if how == 'across' else 0.0), p[1]), yawof(nr[street.index(True)]) if True in street else 0.0, 0.92, cs)
+    for i in range(n):
+        m = B.get('dormers', 0)
+        if not (street[i] and K[i] and m and l_[i] > 3.4): continue
+        a = E_[i][0]; L_ = float(np.hypot(*(E_[i][1] - a))); [dormer(o, a, d_[i], nr[i], L_ * (q + 0.5) / m, 0.75, top, K[i], min(1.55, L_ / m * 0.6), tint, seed + 0.013 * q, ya, mat, wood) for q in range(m)]
+
 def emit(o, B, H, party, r):
     """B: dict(poly, main, floors, gopt, clad?, seed, tiers?)"""
-    P = ccw(B['poly']); st = STY[B['main']]; mi = TX[B['main']]; fw, fh = TI[mi]['w'], TI[mi]['h']; g = B.get('ground') or st[0][r.integers(len(st[0]))]; gi = TX[g]; gw, gh = TI[gi]['w'], TI[gi]['h']; hs = H(P[:, 0], P[:, 1]); y0 = B.get('y0') or float(np.mean(hs)) + 0.15
+    P = ccw(B['poly']); st = STY[B['main']]; mi = TX[B['main']]; fw, fh = TI[mi]['w'], TI[mi]['h']; g = B.get('ground') or st[0][r.integers(len(st[0]))]; duo = g if isinstance(g, tuple) else None; g = duo[0] if duo else g; gi = TX[g]; gw, gh = TI[TX[duo[1]] if duo else gi]['w'], B.get('gh') or TI[gi]['h']; hs = H(P[:, 0], P[:, 1]); y0 = B.get('y0') or float(np.mean(hs)) + 0.15
     r.integers(NTINT[B['main']]); r.uniform(0.93, 1.05); seed = B['seed']; q_ = np.random.default_rng(int(seed * 1e9) + 17)      # its own dice: the layout of the city does not hang on the paint
     k_ = q_.random(); jit = q_.uniform(0.84, 1.08); opt = B.get('clad') or st[1][q_.integers(len(st[1]))]; tint = clad(opt, k_, jit); bo = st[2][q_.integers(len(st[2]))] if st[2] else None; btint = clad(bo, k_, jit) if bo else (tint[0], tint[1] * 0.92); gst = clad(('stone', LIMES), k_, jit); found = clad(('soiled', ['#625f58', '#6b665c', '#57554f']), k_)
-    bl = TX['render_blank']; trim = Mat(st[3], 0.75, 0, 'stone' if st[4] in ('classic', 'deco', 'eave') else ('galv' if st[4] in ('metal', 'glass') else 'concrete')); ya = y0 - 0.15
+    bl = TX['render_blank']; trim = Mat(st[3] or '#ffffff', 0.75, 0, 'grain' if st[4] == 'beam' else 'stone' if st[4] in ('classic', 'deco', 'eave') else ('galv' if st[4] in ('metal', 'glass') else 'concrete')); ya = y0 - 0.15; pit = B.get('roof'); lone = B['main'] in LOW
+    if st[3] is None: trim.col = tint[1] * 0.92
     n = len(P); E = [(P[i], P[(i + 1) % n]) for i in range(n)]; fronts = []
     kinds = [party(a, b) for a, b in E]                   # 'street', 'rear' or 'party'
     base = float(hs.min()) - 1.6
     B['y0'] = y0; B['gh'] = gh
-    bays = []; ways = {}; low = 'shutter_plain' if B['main'] in ('stucco_shutter', 'panel_block', 'factory_steel', 'metal_highwin') else ('brick_entry' if B['main'] in ('brick_sash', 'brick_loft', 'brick_arch', 'brick_grey_modern') else 'stone_base')
+    bays = []; ways = {}; low = 'shutter_plain' if B['main'] in ('stucco_shutter', 'panel_block', 'factory_steel', 'metal_highwin') else ('brick_entry' if B['main'] in ('brick_sash', 'brick_loft', 'brick_arch', 'brick_grey_modern') else 'stone_base'); low = LOW.get(B['main'], low)
     for ei, ((a, b), k) in enumerate(zip(E, kinds)):
         L_ = np.hypot(*(b - a))
         if L_ < 0.2: continue
         nor = np.array([(b - a)[1], -(b - a)[0]]) / L_
+        if k == 'side' and duo and L_ > gw * 0.5: wall(o.facade, a, b, base, y0, TX['render_blank'], max(L_ / 3.2, 0.2), 0, (y0 - base) / 3.2, found, seed, ya); wall(o.facade, a, b, y0, y0 + gh, TX[duo[1]], max(1, int(round(L_ / gw))), 0, 1, tint, seed, ya); continue
+        if k == 'party' and B.get('near') is not None and L_ > 2:                      # where the next house stands against it nobody sees the wall, and a room may lean over the line a little
+            c_ = sg.LineString([a, b]).intersection(B['near']); c_ = max(getattr(c_, 'geoms', [c_]), key=lambda g_: g_.length) if not c_.is_empty else None
+            if c_ is not None and c_.length > 2:
+                u_ = sorted(float(np.dot(np.array(q_) - a, b - a) / L_) for q_ in (c_.coords[0], c_.coords[-1])); e_ = (b - a) / L_; wall(o.facade, a + e_ * u_[0], a + e_ * u_[1], y0 + 3.6, y0 + gh, bl, (u_[1] - u_[0]) / 3.2, 0, (gh - 3.6) / 3.3, btint, seed, ya)
+                for s_, t_ in ((0, u_[0]), (u_[1], L_)):
+                    if t_ - s_ > 0.03: wall(o.facade, a + e_ * s_, a + e_ * t_, base, y0, TX['render_blank'], (t_ - s_) / 3.2, 0, (y0 - base) / 3.2, found, seed, ya); wall(o.facade, a + e_ * s_, a + e_ * t_, y0, y0 + gh, bl, (t_ - s_) / 3.2, 0, gh / 3.3, btint, seed, ya)
+                continue
         if k != 'street' or L_ < gw * 0.55: wall(o.facade, a, b, base, y0, TX['render_blank'], max(L_ / 3.2, 0.2), 0, (y0 - base) / 3.2, found, seed, ya); wall(o.facade, a, b, y0, y0 + gh, bl, max(1, round(L_ / 3.2)) if L_ > 1.6 else L_ / 3.2, 0, gh / 3.3, btint, seed, ya); continue
         nb = max(1, int(round(L_ / gw))); alt = st[0]
         for q in range(nb):
             v = FR.Bay(a + (b - a) * (q / nb), a + (b - a) * ((q + 1) / nb), nor); lay = gi; v.k = q; v.i = len(bays); v.edge = ei; v.y0 = y0; v.mid = q == nb // 2; v.si = v.awn = v.blade = None; v.first = False; v.kind = None; bays.append(v)
-            if q % 3 == 2 and len(alt) > 1 and g not in ('lobby', 'dock_door') and nb > 2 and not (B.get('sign') and v.mid): lay = TX[alt[(alt.index(g) + 1) % len(alt)]] if g in alt else gi
+            if q % 3 == 2 and len(alt) > 1 and not duo and g not in ('lobby', 'dock_door') and nb > 2 and not (B.get('sign') and v.mid): lay = TX[alt[(alt.index(g) + 1) % len(alt)]] if g in alt else gi
+            if duo: lay = gi if q == (B['door'] % nb if 'door' in B else nb // 2) else TX[duo[1]]
             v.nm = TI[lay]['name']
             if v.nm == 'shutter_mural' and (seed * 91.7 + q * 0.381) % 1.0 < 0.7: v.nm = 'shutter_plain'
             if v.nm in ('shop_glass', 'shop_wood', 'cafe_steel'):
-                s = B.get('sign'); v.first = s is not None and v.mid; v.si = s if v.first else f'shop{int(r.integers(0, 41)):02d}'
+                s = B.get('sign'); v.first = s is not None and v.mid; v.si = s if v.first else f'shop{int(r.integers(0, 41)):02d}' if not B.get('signs') else B['signs'][int(r.integers(len(B['signs'])))]
                 if r.random() < 0.42 and v.nm != 'cafe_steel': v.awn = [('#6e302a', '#b3a98f'), ('#2c4640', '#b3a98f'), ('#34465a', '#b0ada2'), ('#8f6632', '#c0b496'), ('#2d2d2b', '#2d2d2b')][r.integers(5)]
                 if r.random() < 0.2: v.blade = int(r.integers(8))
                 v.kind = 'flat' if v.first and B.get('poi') == 'home' else FR.SIGN[int(v.si[4:])]; v.kind = 'office' if v.kind == 'flat' and not v.first else v.kind; ok = [s_ for s_ in FR.have(v.kind) if s_ != 'lobby']; v.style = FR.TILE[v.nm] if FR.TILE[v.nm] in ok else ok[int(v.si[4:]) % len(ok)]
             elif v.nm == 'lobby' and v.mid: v.kind = 'lobby'; v.style = 'lobby'
-    FR.choose(bays, B['poly'], H, r); fr_ = min(max(seed % 1.0, 0.08), 0.92); yt = y0 + gh
+    FR.choose(bays, B['poly'] if B.get('near') is None else B['poly'].union(B['near']), H, r, B.get('near') is not None); fr_ = min(max(seed % 1.0, 0.08), 0.92); yt = y0 + gh
     for v in bays:
         a, b, nor = v.A, v.B, v.n; c = (a + b) / 2; yaw = yawof(nor); right = v.R; yf = v.yb if v.room else y0; bw = v.w
         if v.first and not v.room: print('  no room behind', v.si, 'at %.0f %.0f, bay %.2f m:' % (*c, bw), v.why, 'depth of the house %.1f' % (B['poly'].area / max(L_, 1) if False else B['poly'].minimum_rotated_rectangle.length / 2), flush=True)
@@ -142,7 +263,9 @@ def emit(o, B, H, party, r):
                 p = a + nor * 0.75 + (b - a) * 0.02; bn = f'blade{v.blade}'; atlas(o.atlas, bn, (p[0], yt + 1.6, p[1]), (nor[0], 0, nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); atlas(o.atlas, bn, (p[0], yt + 1.6, p[1]), (-nor[0], 0, -nor[1]), (0, 1, 0), 0.8, 3.2, 1.0); m = Mesh(); m.box((-0.05, -1.2, -0.05), (0.05, 0.05, 0.05), 0, rk.BLK); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, yt + 2.9, p[1] - nor[1] * 0.7), yaw); put(o.trim, kit_arrays(m), (p[0] - nor[0] * 0.7, yt + 0.3, p[1] - nor[1] * 0.7), yaw)
         elif v.nm == 'lobby': (fronts.append((c, nor, None, v)) if v.mid else None); o.lights.append((c[0] + nor[0] * 2.4, c[1] + nor[1] * 2.4, 9.5, (1.0, 0.93, 0.8), 0.70 if v.mid else 0.45))
         elif v.nm in ('brick_entry', 'stone_base'): fronts.append((c, nor, None, v)); o.lights.append((c[0] + nor[0] * 1.4, c[1] + nor[1] * 1.4, 6.5, (1.0, 0.75, 0.45), 0.55))
+        elif v.nm in DOORL: fronts.append((c, nor, None, v)); o.lights.append((c[0] + nor[0] * DOORL[v.nm][0], c[1] + nor[1] * DOORL[v.nm][0], *DOORL[v.nm][1:]))
     B['bays'] = bays
+    if pit or st[4] == 'adobe': _pitched_emit(o, B, H, P, E, kinds, st, y0, gh, tint, btint, trim, seed, ya, base, ways, fronts, r); return B
     # belt course over the street level
     ring(o.trim, P, y0 + gh - 0.02, [(0, 0), (0.14, 0.05), (0.14, 0.2), (0.05, 0.28), (0, 0.28)], trim, [k == 'street' for k in kinds])
     y = y0 + gh + (0.22 if st[4] in ('classic', 'deco') else 0); poly = B['poly']; tiers = B.get('tiers') or [(0, B['floors'])]; prev = None
@@ -215,7 +338,7 @@ def house(o, c, yaw, w, d, H, r):
             o.trim.quad(A3, B3, B3 + up, A3 + up, np.array([N[0], 0, N[2]]), [(0, 0), (l, 0), (l, 0.14), (0, 0.14)], (wh.layer, wh.rough), (*wh.col, 1)); o.solid([A3 + up, B3 + up, C3 + up, D3 + up], (0, 1, 0))
             for p, q_ in ((A3, D3), (B3, C3)): nn = np.cross(q_ - p, up); nn = nn / np.linalg.norm(nn); cc = (A3 + B3) / 2 - p; nn = nn if np.dot(nn, cc) < 0 else -nn; o.trim.quad(p, q_, q_ + up * 1.2, p + up * 1.2, nn, [(0, 0), (s_, 0), (s_, 0.2), (0, 0.2)], (wh.layer, wh.rough), (*wh.col, 1))
         for tri in gb:
-            p = [rot(*t) for t in tri]; T = np.array([(p[0][0], top, p[0][1]), (p[1][0], top + rise, p[1][1]), (p[2][0], top, p[2][1])]); N = np.cross(T[1] - T[0], T[2] - T[0]); N = N / np.linalg.norm(N); cen = rot((x0 + x1) / 2, (z0 + z1) / 2); N = N if np.dot(N, T[1] - np.array([cen[0], T[1][1], cen[1]])) > 0 else -N; L_ = np.linalg.norm(T[2] - T[0]); o.facade.add(T, N, [(0, 0), (L_ / 6, -rise / fh), (L_ / 3, 0)], (TX[tiles[0]] + 32 * col[0], seed), (*col[1], 0.2), [(0, 1, 2)]); o.solid(T, N, ((0, 1, 2),))
+            p = [rot(*t) for t in tri]; T = np.array([(p[0][0], top, p[0][1]), (p[1][0], top + rise, p[1][1]), (p[2][0], top, p[2][1])]); N = np.cross(T[1] - T[0], T[2] - T[0]); N = N / np.linalg.norm(N); cen = rot((x0 + x1) / 2, (z0 + z1) / 2); N = N if np.dot(N, T[1] - np.array([cen[0], T[1][1], cen[1]])) > 0 else -N; L_ = np.linalg.norm(T[2] - T[0]); o.facade.add(T, N, [(0, 0), (L_ / 6, -rise / fh), (L_ / 3, 0)], (TX[tiles[0]] + 64 * col[0], seed), (*col[1], 0.2), [(0, 1, 2)]); o.solid(T, N, ((0, 1, 2),))
         o.cprism(np.array(cs)[::-1] if sg.Polygon(cs).exterior.is_ccw is False else np.array(cs), y0 - 1.6, top)
     gs = r.random() < 0.65; mw = w - (5.2 if gs else 0); x0 = -w / 2; flip = -1 if r.random() < 0.5 else 1
     if flip < 0: _r = rot; rot = lambda x, z: _r(x, z)

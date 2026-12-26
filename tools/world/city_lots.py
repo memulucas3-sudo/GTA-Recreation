@@ -1,35 +1,4 @@
-# ============================================================ lots, landmarks, shops (runs inside city.py)
-import specials2 as SP, fronts as SF
-rl = np.random.default_rng(77); POI = []; PARK = []; LAWN = []; BUILD = []; WATER = []; PADK = []
-def geoms(g): return [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 0.5]
-def poi(kind, name, p, yaw=0.0, **k): POI.append(dict(kind=kind, name=name, x=round(float(p[0]), 2), y=round(float(p[1]), 2), z=round(float(p[2]), 2), yaw=round(float(yaw), 3), **k))
-def hy(x, z): return float(H(x, z)) + CURB
-def wp(x, z): return np.array([float(v) for v in LY.warp(x, z)])
-def blk(x, z): p = sg.Point(*wp(x, z)); return min(blocks, key=lambda b: b['poly'].distance(p))
-def park(p, d, kind=''): PARK.append((float(p[0]), float(p[1]), math.atan2(d[0], d[1]), kind))
-for b in blocks: b['res'] = []; b['fp'] = []; b['cut'] = []; b['courts'] = []; b['layer'] = None; b.setdefault('inner', sg.Polygon())
-FLAT = np.zeros(HF.shape, bool)
-def flatten(poly, h, blend=6.0):
-    """Level a site; the land around it eases into the new height over a few metres, so nothing ends in a step."""
-    q = poly.buffer(blend + 3.0); x0, z0, x1, z1 = q.bounds; i0, i1 = max(int((x0 + HALF) // HSTEP), 0), int((x1 + HALF) // HSTEP) + 2; j0, j1 = max(int((z0 + HALF) // HSTEP), 0), int((z1 + HALF) // HSTEP) + 2; X, Z = np.meshgrid(np.arange(i0, i1) * HSTEP - HALF, np.arange(j0, j1) * HSTEP - HALF); X, Z = X[:HF[j0:j1, i0:i1].shape[0], :HF[j0:j1, i0:i1].shape[1]], Z[:HF[j0:j1, i0:i1].shape[0], :HF[j0:j1, i0:i1].shape[1]]; inside = shapely.contains_xy(poly.buffer(3.05 if blend else 0.4), X, Z); W = HF[j0:j1, i0:i1]; F = FLAT[j0:j1, i0:i1]
-    if blend: t = np.clip((shapely.distance(poly, shapely.points(X, Z)) - 3.05) / blend, 0, 1); k = (1 - t * t * (3 - 2 * t)); W[~F] = (W * (1 - k) + h * k)[~F]; LEVEL.append(poly)
-    W[inside & (~F | shapely.contains_xy(poly.buffer(0.4), X, Z))] = h; F |= shapely.contains_xy(poly.buffer(0.4), X, Z)
-def reserve(b, target, W, D, flat_=True):
-    """Claim a W x D site on the street side of a block, nearest to a target point."""
-    best = None; T = np.asarray(target, float)
-    for g in geoms(b['inner'].difference(xshadow)):
-        P = ccw(g.simplify(1.3)); n_ = len(P)
-        for i in range(n_):
-            a, c = P[i], P[(i + 1) % n_]; L_ = np.hypot(*(c - a))
-            if L_ < W + 1.2: continue
-            d = (c - a) / L_; n = np.array([d[1], -d[0]]); t = np.clip((T - a) @ d, W / 2 + 0.6, L_ - W / 2 - 0.6); p = a + d * t; q = sg.Polygon([p - d * W / 2, p + d * W / 2, p + d * W / 2 - n * D, p - d * W / 2 - n * D])
-            if any(q.intersection(u).area > 1 for u in b['res']) or q.intersection(g).area < q.area * 0.93 or is_road(*(p - n * D * 0.5)): continue
-            s = np.hypot(*(p - T))
-            if best is None or s < best[0]: best = (s, p, n, d, q)
-    if best is None: raise RuntimeError('no room for a site in block %d %s' % (b['id'], b['dist']))
-    _, p, n, d, q = best; y = hy(*p); b['res'].append(q); flat_ and flatten(q, y - CURB); return p, y, yawof(n), q, n, d
-def biggest(g): q = geoms(g); return max(q, key=lambda t: t.area) if q else None
-def strip_ao(a, b_, w=1.25, k=0.9): L_ = np.hypot(*(b_ - a)); d = (b_ - a) / max(L_, 1e-6); n = np.array([d[1], -d[0]]); L_ > 0.6 and decal('ao', (a + b_) / 2 + n * w / 2, d, L_, w, (0, 0, 0), k, hy, split=12.0)
+# ============================================================ Port Maren: landmarks, lots, shops (runs inside city.py)
 # ------------------------------------------------------------ landmark sites
 MADE = {}
 b = blk(-580, 35); p, y, yaw, q, n, d = reserve(b, wp(-600, 80), 30, 38); o = cell(*p); g_ = SP.garage(o, p - n * 13.0, y, yaw); MADE['garage'] = g_; b['fp'].append(sg.Polygon([p - n * 13 + d * 10.5, p - n * 13 - d * 10.5, p - n * 26 - d * 10.5, p - n * 26 + d * 10.5])); ground(q.intersection(b['inner']), 'asphalt_old', CURB, b['ang'])
@@ -123,52 +92,11 @@ for p_ in paths[:4]:
         a_ = np.array(L__.interpolate(s).coords[0]); t_ = np.array(L__.interpolate(s + 0.5).coords[0]) - a_; t_ /= np.hypot(*t_); m_ = np.array([-t_[1], t_[0]]) * (1 if i % 2 else -1); s_ = a_ + m_ * 2.5
         if g.contains(sg.Point(s_)) and not pathP.buffer(0.3).contains(sg.Point(s_)) and not pond.buffer(1).contains(sg.Point(s_)): kk = i % 3; prop(['lamp_park', 'bench', 'bin'][kk], *s_, math.atan2(-m_[0], -m_[1])); kk == 0 and lights.append((*s_, 9.5, (1.0, 0.8, 0.52), 0.75)); b['fp'].append(sg.Point(s_).buffer(1.2))
 # ------------------------------------------------------------ generic lots
-LOTW = {'downtown': (27, 42), 'midtown': (15, 27), 'oldquay': (9, 16), 'beach': (20, 34), 'northside': (18, 32), 'industrial': (26, 44)}; LOTD = {'downtown': 32, 'midtown': 20, 'oldquay': 14, 'beach': 24, 'northside': 17, 'industrial': 27}; GAPP = {'downtown': 0.05, 'midtown': 0.09, 'oldquay': 0.07, 'beach': 0.08, 'northside': 0.12, 'industrial': 0.14}
-def cuts(a, b_, lo, hi, r): W = b_ - a; n = max(1, int(round(W / r.uniform(lo, hi)))); w = r.uniform(0.82, 1.22, n); return a + np.r_[0, np.cumsum(w / w.sum() * W)]
-def lots(b, r):
-    out = []; dist = b['dist']; free = b['inner'].difference(xshadow); free = free.difference(shapely.union_all(b['res']).buffer(0.35)) if b['res'] else free
-    for g in geoms(free):
-        if g.area < 90: continue
-        c = (g.centroid.x, g.centroid.y); ang = b['ang']; L_ = af.rotate(g, -ang, origin=c, use_radians=True); x0, z0, x1, z1 = L_.bounds; D_, W_ = z1 - z0, x1 - x0; lo, hi = LOTW[dist]; dp = LOTD[dist] * r.uniform(0.92, 1.08); ct = None
-        if D_ < dp * 1.75: rows = [(z0, z1)]
-        elif D_ < 2 * dp + 9: m = (z0 + z1) / 2; rows = [(z0, m), (m, z1)]
-        else: rows = [(z0, z0 + dp), (z1 - dp, z1)]; ct = (z0 + dp, z1 - dp)
-        rc = []
-        for a, q in rows: X = cuts(x0, x1, lo, hi, r); rc += [sg.box(X[i], a, X[i + 1], q) for i in range(len(X) - 1)]
-        if ct:
-            s = ct[1] - ct[0] > 13 and W_ > 2 * dp + 12; e = dp * 0.9 if s else 0
-            if s:
-                for xa, xb in ((x0, x0 + e), (x1 - e, x1)): Z = cuts(*ct, lo, hi, r); rc += [sg.box(xa, Z[i], xb, Z[i + 1]) for i in range(len(Z) - 1)]
-            q = af.rotate(sg.box(x0 + e, ct[0], x1 - e, ct[1]).intersection(L_), ang, origin=c, use_radians=True); q.area > 60 and b['courts'].append(q)
-        for q in rc:
-            p = biggest(q.intersection(L_))
-            if p is None or p.area < 60: continue
-            p = next((t for t in (p.simplify(k) for k in (0.9, 0.45, 0.2)) if t.difference(L_.buffer(0.05)).area < 1.5), p); m = p.minimum_rotated_rectangle.exterior.coords; w = min(math.dist(m[0], m[1]), math.dist(m[1], m[2])); out.append(af.rotate(p, ang, origin=c, use_radians=True)) if w > 5.5 and p.geom_type == 'Polygon' else None
-    return out
-def gaplot(b, p, r):
-    """Something other than a building: parking, a garden, a court or a vacant plot."""
-    k = {'industrial': 'parking', 'downtown': 'garden'}.get(b['dist']) or ['parking', 'garden', 'court', 'vacant'][r.integers(4)]; c = p.centroid; m = np.array(p.minimum_rotated_rectangle.exterior.coords)[:-1]; e0, e1 = m[1] - m[0], m[2] - m[1]; (u, W_), (v, D_) = sorted([(e / np.hypot(*e), np.hypot(*e)) for e in (e0, e1)], key=lambda t: -t[1]); C = np.array([c.x, c.y]); inn = p.buffer(-1.2)
-    if min(W_, D_) < 13 and k == 'court': k = 'garden'
-    b['gaps'] = b.get('gaps', []) + [(p, k)]; ground(p, {'parking': 'asphalt_old', 'garden': 'grass', 'court': 'asphalt', 'vacant': 'dirt'}[k], CURB, b['ang'])
-    if k == 'parking':
-        for s in np.arange(-W_ / 2 + 2, W_ / 2 - 1.5, 2.8):
-            for e_ in (-1, 1):
-                q = C + u * (s + 1.4) + v * e_ * (D_ / 2 - 3.2); decal('paint', C + u * s + v * e_ * (D_ / 2 - 3.2), v, 5.0, 0.1, WHITE_, 0.8, hy, rep=True)
-                if inn.contains(sg.Point(q).buffer(1.2)) and r.random() < 0.62: park(q, v * e_ * (1 if r.random() < 0.6 else -1))
-        q = C + u * (W_ / 2 - 1.6); prop('booth', *q, yawof(-u)); prop('lamp_street', *(C - u * (W_ / 2 - 1.0)), yawof(u)); lights.append((*(C - u * (W_ / 2 - 3.0)), 13, (1.0, 0.8, 0.52), 0.8))
-    elif k == 'garden':
-        LAWN.append((p, 0.8)); tr = [np.array([r.uniform(p.bounds[0], p.bounds[2]), r.uniform(p.bounds[1], p.bounds[3])]) for _ in range(26)]; got = []
-        for t in tr:
-            if inn.buffer(-1).contains(sg.Point(t)) and all(np.hypot(*(t - g_)) > 5.5 for g_ in got): got.append(t); prop(['tree_plane', 'tree_maple', 'tree_birch'][r.integers(3)], *t, r.uniform(0, 6.28), r.uniform(0.55, 0.85), hy(*t))
-        [prop('bench', *(C + u * s + v * 1.4), yawof(-v), 1, hy(*(C + u * s))) for s in (-4, 4)]; prop('lamp_park', *(C + v * 2.2), 0, 1, hy(*C)); lights.append((*C, 9, (1.0, 0.8, 0.52), 0.7)); [prop('flowerbed', *(C + u * s - v * 2.0), yawof(v), 1, hy(*(C + u * s))) for s in (-6, -2, 2, 6) if inn.contains(sg.Point(C + u * s - v * 2))]
-    elif k == 'court':
-        w2, d2 = min(W_ - 3, 24) / 2, min(D_ - 3, 13.5) / 2; [decal('paint', C + v * e_ * d2, u, w2 * 2, 0.09, WHITE_, 0.9, hy, rep=True) for e_ in (-1, 0, 1) if e_]; [decal('paint', C + u * e_ * w2, v, d2 * 2, 0.09, WHITE_, 0.9, hy, rep=True) for e_ in (-1, 0, 1)]; [prop('hoop', *(C + u * e_ * (w2 + 0.4)), yawof(-u * e_), 1, hy(*(C + u * e_ * w2))) for e_ in (-1, 1)]; [prop('fence_chain', *(C + v * e_ * (D_ / 2 - 0.5) + u * s), yawof(v), 1, hy(*(C + u * s))) for e_ in (-1, 1) for s in np.arange(-W_ / 2 + 2, W_ / 2 - 1, 3.0) if abs(s) > 2]; prop('lamp_street', *(C + v * (D_ / 2 - 0.9)), yawof(-v), 1); lights.append((*C, 15, (1.0, 0.9, 0.74), 0.8)); prop('bench', *(C - v * (D_ / 2 - 1.4)), yawof(v), 1)
-    else: LAWN.append((p, 0.9)); [prop(k_, *q, r.uniform(0, 6.28)) for k_ in ('rubble', 'rubble', 'tyres', 'mattress', 'pallet', 'trash', 'trash', 'shrub', 'shrub', 'shrub', 'barrel', 'planks', 'trolley') for q in (np.array([r.uniform(p.bounds[0], p.bounds[2]), r.uniform(p.bounds[1], p.bounds[3])]),) if inn.contains(sg.Point(q))]
 WANT = [('weapons', 'Bulwark Supply', 'shop41', (-460, 120)), ('weapons', 'Bulwark Supply', 'shop41', (150, -520)), ('weapons', 'Bulwark Supply', 'shop41', (560, 300)), ('clothes', 'Thread Theory', 'shop43', (150, 130)), ('clothes', 'Thread Theory', 'shop43', (400, -240)), ('clothes', 'Thread Theory', 'shop43', (150, 640)), ('food', "Osei's Kitchen", 'shop06', (-560, 130)), ('food', 'Perch Burger', 'shop30', (50, 230)), ('food', 'Slab Pizza', 'shop31', (240, -330)), ('food', 'Perch Burger', 'shop30', (350, 640)), ('food', 'Noodle Pier', 'shop32', (-250, 640)), ('food', 'Kettle & Crumb', 'shop20', (-330, 120)), ('food', 'Copperline Coffee', 'shop03', (40, -150)), ('food', 'Cinder BBQ', 'shop33', (-240, -430)), ('food', 'Saffron House', 'shop17', (560, 130)),
         ('clinic', 'Northlight Clinic', 'shop26', (420, 420)), ('clinic', 'Northlight Clinic', 'shop26', (-60, -430)), ('station', 'Old Quay Police Station', 'shop45', (-370, 310)), ('dealer', 'Brandt Motors', 'shop05', (470, 180)), ('bank', 'Ledger Bank', 'shop13', (-60, -60)), ('pawn', 'Pilot Pawn', 'shop12', (-250, 310)), ('pharmacy', 'Tidewell Pharmacy', 'shop04', (120, 310)), ('radio', 'Radio Undertow', 'shop01', (-460, 310)),
         ('biz', 'The Gull & Anchor', 'shop00', (-520, 310)), ('biz', 'Lantern Laundry', 'shop09', (130, -430)), ('biz', 'Night Heron Club', 'shop07', (80, 60)), ('biz', 'Strand Arcade', 'shop19', (50, 640)), ('biz', 'Fathom Gym', 'shop08', (360, 310)), ('biz', 'Cormorant Cinema', 'shop14', (300, 520)), ('biz', 'Redline Tyres', 'shop27', (-590, -230)), ('home', 'Blue Door flat', 'shop18', (-410, 60)), ('home', 'Fairlie loft', 'shop37', (500, -330)), ('home', 'Strand penthouse', 'shop18', (-100, 640))]
 ALL = []; rl2 = np.random.default_rng(31)
-for b in blocks:
+for b in TB:
     if b.get('special') or b['dist'] in ('port', 'suburb') or b['inner'].is_empty: continue
     for p in lots(b, rl2): ALL.append([b, p, None])
 CT_ = np.array([[p.centroid.x, p.centroid.y] for _, p, _ in ALL])
@@ -205,46 +133,16 @@ for bid, idx in byb.items():
             f = [t for t in B['fronts'] if t[2] == w[2]]
             if not f: print('NO FRONT', w, p.area); continue
             f = min([t for t in f if t[3].room] or f, key=lambda t: np.hypot(*(t[0] - wp(*w[3])))); d_ = f[0] + f[1] * 1.3; f[3].room and f[3].rec.update(poi=w[1]); poi(w[0], w[1], (d_[0], hy(*d_), d_[1]), yawof(f[1])); w[0] in ('clothes', 'weapons', 'food') and prop('aboard', *(f[0] + f[1] * 1.0 + np.array([f[1][1], -f[1][0]]) * (-2.3 if f[3].room and (np.array(f[3].at((SF.WAY[f[3].style][0] + SF.WAY[f[3].style][1]) / 2 * f[3].w / 5, 0, 0))[[0, 2]] - f[0]) @ np.array([f[1][1], -f[1][0]]) > 0.5 else 2.3)), yawof(f[1]) + 0.2, 1.0, hy(*d_), (1, 1, 1), 0)
-r = np.random.default_rng(12); [port_block(b, r) for b in blocks if b['dist'] == 'port' and not b.get('special')]
+r = np.random.default_rng(12); [port_block(b, r) for b in TB if b['dist'] == 'port' and not b.get('special')]
 print('lots', len(ALL), 'pois', len(POI), round(time.time() - t0, 1), 's', flush=True)
 __import__('fronts').tell(BUILD)
-for b in blocks:                                             # does any house stand on the pavement?
+for b in TB:                                             # does any house stand on the pavement?
     for q in b['fp']:
         k = q.difference(b['inner'].buffer(0.05)).area
         if k > 1.5 and b['dist'] not in ('port', 'suburb') and not b.get('special'): print('  over the pavement: %.1f m2 of %.0f, block %d %s at %.0f %.0f' % (k, q.area, b['id'], b['dist'], q.centroid.x, q.centroid.y))
 # ------------------------------------------------------------ houses
-HOUSES = []
-def suburb(b, r):
-    free = b['inner'].difference(shapely.union_all(b['res']).buffer(0.4)) if b['res'] else b['inner']; free = free.difference(xshadow)
-    for g in geoms(free):
-        if g.area < 300: LAWN.append((g, 0.7)); ground(g, 'grass', CURB); continue
-        c = (g.centroid.x, g.centroid.y); ang = b['ang']; L_ = af.rotate(g, -ang, origin=c, use_radians=True); x0, z0, x1, z1 = L_.bounds; D_ = z1 - z0; two = D_ > 44; paved = []; sh = lambda x, z: np.array(af.rotate(sg.Point(x, z), ang, origin=c, use_radians=True).coords[0]); fpx = []
-        for side in ((-1, 1) if two else (-1,)):
-            X = cuts(x0 + 1, x1 - 1, 19, 25, r); dep = D_ / 2 if two else D_
-            for i in range(len(X) - 1):
-                xm, lw_ = (X[i] + X[i + 1]) / 2, X[i + 1] - X[i]; ln = L_.intersection(sg.LineString([(xm, z0 - 5), (xm, z1 + 5)]))
-                if ln.is_empty: continue
-                zf = ln.bounds[1] if side < 0 else ln.bounds[3]; hd = r.uniform(7.6, 9.4); hwid = min(lw_ - 4.2, r.uniform(11.5, 15.5)); sb = r.uniform(6.2, 8.2)
-                foot = sg.box(xm - hwid / 2 - 0.5, min(zf - side * (sb + hd + 1), zf - side * (sb - 1.5)), xm + hwid / 2 + 0.5, max(zf - side * (sb + hd + 1), zf - side * (sb - 1.5)))
-                if dep < sb + hd + 4 or not L_.contains(foot): continue
-                hc = sh(xm, zf - side * (sb + hd / 2)); n = sh(xm, zf) - sh(xm, zf - side); n = n / np.hypot(*n); yaw = yawof(n); u = np.array([n[1], -n[0]]); o = cell(*hc); R_ = house(o, hc, yaw, hwid, hd, H, r); b['cut'].append(R_['plan']); fw_ = af.rotate(foot, ang, origin=c, use_radians=True); fpx.append(fw_); b['fp'].append(fw_); BUILD.append((fw_, dict(y0=R_['y0'], top=R_['y0'] + 7, main='house')))
-                fr = sh(xm, zf); dr_ = R_['door']; q = dr_ + n * max((fr - dr_) @ n, 0.1); path = sg.LineString([dr_ - n * 0.8, q]).buffer(0.65, cap_style='flat'); paved.append(path); HOUSES.append((float(dr_[0]), hy(*dr_), float(dr_[1]), yaw))
-                if R_['garage'] is not None: gx_ = R_['garage']; q = gx_ + n * max((fr - gx_) @ n, 0.5); paved.append(sg.LineString([gx_ - n * 0.1, q]).buffer(2.3, cap_style='flat')); r.random() < 0.6 and park(gx_ + n * 3.2, n if r.random() < 0.3 else -n)
-                style = r.integers(4); kind = ['hedge', 'picket', 'fence_wood', 'hedge'][style]; stp = {'hedge': 2.0, 'picket': 2.4, 'fence_wood': 2.4}[kind]; bz = zf - side * (dep - 0.6)
-                for xe in ((X[i] + 0.15,) if i else ()) + (() if i < len(X) - 2 else ()):
-                    for t in np.arange(sb - 1, dep - 1.4, stp): s_ = sh(xe, zf - side * (t + stp / 2)); L_.contains(sg.Point(xe, zf - side * (t + stp / 2))) and prop(kind, *s_, yaw + math.pi / 2, 1.0, hy(*s_))
-                if side < 0 or not two:
-                    for t in np.arange(X[i], X[i + 1] - stp * 0.6, 2.4): s_ = sh(t + 1.2, bz); L_.contains(sg.Point(t + 1.2, bz)) and prop('fence_wood', *s_, yaw, 1.0, hy(*s_))
-                s_ = fr - n * 0.35 + u * (1.5 if r.random() < 0.5 else -1.5); prop('mailbox', *s_, yaw, 1.0, hy(*s_)); s_ = hc - n * (hd / 2 + 1.2) + u * r.uniform(-4, 4); prop('wheelie', *s_, yaw + r.normal(0, 0.3), 1.0, hy(*s_), [(0.12, 0.3, 0.16), (0.1, 0.16, 0.3)][r.integers(2)])
-                byd = lambda f, e_: hc - n * (hd / 2 + 2.0 + f * max(dep - sb - hd - 5, 1)) + u * e_ * hwid * 0.42
-                if r.random() < 0.2 and dep - sb - hd > 9: s_ = byd(0.45, 0); fp_ = sg.LineString([s_ - u * 3.4, s_ + u * 3.4]).buffer(1.9); flat(o.trim, fp_, hy(*s_) + 0.06, Mat('#3fb0c4', 0.03)); ring(o.trim, ccw(fp_.simplify(0.15)), hy(*s_), [(0, -0.3), (0, 0.12), (-0.0, 0.14), (0.45, 0.14), (0.45, -0.3)][::-1], Mat('#cfc9bb', 0.8, 0, 'stone')); b['fp'].append(fp_.buffer(0.6)); [prop('lounger', *(s_ + n * 3.2 + u * e_), yaw, 1.0, hy(*s_)) for e_ in (-1.2, 0.9)]
-                else:
-                    for k_ in r.permutation(['shed', 'trampoline', 'swing', 'bbq', 'patio', 'veg', 'washing', 'gnome'])[:3]: s_ = byd(r.uniform(0.15, 0.95), r.uniform(-1, 1)); g.buffer(-1.5).contains(sg.Point(s_)) and (prop(str(k_), *s_, yaw + r.integers(4) * math.pi / 2, 1.0, hy(*s_)), b['fp'].append(sg.Point(s_).buffer(1.6)))
-                for _ in range(3): s_ = byd(r.uniform(0.2, 1), r.uniform(-1.1, 1.1)) if r.random() < 0.6 else fr - n * r.uniform(1.6, sb - 2.5) + u * r.uniform(-1, 1) * lw_ * 0.42; pt = sg.Point(s_); (not any(f_.buffer(1.4).contains(pt) for f_ in fpx + paved[-2:] + b['fp'][-3:]) and g.contains(pt)) and prop(['tree_maple', 'tree_birch', 'tree_plane', 'tree_cypress', 'tree_maple'][r.integers(5)], *s_, r.uniform(0, 6.28), r.uniform(0.5, 0.9), hy(*s_))
-                for e_ in np.linspace(-hwid / 2 + 0.8, hwid / 2 - 0.8, 7): s_ = hc + n * (hd / 2 + 0.75) + u * e_; pt = sg.Point(s_); not any(q_.buffer(0.5).contains(pt) for q_ in paved[-2:]) and np.hypot(*(s_ - dr_)) > 3.0 and prop(['shrub', 'flowers', 'shrub', 'lavender'][r.integers(4)], *s_, r.uniform(0, 6.28), r.uniform(0.6, 1.0), hy(*s_))
-        PV = shapely.union_all(paved).intersection(g) if paved else sg.Polygon(); ground(PV, 'concrete', CURB, ang); gr = g.difference(PV); LAWN.append((gr.difference(shapely.union_all(fpx)) if fpx else gr, 0.85)); ground(gr.difference(shapely.union_all([f_.buffer(-0.45) for f_ in b['cut']])) if b['cut'] else gr, 'grass', CURB, ang); b['pave'] = shapely.union_all([b.get('pave', sg.Polygon()), PV])
-r = np.random.default_rng(99); [suburb(b, r) for b in blocks if b['dist'] == 'suburb' and not b.get('special')]
-for b in blocks:                                                   # what no garden covers: verges under the expressway and the strip round reserved sites
+r = np.random.default_rng(99); [suburb(b, r) for b in TB if b['dist'] == 'suburb' and not b.get('special')]
+for b in TB:                                                   # what no garden covers: verges under the expressway and the strip round reserved sites
     if b['dist'] != 'suburb' or b.get('special') or b['inner'].is_empty: continue
     free = b['inner'].difference(shapely.union_all(b['res']).buffer(0.4)) if b['res'] else b['inner']; rest = b['inner'].difference(free.difference(xshadow))
     if b['res']: rest = rest.difference(shapely.union_all(b['res']))
@@ -252,7 +150,7 @@ for b in blocks:                                                   # what no gar
 print('houses', len(HOUSES), round(time.time() - t0, 1), 's', flush=True)
 # ------------------------------------------------------------ yard ground
 LAY = {'downtown': 'plaza', 'midtown': 'concrete', 'oldquay': 'setts', 'beach': 'plaza', 'northside': 'concrete', 'industrial': 'asphalt_old', 'port': 'asphalt_old', 'suburb': 'grass'}
-for b in blocks:
+for b in TB:
     if b['inner'].is_empty or b['dist'] == 'suburb' and not b.get('special'): continue
     cut = [f.buffer(-0.5) for f in b['cut']] + [g_[0] for g_ in b.get('gaps', [])] + b['res'] + [b[k] for k in ('pave', 'pond', 'sand') if k in b]; cut = [WHP] + [f.buffer(-0.5) for f in b['cut']] if b['dist'] == 'port' else cut; rest = b['inner'].difference(shapely.union_all(cut)) if cut else b['inner']; lay = b['layer'] or LAY[b['dist']]; r = np.random.default_rng(b['id'])
     if b['courts'] and lay != 'grass' and b['dist'] in ('midtown', 'northside', 'oldquay'):

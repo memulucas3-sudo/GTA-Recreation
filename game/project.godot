@@ -78,9 +78,17 @@ g_lamp={
 "type": "sampler2D",
 "value": "res://art/tex/lamp.png"
 }
+g_lamp2={
+"type": "sampler2D",
+"value": "res://art/tex/lamp2.png"
+}
 g_sat={
 "type": "sampler2D",
 "value": "res://art/tex/sat.png"
+}
+g_sat2={
+"type": "sampler2D",
+"value": "res://art/tex/sat2.png"
 }
 g_noise={
 "type": "sampler2D",

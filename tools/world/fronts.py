@@ -28,7 +28,7 @@ class Bay:
     def __init__(s, A, B, nor): s.A, s.B = A, B; s.O = np.asarray(B, float); s.w = float(np.hypot(*(A - B))); s.R = (A - B) / s.w; s.n = np.asarray(nor, float); s.room = None; s.style = None; s.why = 'beside another'
     def at(s, x, y, z): p = s.O + s.R * x - s.n * y; return (p[0], z, p[1])
     def rect(s, x0, y0, x1, y1): return sg.Polygon([s.at(x, y, 0)[::2] for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
-def choose(bays, poly, H, rng):
+def choose(bays, poly, H, rng, wide=False):
     """Which bays get a room: shops of the story first, then those that stand in the way of the fewest others"""
     C = []
     for b in bays:
@@ -37,7 +37,7 @@ def choose(bays, poly, H, rng):
         if not 0.80 <= b.w / w <= 1.32: b.why = 'width'; continue
         q = b.rect(0.10 * kx, 0.04, b.w - 0.10 * kx, DEPTH)
         if not poly.buffer(0.03, join_style='mitre').contains(q) and q.difference(poly).area > (0.10 if b.first else 0.015): b.why = 'sticks out %.2f m2' % q.difference(poly).area; continue
-        if any(q.intersection(t).area > 0.02 for t in TAKEN if t.distance(q) < 0.01): b.why = 'taken'; continue
+        if any(q.intersection(t).area > (0.08 if wide else 0.02) for t in TAKEN if t.distance(q) < 0.01): b.why = 'taken'; continue
         x0, x1 = WAY[b.style][:2]; e = [float(H(*b.at(x * kx, -0.30, 0)[::2])) + 0.15 for x in (x0, (x0 + x1) / 2, x1)]
         if max(e) - min(e) > 0.12 or any(float(H(*b.at(x * kx, 7.0, 0)[::2])) + 0.15 - e[1] > 1.2 for x in (0.5, 2.5, 4.5)): b.why = 'slope'; continue
         b.yb = max(e) + 0.015; b.q = q
@@ -58,7 +58,7 @@ def pic(S, b, rect, tile, yb, ytop, tint, seed, ya, uoff):
     w, h = CUT[b.style][:2]; e = 0.003; x0, z0, x1, z1 = rect; x0, x1 = max(x0 - e, 0), min(x1 + e, w); z0, z1 = max(z0 - e, 0), min(z1 + e, h, ytop - yb)
     if z1 - z0 < 0.01: return S.n
     k = b.w / w; a = lambda y: min(max((y - ya) / 20, 0), 1); P = [b.at(x0 * k, 0, yb + z1), b.at(x1 * k, 0, yb + z1), b.at(x1 * k, 0, yb + z0), b.at(x0 * k, 0, yb + z0)]; v = S.n
-    S.add(P, (b.n[0], 0, b.n[1]), [(uoff + x0 / w, 1 - z1 / h), (uoff + x1 / w, 1 - z1 / h), (uoff + x1 / w, 1 - z0 / h), (uoff + x0 / w, 1 - z0 / h)], (tile + 32 * tint[0], seed), [(*tint[1], a(P[0][1]))] * 2 + [(*tint[1], a(P[2][1]))] * 2, [(0, 1, 2), (0, 2, 3)]); return v
+    S.add(P, (b.n[0], 0, b.n[1]), [(uoff + x0 / w, 1 - z1 / h), (uoff + x1 / w, 1 - z1 / h), (uoff + x1 / w, 1 - z0 / h), (uoff + x0 / w, 1 - z0 / h)], (tile + 64 * tint[0], seed), [(*tint[1], a(P[0][1]))] * 2 + [(*tint[1], a(P[2][1]))] * 2, [(0, 1, 2), (0, 2, 3)]); return v
 def plate(o, V, n):
     """A flat convex piece of collision whose solid side looks along n"""
     V = np.asarray(V, float); g = np.cross(V[1] - V[0], V[2] - V[0]); I = [(0, i, i + 1) for i in range(1, len(V) - 1)]; o.collide(V, I if np.dot(-g, n) > 0 else [t[::-1] for t in I])

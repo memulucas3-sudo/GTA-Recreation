@@ -5,7 +5,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, 
 #include "res://shaders/world.gdshaderinc"
 varying vec3 tint; varying flat float part; varying float k; varying vec2 cone;
 void vertex() {
-	vec3 c = MODEL_MATRIX[3].xyz; float h = length(MODEL_MATRIX[1].xyz); vec3 v = (VIEW_MATRIX * vec4(c, 1.0)).xyz; float d = length(v); part = UV2.x; cone = vec2(0.0, 1.0); vec3 l = textureLod(g_lamp, c.xz / WORLD + 0.5, 0.0).rgb; tint = l * l + 0.02; tint = tint / max(tint.r, max(tint.g, tint.b)) * vec3(1.0, 0.86, 0.68); vec2 q = UV * 2.0 - 1.0;
+	vec3 c = MODEL_MATRIX[3].xyz; float h = length(MODEL_MATRIX[1].xyz); vec3 v = (VIEW_MATRIX * vec4(c, 1.0)).xyz; float d = length(v); part = UV2.x; cone = vec2(0.0, 1.0); vec3 l = lamp_map(c.xz, 0.0).rgb; tint = l * l + 0.02; tint = tint / max(tint.r, max(tint.g, tint.b)) * vec3(1.0, 0.86, 0.68); vec2 q = UV * 2.0 - 1.0;
 	if (g_night < 0.03 || v.z > 2.0) POSITION = vec4(0.0, 0.0, -2.0, 1.0);
 	else if (part < 0.5) { float s = max(h * 0.10 + 0.25, d * 0.0052); k = mix(1.0, 0.75, smoothstep(60.0, 400.0, d)) * smoothstep(0.6, 3.0, d); vec3 p = v - normalize(v) * 0.35 + vec3(q * s, 0.0); POSITION = PROJECTION_MATRIX * vec4(p, 1.0); }
 	else {

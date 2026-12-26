@@ -30,7 +30,7 @@ def kit_arrays(M, ao=None, uvscale=1.0):
         if M.smooth[i]: vn[list(f)] += n
     P, N, U, W, C, I = [], [], [], [], [], []; n0 = 0; ln = np.linalg.norm(fn, axis=1, keepdims=True); fu = fn / np.maximum(ln, 1e-12); vl = np.linalg.norm(vn, axis=1, keepdims=True); vu = vn / np.maximum(vl, 1e-12); cache = {}
     for i, f in enumerate(M.f):
-        m = M.mat[i]; n = fu[i]; ax = int(np.argmax(np.abs(n))); idx = []; sc = uvscale / KIT_M[m.layer]; col = np.clip(m.col * M.jit[i], 0, 1); own = getattr(m, 'uvs', None); w = (m.layer + (64 if own else 0), min(max(m.rough, 0.02), 0.98) + (1 if m.metal > 0.5 else 0) + (2 if m.emit > 0 else 0))
+        m = M.mat[i]; n = fu[i]; ax = int(np.argmax(np.abs(n))); idx = []; sc = uvscale / KIT_M[m.layer]; col = np.clip(m.col * M.jit[i], 0, 1); own = getattr(m, 'uvs', None); w = (m.layer + (64 if own else 16 * m.flag), min(max(m.rough, 0.02), 0.98) + (1 if m.metal > 0.5 else 0) + (2 if m.emit > 0 else 0))
         for k_, v in enumerate(f):
             key = (v, id(m), ax, M.jit[i]) if M.smooth[i] else None
             if key is not None and key in cache: idx.append(cache[key]); continue

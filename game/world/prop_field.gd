@@ -26,6 +26,7 @@ func cell_added(ce: CityWorld.Cell) -> void:
 		for e in gone[ce.key]: ce.data.bufs[e.x] = _zero(ce.data.bufs[e.x], e.y)
 	_dirty = true
 func cell_removed(ce: CityWorld.Cell) -> void:
+	if not world.index.has(ce.key): return
 	var ci: int = world.index[ce.key]
 	for id in bodies.keys():
 		if id >> 32 == ci: _free_body(id)
@@ -52,7 +53,7 @@ func flush() -> void:
 	_shoot(); _work(); _apply()
 func _shoot() -> void:
 	_f = world.focus + world.focus_vel * 0.35; _snap = []
-	for c in world.cells: if c != CityWorld.SHIP: var ce: CityWorld.Cell = world.cells[c]; var o := CityWorld.origin(c); _snap.append([world.index[c], o.x - 96.0, o.z - 96.0, ce.data.kinds, ce.data.bufs.duplicate(), ce.data.tiles])
+	for c in world.cells: if world.index.has(c): var ce: CityWorld.Cell = world.cells[c]; var o := CityWorld.origin(c); _snap.append([world.index[c], o.x - 96.0, o.z - 96.0, ce.data.kinds, ce.data.bufs.duplicate(), ce.data.tiles])
 func _work() -> void:
 	var f := _f; var res := {}; var col := PackedInt64Array(); var cr2 := col_r * col_r
 	for s in _snap:

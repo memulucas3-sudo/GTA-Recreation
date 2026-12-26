@@ -1,6 +1,7 @@
 build/
 game/.godot/
 game/android/
+game/world_part/
 out/
 __pycache__/
 *.apk

@@ -32,9 +32,9 @@ def sheet(name, files, cols, sz):
 def f(d, c, n): return [f'{B}/{d}/{c}{i:02d}.png' for i in range(n)]
 which = sys.argv[1:] or ['facades', 'walls', 'ground', 'kit']
 if 'facades' in which:
-    for c in 'AB': sheet('facade_' + c.lower(), f('facades', c, 32), 4, 512)
+    for c in 'AB': sheet('facade_' + c.lower(), f('facades', c, 48), 4, 512)
     cov = []
-    for p in f('facades', 'A', 32): a = np.asarray(Image.open(p))[..., 3] / 255.0; cov.append([round(float((a > 0.8).mean()), 3), round(float((a < 0.25).mean()), 3)])
+    for p in f('facades', 'A', 48): a = np.asarray(Image.open(p))[..., 3] / 255.0; cov.append([round(float((a > 0.8).mean()), 3), round(float((a < 0.25).mean()), 3)])
     json.dump(cov, open(B + '/coverage.json', 'w'))
 if 'ground' in which: [sheet('ground_' + c.lower(), f('ground', c, 16), 4, 1024) for c in 'AB']
 if 'kit' in which: [sheet('kit_' + c.lower(), f('kit', c, 16), 4, 512) for c in 'AB']
