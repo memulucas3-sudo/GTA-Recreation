@@ -171,6 +171,17 @@ void mo_play(int i, int clip, f32 fade, f32 pace, int restart) {
 	if (!restart && a.mode == 0 && a.clip >= 0 && cyclic(c) && cyclic(D.c[a.clip]) && c.speed > 0.05f && D.c[a.clip].speed > 0.05f) f = a.t / span(D.c[a.clip]) * span(c);          // gaits change into each other in step
 	if (a.clip < 0) a.fresh = true; take_over(a, c, f, 0, fade * 0.42f); a.mode = 0; a.clip = clip; a.mir = 0; a.t = f;
 }
+f32 mo_cue(int i, int clip, f32 t0, f32 t1, int mirror, f32 fade, f32 pace) {
+	if (i < 0 || i >= MO_ACTORS || !A[i].used || clip < 0 || clip >= D.nc) return 0; Actor &a = A[i]; const Clip &c = D.c[clip]; f32 n = span(c), f0 = cl(t0 * c.fps, 0, n), f1 = cl(t1 * c.fps, f0, n), best = 1e9f, at = f0; i32 side = mirror > 0 ? 1 : 0;
+	if (a.clip >= 0 && !a.fresh && (f1 > f0 || mirror < 0)) {
+		V3 k[2], p1[2], p0[2]; legs_of(a.base, a.hip, D.of[0], k, p1, 0); legs_of(a.prev, a.phip, D.of[0], k, p0, 0); f32 iv = a.pdt > 1e-4f ? 1.0f / a.pdt : 0; V3 v[2] = { (p1[0] - p0[0]) * iv, (p1[1] - p0[1]) * iv }; Q q[NB]; V3 h, h2, r[2], s[2];
+		for (i32 m = mirror < 0 ? 0 : side; m <= (mirror < 0 ? 1 : side); m++) for (f32 f = f0; f <= f1 + 0.01f; f += 2) {
+			sample(c, f, m, q, h, 0); legs_of(q, h, D.of[0], k, r, 0); sample(c, f + 1, m, q, h2, 0); legs_of(q, h2, D.of[0], k, s, 0); f32 e = (h.y - a.hip.y) * (h.y - a.hip.y) * 60; for (i32 z = 0; z < 2; z++) { V3 d = r[z] - p1[z], w = (s[z] - r[z]) * (c.fps * pace) - v[z]; e += dot(d, d) * 40 + dot(w, w) * 0.5f; }
+			if (e < best) { best = e; at = f; side = m; }
+		}
+	}
+	if (a.clip < 0) a.fresh = true; a.pace = pace; take_over(a, c, at, side, fade * 0.42f); a.mode = 0; a.clip = clip; a.mir = side; a.t = at; return at / c.fps;
+}
 void mo_pace(int i, f32 p) { OK(i); A[i].pace = p; }
 void mo_seek(int i, f32 t) { OK(i); Actor &a = A[i]; if (a.clip >= 0) a.t = t * D.c[a.clip].fps; }
 f32 mo_time(int i) { if (i < 0 || i >= MO_ACTORS || !A[i].used || A[i].clip < 0) return 0; return A[i].t / D.c[A[i].clip].fps; }
@@ -217,6 +228,10 @@ void mo_set(int i, int k, f32 v) { OK(i); if (k >= 0 && k < MO_PARAMS) A[i].par[
 void mo_gaze(int i, int on, f32 x, f32 y, f32 z) { OK(i); A[i].gz_on = on != 0; A[i].gzp = v3(x, y, z); }
 void mo_grip(int i, const f32 *m) { OK(i); for (i32 k = 0; k < 12; k++) A[i].grip[k] = m[k]; }
 void mo_jolt(int i, f32 x, f32 z, f32 k, int low) { OK(i); Actor &a = A[i]; V3 r = v3(z, x * 0.9f, -x * 0.7f) * k; if (low) { a.jv = a.jv + r * 5.0f; a.jw = a.jw + v3(-r.x * 6, r.y * 4, r.z * 4); } else { a.jw = a.jw + r * 15.0f; a.jv = a.jv + r * 5.5f; } }
+void mo_rebase(int i, f32 dx, f32 dy, f32 dz) {
+	OK(i); Actor &a = A[i]; f32 iv = 1.0f / D.sc[a.fem], s = sn(-a.ayaw), o = cs(-a.ayaw); V3 d = v3(dx * o + dz * s, dy, -dx * s + dz * o) * iv; a.body = a.body + v3(dx, dy, dz); a.ax += dx; a.az += dz; a.hip = a.hip - d; a.phip = a.phip - d; a.hoff = a.hoff - d;
+	for (i32 k = 0; k < 2; k++) { a.lk[k].lock = a.lk[k].state = false; a.lk[k].off = a.lk[k].offv = v3(0, 0, 0); a.lk[k].target = v3(1e9f, 0, 0); }
+}
 void mo_grab(int i, const f32 *p) { OK(i); Actor &a = A[i]; for (i32 b = 0; b < NB; b++) a.base[b] = a.prev[b] = nq(q4(p[b * 4], p[b * 4 + 1], p[b * 4 + 2], p[b * 4 + 3])); f32 s = 1.0f / D.sc[a.fem]; a.hip = a.phip = v3(p[NB * 4], p[NB * 4 + 1], p[NB * 4 + 2]) * s; a.fresh = false; a.pdt = 0; a.ax = a.body.x; a.az = a.body.z; a.ayaw = a.byaw; for (i32 k = 0; k < 2; k++) a.lk[k].lock = a.lk[k].state = false; }
 // ------------------------------------------------------------------ one step
 static void query(Actor &a, f32 *q) {

@@ -17,6 +17,7 @@ MO_API int   mo_new(int female);
 MO_API void  mo_free(int a);
 MO_API void  mo_sex(int a, int female);
 MO_API void  mo_play(int a, int clip, float fade, float pace, int restart);   // one clip, any change is taken over with its momentum
+MO_API float mo_cue(int a, int clip, float t0, float t1, int mirror, float fade, float pace);     // a clip from the moment between t0 and t1 that fits the present pose best; mirror -1 = whichever side fits. Returns that moment
 MO_API void  mo_pace(int a, float pace);
 MO_API void  mo_seek(int a, float t);
 MO_API float mo_time(int a);
@@ -43,6 +44,7 @@ MO_API void  mo_set(int a, int what, float v);                                //
 MO_API void  mo_gaze(int a, int on, float x, float y, float z);               // point in the world
 MO_API void  mo_grip(int a, const float *m12);                                // left wrist relative to the right hand: basis columns, origin
 MO_API void  mo_jolt(int a, float x, float z, float k, int low);
+MO_API void  mo_rebase(int a, float dx, float dy, float dz);                  // the body has been set down elsewhere, what is visible stays where it is (after climbing)
 MO_API void  mo_grab(int a, const float *pose);                               // take over a pose from outside: 33 rotations, hip position in the figure's space
 enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_HANDS, MO_BANK, MO_PITCH, MO_RATE, MO_ACC, MO_DIP, MO_SWAY, MO_NARROW, MO_CHEST, MO_HEAD, MO_SHOULD, MO_SWING, MO_ABD, MO_ELBOW, MO_PARAMS };
 MO_API int   mo_info(int a, float *out);                                      // for tests: matched row, cost, contacts ...

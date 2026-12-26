@@ -67,20 +67,22 @@ func _foot(dt: float) -> void:
 	if guard: top = minf(top, 1.2)
 	if crouch: top = minf(top, 1.5)
 	if hp < 22.0: top = minf(top, 3.0)
-	if act != "": top *= 0.25
+	if act == "land" and mag > 0.3 and act_t < land_t: act = ""; act_t = 0.0                    # whoever wants on does not wait until he stands straight again
+	if act != "" and act != "hop": top *= 0.25
 	stamina = clampf(stamina + (-9.0 if sprint and speed > 4.0 else (12.0 if speed < 1.0 else 7.0)) * dt, 0, 100); var on := feet.on; var hv := Vector3(velocity.x, 0, velocity.z)
 	if on and top > 0.0: var fn := feet.n; top *= clampf(1.0 + 0.8 * (fn.x * dir.x + fn.z * dir.z) / maxf(fn.y, 0.4) / maxf(mag, 0.1), 0.5, 1.12)          # uphill costs speed
-	var own := aiming or guard or act != "" or mo != ""; hv = _go(dt, hv, dir, mag, top, own) if on else hv.lerp(dir.normalized() * top if mag > 0.05 else hv, 1.0 - exp(-1.6 * dt)); if mo != "": hv = _motion(dt)
+	var own := aiming or guard or (act != "" and act != "hop") or mo != ""; hv = _go(dt, hv, dir, mag, top, own) if on else hv.lerp(dir.normalized() * top if mag > 0.05 else hv, 1.0 - exp(-1.6 * dt)); if mo != "": hv = _motion(dt)
+	if act == "roll" and on: hv = Vector3(sin(yaw), 0, cos(yaw)) * lerpf(2.2, 4.6, clampf(act_t / 0.95, 0, 1))
 	speed = hv.length(); velocity.x = hv.x; velocity.z = hv.z
 	if on:
 		if air > 0.18: _land()
-		air = 0.0; velocity.y = 0.0
+		air = 0.0; velocity.y = 0.0; hop = "" if act != "hop" else hop
 	else: air += dt; velocity.y -= 13.5 * dt; fall_v = minf(fall_v, velocity.y)
 	if input.take("jump") and act == "":
-		if not _try_climb() and on:
-			velocity.y = 5.3 if speed < 3.0 else 5.0; feet.leap(); air = 0.01; act = ""; crouch = false; stamina = maxf(stamina - 6.0, 0.0); rig.play("jump" if speed < 2.6 else "leap", 0.08, 1.0, true)
-			if Game.audio and randf() < 0.4: Game.audio.cry(self, "effort", 1.5)
-			if speed < 2.6: rig.seek(0.42)
+		if not _try_climb() and on: _hop()
+	if act == "hop":
+		hop_in -= dt
+		if hop_in <= 0.0: _leave()
 	if input.take("crouch") and on: crouch = not crouch
 	crouch = feet.duck(crouch)
 	var p0 := global_position; var was_ := speed_; feet.wish = dir.normalized() * top if mag > 0.05 and mo == "" else Vector3.ZERO; feet.go(dt); feet.wish = Vector3.ZERO; lift -= feet.step; speed_ = lerpf(was_, minf(speed, Vector2(global_position.x - p0.x, global_position.z - p0.z).length() / dt), 1.0 - exp(-24.0 * dt)); speed = speed_          # what the legs show is what the body really does
@@ -145,14 +147,46 @@ func _jostle(dt: float, hv: Vector3) -> void:
 		else: velocity *= 0.4; p.knock(n * hard * 0.62 + Vector3.UP * 0.7); p.shoved(self, true); if Game.audio: Game.audio.cry(self, "effort", 0.8)
 		return
 func _land() -> void:
-	var v := -fall_v; fall_v = 0.0
+	var v := -fall_v; fall_v = 0.0; var was := hop; hop = ""
 	if v > 13.0: damage((v - 12.0) * 9.0, global_position, Vector3(0, -1, 0), null, "fall")
 	if hp <= 0.0: return
-	if v > 9.0 and speed > 2.0: act = "roll"; act_t = Rig.length("roll"); rig.play("roll", 0.08, 1.0, true)
+	if rig.core: _give(v, was)
+	elif v > 9.0 and speed > 2.0: act = "roll"; act_t = Rig.length("roll"); rig.play("roll", 0.08, 1.0, true)
 	elif v > 5.0: act = "land"; act_t = 0.34; rig.play("land", 0.06, 1.0, true)
 	if Game.audio:
 		Game.audio.step(global_position, 1.6)
 		if v > 7.0: Game.audio.at("drop", global_position, -6.0); Game.audio.cry(self, "ugh", 0.8)
+	if v > 4.0 and cam: cam.bump(clampf(v * 0.012, 0.0, 0.16)) if cam.has_method("bump") else null
+# ------------------------------------------------------------------ jumping and landing
+## Recorded jumps (tools/art/motionpack.py, HOPS): the legs push first, then the body leaves the ground and the flight is shown at the pace
+## at which it really flies; at the end the legs reach for the ground and give way under the weight.
+const PULL := 13.5
+var hop := ""; var hop_in := 0.0; var hop_v := 0.0; var hop_end := 0.0; var land_t := 0.0
+func _hop() -> void:
+	crouch = false; stamina = maxf(stamina - 6.0, 0.0); hop_v = _clear(4.5)
+	if rig.core == null: hop_in = 0.0; act = "hop"; rig.play("jump" if speed < 2.6 else "leap", 0.08, 1.0, true); rig.seek(0.42 if speed < 2.6 else 0.0); return
+	var slow := speed < 1.7; hop = ("hop" if slow else (["hop_run", "hop_run_b", "hop_far"][randi() % 3] if speed > 4.2 else "hop_run_b")); var up := Rig.hit_at(hop)
+	act = "hop"; act_t = 0.0; rig.upper().stop(0.12); hop_in = maxf(up - rig.cue(hop, up - (0.26 if slow else 0.15), up - (0.17 if slow else 0.06), 0.13), 0.02)
+func _leave() -> void:
+	act = ""; velocity.y = hop_v; feet.leap(); air = 0.01; fall_v = 0.0; var T := 2.0 * hop_v / PULL; hop_end = T + 0.24
+	if rig.core: rig.core.pace(rig.k, (Rig.reach(hop) - Rig.hit_at(hop)) / T)
+	if Game.audio and randf() < 0.4: Game.audio.cry(self, "effort", 1.5)
+## A fence in the way is jumped as high as it takes
+func _clear(v: float) -> float:
+	var f := Vector3(sin(yaw), 0, cos(yaw)); var p := global_position
+	for h: float in [0.5, 0.75, 1.0, 1.2]:
+		var r := Game.ray(p + Vector3(0, h, 0), p + Vector3(0, h, 0) + f * (1.1 + speed * 0.35), 1 | 2 | 8)
+		if r.is_empty(): continue
+		var o: Vector3 = Vector3(r.position.x, p.y, r.position.z) + f * 0.04; var d := Game.ray(o + Vector3(0, 1.75, 0), o + Vector3(0, 0.3, 0), 1 | 2 | 8)
+		if d.size(): v = maxf(v, sqrt(2.0 * PULL * maxf(d.position.y - p.y - 0.30, 0.0)))
+	return minf(v, 5.3)
+## The ground is there again: how deep the knees give and what follows depends on how hard it came
+func _give(v: float, was: String) -> void:
+	var c := rig.core; act = ""; act_t = 0.0
+	if v > 9.0 and speed > 2.0: act = "roll"; act_t = 0.95; rig.cue("m_roll", 0.48, 0.60, 0.16, 1.05, 0)
+	elif v > 7.2 and speed < 2.0: act = "land"; act_t = 1.05; land_t = 0.55; rig.cue("m_jump-land", 0.04, 0.10, 0.10, 1.2, 0); c.put(rig.k, Moves.DIP, 1.0)
+	elif speed < 1.3: act = "land"; act_t = 0.62; land_t = 0.42; var d := Rig.reach("hop"); rig.cue("hop", d - 0.03, d + 0.03, 0.12); c.put(rig.k, Moves.DIP, clampf((v - 3.5) * 0.9, 0.0, 4.0))
+	else: velocity.x *= 0.88; velocity.z *= 0.88; rig.roam(Moves.MEN, 0.14); c.put(rig.k, Moves.DIP, clampf(v * 0.85 - 0.5, 0.0, 6.0) if was != "" or v > 2.5 else 0.6)
 var lean_ := Vector2.ZERO; var pace_ := 0.0
 func _anim_foot(dt: float, hv: Vector3) -> void:
 	if rig.core: _anim_core(dt, hv); return
@@ -188,24 +222,21 @@ func _anim_foot(dt: float, hv: Vector3) -> void:
 	else: u.gaze = Vector3.INF
 ## The same on the motion core: it knows where the body is and wants to go, and finds the steps for it
 func _anim_core(dt: float, hv: Vector3) -> void:
-	lift0 = lift; lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); var u := rig.upper(); var sky := air > 0.12 or not feet.on and rig.clip in ["jump", "leap"]; var on := not sky
+	lift0 = lift; lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); var u := rig.upper(); var sky := air > 0.12 or not feet.on and hop != ""; var on := not sky
 	u.plant(dt, on and act != "roll", global_position.y + lift); rig.core.put(rig.k, Moves.BANK, clampf(turn * speed * 0.009, -0.16, 0.16) if on and mo == "" and act == "" and speed > 1.8 else 0.0)
 	if act_t > 0.0:
 		act_t -= dt
 		if act_t <= 0.0: act = ""; mo = ""
-	if act in ["roll", "land"] or (act != "" and act_t > 0.0): pass
+	if act in ["roll", "land", "hop"] or (act != "" and act_t > 0.0): pass
 	elif sky:
-		if not (rig.clip in ["jump", "leap"]) or rig.done(): rig.play("fall", 0.25)
-	elif aiming and speed > 0.3:
-		var l := Basis(Vector3.UP, -yaw) * hv; var c := "walk"
-		if absf(l.x) > absf(l.z) * 1.2: c = "left" if l.x > 0 else "right"
-		elif l.z < 0: c = "back"
-		rig.stride(c, speed, 0.2)
-	elif aiming: rig.play("crouch" if crouch else "idle", 0.2)
-	elif crouch and speed > 0.25: rig.stride("sneak", speed, 0.2)
-	elif crouch: rig.play("crouch", 0.25)
+		if hop == "" and rig.clip != "m_freefall": var d := Rig.reach("hop"); hop = "hop"; hop_end = 0.62; rig.cue(hop, d - 0.16, d - 0.08, 0.30, 0.2)          # walked off an edge: the legs reach down
+		if rig.clip != "m_freefall":
+			if rig.core.time(rig.k) > Rig.reach(hop) - 0.035: rig.core.pace(rig.k, 0.0)                                            # legs out, waiting for the ground
+			if air > hop_end: rig.play("m_freefall", 0.35)
+	elif crouch: rig.roam(Moves.CROUCH, 0.25)
+	elif aiming or guard: rig.roam(Moves.MEN | Moves.SIDE, 0.2)
 	elif speed < 0.3 and fight_t > 0.0 and gun in ["fist", "bat"]: rig.play("fight" if gun == "fist" else "bat_ready", 0.25)
-	else: rig.roam(Moves.MEN)
+	else: rig.roam(Moves.HURT if hp < 22.0 and speed_ < 1.5 else Moves.MEN)
 	if aiming: var p := clampf(cam.pitch / deg_to_rad(55.0), -1, 1); u.pose(Arms.pose_of(gun), p, 0.12)
 	elif reload_t > 0.0 or swing.size() or throwing > 0.0: pass
 	elif guard: u.play("block", 0.09, false)
@@ -214,12 +245,20 @@ func _anim_core(dt: float, hv: Vector3) -> void:
 	elif u.clip in ["aimp", "raimp", "tubep", "carry", "phone", "block"] or u.clip != "" and u.done(): u.stop(0.22)
 	if rig.lod == 0 and lock == null and cam and not aiming: var q := cam.global_position - cam.global_basis.z * 14.0; u.gaze = q if (Basis(Vector3.UP, -yaw) * (q - eye())).z > 0 and speed < 1.0 else Vector3.INF
 	else: u.gaze = Vector3.INF
+## Wind up, step in and let go (the hand opens 0.88 s into the recording); on the move only the upper body does it
+func _throw() -> void:
+	throwing = 0.95; want = cam.yaw; yaw = want
+	if rig.core == null: rig.upper().play("throw", 0.08, false, 1.0, true); return
+	throwing = 1.02
+	if speed < 0.6 and feet.on and not crouch: act = "throw"; act_t = 1.02; rig.upper().stop(0.1); rig.cue("m_grenade-throw", 0.13, 0.13, 0.13, 1.5, 0)
+	else: rig.upper().play("m_grenade-throw", 0.12, false, 1.5, true); rig.core.up_set(rig.k, 3, 0.13)
 func armed_long() -> bool: return gun_out() and Game.arms.INFO[gun].get("two", false)
 func _swim(dt: float, dir: Vector3, mag: float) -> void:
 	var tv := dir * (1.6 if not input.is_down("run") else 2.4); velocity = velocity.lerp(Vector3(tv.x, (-0.42 - global_position.y) * 3.0, tv.z), 1.0 - exp(-3.0 * dt)); speed = Vector2(velocity.x, velocity.z).length(); wet = 1.0; feet.drift(dt); air = 0; fall_v = 0
 	if mag > 0.05: want = atan2(dir.x, dir.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-4.0 * dt)); rotation.y = yaw
-	if speed > 0.5: rig.play("swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.30, 0.1)
-	else: rig.play("tread", 0.4); rig.position.y = lerpf(rig.position.y, 0.0, 0.1)
+	var core := rig.core != null; hop = ""
+	if speed > 0.5: rig.play("m_swim-fwd" if core else "swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.95 if core else 0.30, 0.1)
+	else: rig.play("m_swim-idle" if core else "tread", 0.4); rig.position.y = lerpf(rig.position.y, 0.0, 0.1)
 	rig.upper().stop()
 	var L := near_ladder(); toward = toward + dt if L.size() and mag > 0.5 and dir.x > 0.6 else 0.0
 	if L.size() and (toward > 0.35 or input.take("jump")): climb_ladder(L); return
@@ -232,26 +271,47 @@ func near_ladder() -> Array:
 		if absf(global_position.x - float(q[0])) < 3.8 and absf(global_position.z - float(q[2])) < 2.8: return q
 	return []
 func climb_ladder(q: Array) -> void:
-	rungs = q; state = CLIMB; act_t = 0.0; toward = 0.0; velocity = Vector3.ZERO; cs.disabled = true; yaw = PI * 0.5; want = yaw; rig.upper().stop(0.1); rig.play("ladder", 0.25, 1.0, true); rig.position.y = 0.0; if Game.audio: Game.audio.at("splash", global_position, -8.0)
+	rungs = q; state = CLIMB; act_t = 0.0; toward = 0.0; velocity = Vector3.ZERO; cs.disabled = true; yaw = PI * 0.5; want = yaw; rig.upper().stop(0.1); rig.play("m_climb-ladder" if rig.core else "ladder", 0.25, 1.48 if rig.core else 1.0, true); rig.position.y = 0.0; lift = 0.0; lift0 = 0.0; if Game.audio: Game.audio.at("splash", global_position, -8.0)
 func _ladder(dt: float) -> void:
 	act_t += dt; rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-10.0 * dt)); var x: float = rungs[0]; var top: float = rungs[1]; var p := global_position; p.x = lerpf(p.x, x - 0.54, 1.0 - exp(-9.0 * dt)); p.z = lerpf(p.z, float(rungs[2]), 1.0 - exp(-9.0 * dt))
-	if act_t > 0.3: p.y += 0.63 * 1.6 * dt; rig.stride("ladder", 0.63 * 1.6, 0.2)
+	if act_t > 0.3:
+		p.y += 0.63 * 1.6 * dt
+		if rig.core == null: rig.stride("ladder", 0.63 * 1.6, 0.2)
 	global_position = p; wet = maxf(wet, 0.8)
-	if p.y >= top - 1.12: climb_to = Vector3(x + 0.9, top, float(rungs[2])); climb_h = top - p.y; spot = Vector3(x - 0.36, p.y, float(rungs[2])); rungs = []; act_t = 0.0; rig.play("climb", 0.15, 1.15, true)
+	if p.y >= top - 1.12: climb_to = Vector3(x + 0.9, top, float(rungs[2])); climb_h = top - p.y; spot = Vector3(x - (0.60 if rig.core else 0.36), p.y, float(rungs[2])); rungs = []; act_t = 0.0; _grip_edge()
 func _try_climb() -> bool:
 	var f := Vector3(sin(yaw), 0, cos(yaw)); var p := global_position; var r := {}
-	for h in [0.55, 0.95, 1.4]: r = Game.ray(p + Vector3(0, h, 0), p + Vector3(0, h, 0) + f * 0.95, 1 | 2 | 8); if r.size(): break
+	for h in [0.55, 0.95, 1.4]: r = Game.ray(p + Vector3(0, h, 0), p + Vector3(0, h, 0) + f * (0.95 + minf(speed, 6.0) * 0.09), 1 | 2 | 8); if r.size(): break
 	if r.is_empty() or r.normal.dot(f) > -0.4: return false
 	var o: Vector3 = Vector3(r.position.x, p.y, r.position.z) + f * 0.36; var d := Game.ray(o + Vector3(0, 2.75, 0), o + Vector3(0, 0.45, 0), 1 | 2 | 8)
 	if d.is_empty() or d.normal.y < 0.7: return false
 	var H: float = d.position.y - p.y
 	if H < 0.5 or H > 2.5: return false
 	if Game.ray(d.position + Vector3(0, 0.1, 0), d.position + Vector3(0, 1.6, 0), 1).size() or Game.ray(p + Vector3(0, 1.2, 0), p + Vector3(0, H + 0.8, 0), 1).size(): return false
-	var n: Vector3 = r.normal; n.y = 0; yaw = atan2(-n.x, -n.z); want = yaw; rotation.y = yaw; state = CLIMB; climb_to = d.position; climb_h = H; act_t = 0.0; velocity = Vector3.ZERO; var back := Vector3(r.position.x, p.y, r.position.z) + n.normalized() * 0.36; spot = back; cs.disabled = true; crouch = false; rig.upper().stop(0.05); rig.play("climb", 0.1, 1.15, true); return true
+	var n: Vector3 = r.normal; n.y = 0; yaw = atan2(-n.x, -n.z); want = yaw; rotation.y = yaw; state = CLIMB; climb_to = d.position; climb_h = H; act_t = 0.0; velocity = Vector3.ZERO; var back := Vector3(r.position.x, p.y, r.position.z) + n.normalized() * 0.36; spot = back; cs.disabled = true; crouch = false; hop = ""; rig.upper().stop(0.05); climb_go = speed; _grip_edge(); return true
+## Up over an edge: low ones are vaulted with one hand and a foot, high ones are gripped, pulled up to and climbed. The recordings carry their
+## own way up and ahead ("way": x left, y ahead, z height of the lower foot), stretched to the height of this edge
+var climb_c := ""; var climb_t := 0.0; var climb_go := 0.0; var climb_0 := Vector3.ZERO; var climb_y := 0.0
+func _grip_edge() -> void:
+	if rig.core == null: rig.play("climb", 0.1, 1.15, true); return
+	lift = 0.0; lift0 = 0.0; rig.position.y = 0.0; climb_y = global_position.y; climb_c = "vault" if climb_h < 1.32 else "ledge"; var f := Vector3(sin(yaw), 0, cos(yaw)); climb_t = 0.0
+	if climb_c == "ledge":                                       # where in the recording the lower foot is as far below the edge as now
+		while climb_t < 1.6 and rig.core.way(Moves.id.ledge, climb_t).z < Rig.reach("ledge") - climb_h: climb_t += 0.02
+	spot = Vector3(spot.x, climb_y, spot.z) - f * ((0.72 if climb_c == "vault" else 0.27) - 0.36); climb_0 = global_position; climb_t = rig.cue(climb_c, climb_t, climb_t + (0.05 if climb_c == "vault" else 0.0), 0.16, _climb_pace(), -1 if climb_c == "vault" else 0); act_t = climb_t
+	if Game.audio: Game.audio.cry(self, "effort", 1.0)
+func _climb_pace() -> float: return 0.80 if climb_c == "vault" else 1.75
 func _climb(dt: float) -> void:
 	if rungs.size(): _ladder(dt); return
-	act_t += dt; var L := Rig.length("climb") / 1.15; global_position = global_position.lerp(spot, 0.25); rig.position.y = (climb_h - 1.15) * smoothstep(0.0, 0.32, act_t)
-	if act_t >= L - 0.03: var f := Vector3(sin(yaw), 0, cos(yaw)); global_position = Vector3(spot.x, climb_to.y + 0.02, spot.z) + f * 0.74; rig.position.y = 0; solid(); state = FOOT; velocity = f * 1.0; rig.play("idle", 0.0); rig.advance(0.001); reset_physics_interpolation(); act_t = 0.0
+	if rig.core == null:
+		act_t += dt; var L := Rig.length("climb") / 1.15; global_position = global_position.lerp(spot, 0.25); rig.position.y = (climb_h - 1.15) * smoothstep(0.0, 0.32, act_t)
+		if act_t >= L - 0.03: var g := Vector3(sin(yaw), 0, cos(yaw)); global_position = Vector3(spot.x, climb_to.y + 0.02, spot.z) + g * 0.74; rig.position.y = 0; solid(); state = FOOT; velocity = g * 1.0; rig.play("idle", 0.0); rig.advance(0.001); reset_physics_interpolation(); act_t = 0.0
+		return
+	var f := Vector3(sin(yaw), 0, cos(yaw)); var low := climb_c == "vault"; climb_t += dt * _climb_pace(); var w: Vector3 = rig.core.way(Moves.id[climb_c], climb_t); var w0: Vector3 = rig.core.way(Moves.id[climb_c], act_t); var top := Rig.reach(climb_c)
+	var h := w.z * climb_h / top if low else maxf(w.z - (top - climb_h), 0.0); climb_0 = climb_0.lerp(spot, 1.0 - exp(-14.0 * dt)) if climb_0.distance_to(spot) < 0.25 else climb_0.move_toward(spot, maxf(climb_go, 2.4) * 1.2 * dt); rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-16.0 * dt))
+	global_position = Vector3(climb_0.x, climb_y + minf(h, climb_h), climb_0.z) + f * (w.y - w0.y + (0.0 if low else 0.24 * smoothstep(1.0, 1.9, climb_t)))
+	if climb_t >= (0.60 if low else 2.30):
+		global_position.y = climb_to.y + 0.01; solid(); state = FOOT; act = ""; act_t = 0.0; fall_v = 0.0; air = 0.0; var go := input.move.length() > 0.3 if input else false; velocity = f * ((clampf(climb_go, 1.6, 3.4) if go else 1.0) if low else (0.8 if go else 0.0)); speed = velocity.length(); speed_ = speed
+		rig.state(velocity, yaw); rig.roam(Moves.MEN, 0.30)
 # ------------------------------------------------------------------ weapons
 func _weapons(dt: float) -> void:
 	fire_t -= dt; combo_t = combo_t if swing.is_empty() else t; recoil = lerpf(recoil, 0.0, 1.0 - exp(-6.0 * dt)); var A = Game.arms
@@ -287,7 +347,7 @@ func _weapons(dt: float) -> void:
 				fire_t = 0.4
 				if Game.audio: Game.audio.at("click", global_position)
 	elif I.kind == "throw":
-		if input.take("fire") and throwing <= 0.0 and g.ammo > 0: throwing = 0.95; want = cam.yaw; yaw = want; rig.upper().play("throw", 0.08, false, 1.0, true)
+		if input.take("fire") and throwing <= 0.0 and g.ammo > 0: _throw()
 	elif feet.on and (act == "" or (act == "strike" and swing.size() and swing[3] and swing[1] < -(0.10 + 0.05 * Brawl.weight(swing[0])))) and input.take("fire"): guard = false; _strike(I)
 func _throw_dir() -> Vector3: var d: Vector3 = cam.aim_ray()[1]; return (d + Vector3.UP * 0.32).normalized()
 func reload() -> void:

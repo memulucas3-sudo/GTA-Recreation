@@ -427,8 +427,9 @@ func _easy() -> bool:
 	return state == FIGHT and vel.length_squared() > 0.05 or state in [STAND, TALK] and (act in WAITS or act in HANDS)
 func _stroll() -> void:
 	var v := vel.length()
-	if (gutshot or hurting()) and v > 0.25: rig.stride("gutwalk" if gutshot else "walk_hurt", v, 0.3)
-	else: rig.roam(Moves.MEN | Moves.SIDE if state in [FIGHT, SHOOT] else Moves.MEN)
+	var st := Moves.MEN
+	if v < 1.7: st = Moves.GUT if gutshot else (Moves.HURT if hurting() else (Moves.DRUNK if walk_clip == "walk_drunk" else (Moves.OLD if look.old else Moves.MEN)))          # how somebody walks who has been hit, has drunk or is old
+	rig.roam(st | (Moves.SIDE if state in [FIGHT, SHOOT] else 0))
 	if state == FIGHT: rig.upper().play("fight" if gun == "" else "bat_ready", 0.2, false)
 	elif act in HANDS and state in [WALK, GOTO, STAND, TALK]: rig.upper().play(act, 0.35, false)
 	elif rig.mod and (rig.mod.clip in ["fight", "bat_ready"] or rig.mod.clip in HANDS): rig.mod.stop(0.3)

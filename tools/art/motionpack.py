@@ -60,7 +60,7 @@ HANG = dict(index1=22, index2=30, grip1=32, grip2=42, thumb=10)
 if __name__ == '__main__' and '--stance' in sys.argv:
     c = Clip(stance().G[None], stance().P[None]); stick({'stance side': c}, '/tmp/claude-0/s/204506615364/scratchpad/stance.png', n=1); print(c.joints()[0][[BI[k] for k in ('uarm_l', 'farm_l', 'hand_l', 'foot_l', 'toe_l')]].round(3))
 # ------------------------------------------------------------------ takes: name, from, to (seconds), who uses it, how
-MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE, RUN = (1 << i for i in range(13))          # RUN on top of the others: only while somebody runs or is about to
+MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE, RUN, GUT = (1 << i for i in range(14))          # RUN on top of the others: only while somebody runs or is about to
 SUBJ = {}                                                       # performer -> standing frames that tell how he wears his markers
 def neutral(sub):
     """How this performer stands: mean rotation of every bone (facing +z) over moments of quiet standing, and how far his hips are in front of his ankles"""
@@ -154,16 +154,39 @@ R = lambda s, a, b: [f'{s}_{i:02d}' for i in range(a, b + 1)]
 HAND = '''angry chest-open clapping climb-ladder climbup-1m-rm confused consume crawl-rm death-a death-b death-c death-d defend dizzy dodge-back dodge-left dodge-right fighting-idle fighting-left-jab fighting-right-jab
 fixing-kneeling freefall greeting grenade-throw hammering head-nod hit-chest hit-head hit-knockback idle-foldarms idle-hurt idle-listening idle-rail idle-talking idle-talkingphone insult interact jump-start jump-air jump-land jump-running
 kick-front kick-side kick-roundhouse kneel knock land-three-point laytoidle ledge-climb-up ledge-hang open-door overhandthrow pick-up pickup-table pistol-reload pistol-idle pistol-aim-neutral punch-cross punch-jab push reject
-rifle-idle rifle-reload roll salute sit-ground-idle sitting-enter sitting-exit sitting-idle sitting-talking swim-fwd swim-idle texting-walk throw-ball tired-hunched victory weapon-draw yes driving'''.split()
+rifle-idle rifle-reload roll salute sit-ground-idle sitting-enter sitting-exit sitting-idle sitting-talking swim-fwd swim-idle texting-walk throw-ball tired-hunched crouch-idle weapon-block tired-kneeling kick-breach victory weapon-draw yes driving'''.split()
 IDLES = ['40_10', '40_11', '137_28', '113_21', '111_28']                     # people waiting: weight shifts, half steps, looking about
 SIDES = R(69, 34, 67) + ['143_39', '143_40', '127_13', '127_14'] + R(40, 2, 3)          # backwards and sideways while looking elsewhere: aiming, guarding, squaring up
 WALKS = ['104_02', '104_19', '104_22', '104_27', '104_35', '104_39', '105_29', '105_57', '105_62', '105_17', '105_22'] + R(16, 11, 34) + R(69, 20, 33) + ['69_13', '69_16', '69_17', '69_18', '69_19', '16_47', '16_58', '113_22', '113_09', '38_04@0-40']
 RUNS = ['104_01', '143_42', '143_01', '143_02', '143_03', '77_12', '77_13', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
 FAST = {'143_42': (1.25, 1.5), '77_10': (1.2, 1.4), '38_04': (1.3,), '113_22': (1.3, 1.6), '113_09': (1.3,), '104_30': (1.25,), '104_31': (1.25,), '69_16': (1.4,), '69_17': (1.4,), '69_18': (1.4,), '69_19': (1.4,), '69_13': (1.4,), '104_56': (1.2,), '104_57': (1.2,), '127_17': (1.2,), '127_18': (1.2,)}
+# walks of their own: drunk, a hurt leg, a hand on the belly, old and careful, low behind cover
+STYLES = [('105_09', DRUNK), ('137_14', DRUNK), ('105_24', HURT), ('105_25', HURT), ('105_26', GUT), ('105_21', OLD), ('105_18', OLD), ('105_10', OLD)] + [(n, CROUCH) for n in ('136_09', '136_10', '136_11', '136_12', '77_14', '139_32', '139_33')]
 def slim(e):
     """walking needs no 60 pictures a second: every other one"""
     if e['fps'] != 60 or 'share' in e: return e
     return {**e, 'q': e['q'][::2].copy(), 'hip': e['hip'][::2].copy(), 'root': e['root'][::2].copy(), 'con': e['con'][::2].copy(), 'fps': 30}
+def hop(t):
+    """a real jump in place: while both feet are off the ground the height of the flight is taken out, the body of the game flies by itself. hit = the foot leaves the ground, reach = it lands"""
+    name, n, a, b, i, j = t
+    try:
+        c, on = take(n, a, b); Q = c.joints(); t0 = np.minimum(Q[:, BI['toe_l'], 1], Q[:, BI['toe_r'], 1]); mid = int(((i + j) / 2 - a) * 60); u = mid
+        while u > 0 and t0[u] > TOE_Y + 0.035: u -= 1
+        d = mid
+        while d < c.T - 1 and t0[d] > TOE_Y + 0.030: d += 1
+        e = entry(name, c, on, 0, 0); x = np.clip((np.arange(c.T) - u) / 60, 0, (d - u) / 60); e['hip'][:, 1] -= (0.5 * 9.81 * x * ((d - u) / 60 - x)).astype('<f4'); e['hit'] = u / 60; e['reach'] = d / 60; return e, None
+    except Exception: import traceback; return None, name + ' ' + traceback.format_exc()[-400:]
+def climb(t):
+    """climbing on the spot: the way up and ahead goes into the path (x, z and, in place of the heading, the height of the lower foot), the body of the game is moved along it"""
+    name, src, t0, t1, top = t
+    try:
+        import m2m
+        mocap.FPS = 30; c = m2m.load(src); c.ground(3); i, j = int(t0 * 30), min(int(t1 * 30) + 1, c.T); e = clip30(name, c, False); Q = c.joints()[i:j]; low = np.minimum(Q[:, BI['toe_l'], 1], Q[:, BI['toe_r'], 1]) - TOE_Y; low = np.maximum.accumulate(np.maximum(low, 0)); low = gfe(low, 1.0) if len(low) > 12 else low; low = np.clip(low, 0, None); z = gfe(Q[:, 0, 2], 1.6)
+        for k in ('q', 'hip', 'root', 'con'): e[k] = e[k][i:j].copy()
+        e['hip'][:, 1] -= low.astype('<f4'); e['hip'][:, 2] -= z.astype('<f4'); e['root'][:, 1] = z - z[0]; e['root'][:, 2] = low; e['reach'] = top; e['con'][:] = 0; return e, None
+    except Exception: import traceback; return None, name + ' ' + traceback.format_exc()[-400:]
+CLIMBS = [('vault', 'climbup-1m-rm', 0.0, 0.64, 1.04), ('ledge', 'ledge-climb-up', 0.0, 2.7, 2.38)]
+HOPS = [('hop_run', '127_25', 0.0, 1.9, 0.53, 1.10), ('hop_run_b', '127_28', 0.0, 1.8, 0.52, 1.00), ('hop_far', '127_22', 0.0, 2.2, 0.67, 1.13), ('hop', '143_06', 3.2, 5.6, 4.03, 4.58), ('hop_b', '105_37', 0.0, 2.4, 0.80, 1.22), ('hop_turn', '105_55', 1.5, 3.8, 2.20, 2.70)]
 def quicker(E_):
     """the same take performed quicker: shares its frames, only the clock runs faster"""
     r = []
@@ -173,6 +196,12 @@ def quicker(E_):
 def span_(n):
     if '@' not in n: return n, 0, None
     a, b = n.split('@'); b = b.split('-'); return a, float(b[0]), float(b[1]) if len(b) > 1 else None
+def ducked(c, name, tags):
+    """waiting down low, with the feet in several places"""
+    r = []
+    for i, (f, w) in enumerate(((0, 0), (0.10, 0.0), (-0.10, 0.0), (0.2, 0.0), (-0.2, 0.0), (0, 0.08))):
+        d = c.copy(); Q = d.joints(); A0 = {q: Q[:, BI['foot_' + q]] + np.array([sx * w / 2, 0, sx * f / 2]) for q, sx in (('l', 1), ('r', -1))}; legs_to(d, A0); r.append(clip30(f'{name}{i}', d, True, tags, flags=MATCHF | MIRF | STANDF, cost=-0.2))
+    return r
 def stances(c, name, tags, cost=0.0):
     """one way of standing with the feet in several places, so that whoever comes to a halt finds one that needs no shuffling"""
     r = []
@@ -185,12 +214,13 @@ def stances(c, name, tags, cost=0.0):
     return r
 if __name__ == '__main__' and '--men' in sys.argv:
     import m2m
-    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES]
+    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
     with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1); Hr = p.map(job_m, HAND, chunksize=4)
-    for e, x in Rr + Hr:
+    with Pool(4) as p: Jr = p.map(hop, HOPS, chunksize=1) + p.map(climb, CLIMBS, chunksize=1)
+    for e, x in Rr + Hr + Jr:
         if x: print(x[-300:])
     HC = [{**e, 'name': 'm_' + e['name']} for e, x in Hr if e]
-    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL, -0.2) + HC + old_clips(), OUT)
+    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; k = m2m.load('crouch-idle'); k.ground(3); write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL | DRUNK | GUT, -0.2) + ducked(k, 'duck', CROUCH) + HC + [e for e, x in Jr if e] + old_clips(), OUT)
 if __name__ == '__main__' and '--test' in sys.argv:
     k = sys.argv.index('--test'); MM = [x[2:] for x in sys.argv[k + 1:] if x.startswith('m:')]; T_ = [(x.split('@')[0], *(map(float, x.split('@')[1].split('-')) if '@' in x else (0, None)), MEN, MATCHF | MIRF) for x in sys.argv[k + 1:] if not x.startswith('m:')]
     subs = sorted({t[0].split('_')[0] for t in T_})

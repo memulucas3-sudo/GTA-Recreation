@@ -11,7 +11,7 @@ static var skel: Dictionary
 static var ways: Dictionary
 var core: Object; var k := -1; var held := false; var strike := 0; var off := Vector3.ZERO; var stands := false; var stood := false; var melting := false; var firm := true; var firm_ := true
 ## clips without ground under the feet: nothing is planted there
-const LOOSE := ["sit", "sit_b", "sit_phone", "drive", "wheel", "ride", "bike", "bars", "get_in", "get_in_r", "get_out", "get_out_r", "jack_v", "jack_a", "swim", "tread", "ladder", "climb", "jump", "leap", "fall", "roll", "lie_back", "lie_hurt", "crawl", "up_back", "up_front"]
+const LOOSE := ["sit", "sit_b", "sit_phone", "drive", "wheel", "ride", "bike", "bars", "get_in", "get_in_r", "get_out", "get_out_r", "jack_v", "jack_a", "swim", "tread", "ladder", "climb", "jump", "leap", "fall", "roll", "lie_back", "lie_hurt", "crawl", "up_back", "up_front", "hop", "hop_b", "hop_run", "hop_run_b", "hop_far", "hop_turn", "vault", "ledge", "m_freefall", "m_roll", "m_climb-ladder", "m_swim-fwd", "m_swim-idle"]
 var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []
 static func setup() -> void:
 	if lib: return
@@ -72,6 +72,9 @@ func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
 	clip = c; ap.play(c, fade, 1.0)
 	if restart: ap.seek(0.0)
 	elif ph >= 0.0: ap.seek(ph * ap.current_animation_length)                    # every gait starts on the left foot, so they change into each other in step
+## A clip from the moment between a and b (its seconds) that fits the present pose best; mirror -1 = whichever side fits. Returns that moment
+func cue(c: String, a: float, b: float, fade := 0.18, speed := 1.0, mirror := -1) -> float:
+	held = false; clip = c; pace = speed; firm = not c in LOOSE; return core.cue(k, Moves.id[c], a, b, mirror, fade, speed)
 ## Playback rate so that feet match a ground speed (m/s)
 func stride(c: String, v: float, fade := 0.22) -> void:
 	play(c, fade); var s := float(info[c][0]) * sk.motion_scale; pace = float(info[c][2]) * (clampf(v / s, 0.55, 1.75) if s > 0.1 else 1.0)

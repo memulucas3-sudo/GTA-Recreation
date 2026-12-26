@@ -40,8 +40,10 @@ def body(sex=1.0, age=0.5, muscle=0.5, weight=0.5, height=0.5, prop=0.7, race=(0
     for p, w in (detail or {}).items():
         for q in ((p.replace('*', 'l'), p.replace('*', 'r')) if '*' in p else (p,)):
             assert target(q) is not None, q; add(q, w)
-    V *= 0.1; b = idx('body'); V[:, 1] -= V[b, 1].min(); return V
+    V *= 0.1; b = idx('body'); V[:, 1] -= V[b, 1].min(); import handrest; return handrest.relax(V, _groups())
 @functools.lru_cache(None)
+@functools.lru_cache(None)
+def _groups(): return {g: idx(g) for g in BG if g.startswith('joint')}
 def idx(g): return np.unique([i for f, _ in BG[g] for i in f])
 @functools.lru_cache(None)
 def joint_ids(): return {g: np.unique([i for f, _ in fs for i in f]) for g, fs in BG.items() if g.startswith('joint')}

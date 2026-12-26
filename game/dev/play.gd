@@ -12,6 +12,10 @@ func _physics_process(_dt: float) -> void:
 	var i: Controls = main.input
 	i.t_move = Vector2(held.move[0], held.move[1]) if held.has("move") else Vector2.ZERO; i.t_gas = held.gas[0] if held.has("gas") else 0.0; i.t_brake = held.brake[0] if held.has("brake") else 0.0; i.t_steer = held.steer[0] if held.has("steer") else 0.0
 	for k in ["run", "fire", "aim", "hand", "crouch"]: i.t_down[k] = held.has(k)
+var beside := Vector3.INF; var beside_yaw := 0.0
+func _process(_d: float) -> void:
+	if beside == Vector3.INF or main == null or main.pl == null: return
+	var g: Vector3 = main.pl.get_global_transform_interpolated().origin; main.cam.position = g + Basis(Vector3.UP, beside_yaw) * beside; main.cam.look_at(g + Vector3(0, 0.95, 0))
 func _run() -> void:
 	RenderingServer.render_loop_enabled = false
 	for q in 4: await get_tree().physics_frame
@@ -294,6 +298,9 @@ func _run() -> void:
 				var c: FollowCam = main.cam; c.cine = a[1] != "off"
 				if c.cine:
 					var o := Vector3(float(a[2]), float(a[3]), float(a[4])); c.position = pl.global_position + Basis(Vector3.UP, pl.yaw) * o if a[1] == "~" else o; c.rotation = Vector3(deg_to_rad(float(a[6])), deg_to_rad(float(a[5])) + (pl.yaw if a[1] == "~" else 0.0), 0); c.fov = float(a[7]) if a.size() > 7 else 60.0
+			"side":                                 # side x y z fov : a camera that travels along beside the player and looks at the hips; "side off"
+				var sc: FollowCam = main.cam; sc.cine = a[1] != "off"; beside = Vector3(float(a[1]), float(a[2]), float(a[3])) if sc.cine else Vector3.INF; beside_yaw = pl.yaw
+				if sc.cine: sc.fov = float(a[4]) if a.size() > 4 else 45.0
 			"viewto":                               # free camera aimed at a thing: viewto dx dy dz fov expression
 				var ev := Expression.new(); ev.parse(" ".join(a.slice(5)), ["pl", "Game", "main"]); var tp: Vector3 = ev.execute([pl, Game, main], self); var vc: FollowCam = main.cam; vc.cine = true; vc.position = tp + Vector3(float(a[1]), float(a[2]), float(a[3])); vc.look_at(tp); vc.fov = float(a[4]); print("viewto ", tp.snappedf(0.1))
 			"pano":                                 # pano name x h z [exposure] : the town all round from one point, without people, cars and sky (magenta): the raw material of the reflections
@@ -341,6 +348,10 @@ func _run() -> void:
 					var vy := pl.global_position.y + pl.lift; if absf(vy - ly) > 0.075: jolts += 1
 					ly = vy; hi = maxf(hi, pl.global_position.y); lo = minf(lo, pl.global_position.y)
 				held.erase("move"); print("  walkto ", g, " -> ", pl.global_position.snappedf(0.01), " in ", snappedf(Game.time - t0, 0.1), " s, height ", snappedf(lo, 0.01), "..", snappedf(hi, 0.01), ", jolts ", jolts, ", state ", pl.state, " ground ", pl.feet.on)
+			"thing":                                 # thing kind dx dz [yaw] : sets a prop down in front of the player, fixed to the ground
+				var F: PropField = Game.world.props; var K = F.kinds.get(a[1])
+				if K == null: print("no prop ", a[1])
+				else: var o := pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3(float(a[2]), 0, float(a[3])); o.y = Game.world.height(o.x, o.z); var lp_ := F.spawn_loose(K, Transform3D(Basis(Vector3.UP, pl.yaw + deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)), o), Color.WHITE, Vector3.ZERO); lp_.freeze = true; lp_.collision_layer = 8; lp_.global_position = o; lp_.angular_velocity = Vector3.ZERO; print("thing ", a[1], " ", K.meta.get("box", K.meta.get("cyl", "")))
 			"put":                                  # put x y z yaw : exactly there, without looking for the ground
 				await main.place(Vector3(float(a[1]), float(a[2]), float(a[3])), deg_to_rad(float(a[4]) if a.size() > 4 else 0.0)); pl.warp(Vector3(float(a[1]), float(a[2]), float(a[3])), deg_to_rad(float(a[4]) if a.size() > 4 else 0.0))
 			"wedge": await _wedge(a[1], (a[2] if a.size() > 2 else "corvane").split(","), int(a[3]) if a.size() > 3 else 2)
