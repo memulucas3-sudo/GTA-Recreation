@@ -1,5 +1,6 @@
 """Garment engine: pattern shaped on the clothing proxy -> cloth simulation -> light mesh + baked folds, seams and prints."""
 from heads import *
+import folds
 from PIL import ImageDraw, ImageFont, ImageFilter
 from mathutils.bvhtree import BVHTree; from mathutils import Vector
 from collections import Counter, defaultdict
@@ -48,6 +49,11 @@ def fill(P, F, it):
         if i % 4 == 0: N = H.vnormals(P, F)
         d = ((smooth(P, F, 1, 1.0) - P) * N).sum(1); d[b] = 0; P += N * np.clip(d, 0, None)[:, None]
     return P
+def relax(D, F, it, lam=0.55):
+    """Laplacian smoothing of any per-vertex value; open edges are smoothed along themselves, so hems come out straight"""
+    import scipy.sparse as sp; n = len(D); e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); u, c = np.unique(e, axis=0, return_counts=True); m = np.zeros(n, bool); m[u[c == 1].ravel()] = True; k = (c == 1) | ~(m[u[:, 0]] | m[u[:, 1]]); one = ~k & (m[u[:, 0]] ^ m[u[:, 1]]); I = [np.r_[u[k, 0], u[k, 1]]]; J = [np.r_[u[k, 1], u[k, 0]]]; q = u[one]; sw = m[q[:, 0]]; I.append(np.where(sw, q[:, 1], q[:, 0])); J.append(np.where(sw, q[:, 0], q[:, 1])); I, J = np.concatenate(I), np.concatenate(J); A = sp.coo_matrix((np.ones(len(I)), (I, J)), (n, n)).tocsr(); d = np.maximum(np.asarray(A.sum(1)).ravel(), 1e-9)[:, None]; D = D.astype(float).copy(); has = d[:, 0] > 0.5
+    for _ in range(it): Q = A @ D / d; D[has] += (Q[has] - D[has]) * lam
+    return D
 def border(F, n):
     e = np.sort(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); u, c = np.unique(e, axis=0, return_counts=True); m = np.zeros(n, bool); m[u[c == 1].ravel()] = True; return m
 def loops(F):
@@ -104,6 +110,11 @@ def clip(P, F, W, f, snap=0.33):
             if si == 0 and sj < 0 and sk > 0: out.append((i, cut(j, k), k)); break
     P, W = np.vstack(pts), np.vstack(ws); F = np.array(out, int); u, inv = np.unique(F, return_inverse=True); return P[u], inv.reshape(-1, 3), W[u]
 SS = 3
+FAB = ['denim', 'jersey', 'cotton', 'wool', 'leather', 'nylon', 'rib', 'silk']      # layers of the weave picture (fabric.py); 0.05 of the material number each
+def fabric(n):
+    """what a garment is made of, by its name"""
+    q = n.rsplit('_', 1)[0]; has = lambda *k: any(x in q for x in k)
+    return 'denim' if has('jeans', 'jude', 'jorts') else 'jersey' if has('tee', 'hoodie', 'tank', 'jogger', 'polo') else 'leather' if has('leather', 'boot', 'shoe', 'heel', 'wren') else 'nylon' if has('bomber', 'hivis', 'puffer', 'track', 'cap', 'hardhat') else 'wool' if has('coat', 'suit', 'blazer', 'haran', 'pell', 'cardigan', 'sweater', 'beanie', 'skirt') else 'silk' if has('blouse', 'dress') else 'cotton'
 class Paint:
     """Fabric canvas in texture space, drawn in garment coordinates."""
     def __init__(s, base=0.5, tint=1.0, rough=0.85, seed=0):
@@ -170,7 +181,16 @@ class Garment:
             f0 = s.F; G0 = s.P0; 
             for _ in range(levels): o, G1 = subdiv(f0, len(G0)); w = np.concatenate([w, (w[o[:, 0]] + w[o[:, 1]]) / 2]); G0 = np.concatenate([G0, (G0[o[:, 0]] + G0[o[:, 1]]) / 2]); f0 = G1
             mir = Q[j] * [-1, 1, 1]; left = np.where(P[:, 0:1] >= 0, Q, mir); mid = sm(0.0, 0.03, np.abs(P[:, 0]))[:, None]; both = left * mid + (Q + mir) / 2 * (1 - mid); Q = Q * (1 - w[:, None]) + both * w[:, None]
-        s.Q, s.FH, s.fp, s.bc = Q, F, fp, bc; L = smooth(Q, F, low_smooth, 0.55); s.L, s.LN = L[:n], H.vnormals(L, F)[:n]; s.HN = H.vnormals(Q, F); s.charts(); return s
+        s.Q, s.FH, s.fp, s.bc = Q, F, fp, bc; L = s.clear(P + relax(Q - P, F, 26)); s.L, s.LN = L[:n], H.vnormals(L, F)[:n]; s.HN = H.vnormals(Q, F); s.charts(); return s
+    def clear(s, L, gap=0.0045):
+        """push cloth that ended up under the skin back out"""
+        t = s.B.col; L = L.copy()
+        for i, p in enumerate(L):
+            co, n, _, d = t.find_nearest(Vector(p), 0.05)
+            if co is None: continue
+            n = np.array(n); co = np.array(co); k = (p - co) @ n
+            if k < gap: L[i] = p + n * (gap - k)
+        return L
     def creases(s, f, k):
         """which folds this piece gets; k = how much cloth there is to fold (0 tight or stiff)"""
         if s.kind == 'bottom': f.legs(k)
@@ -203,14 +223,30 @@ class Garment:
         UVf = np.array([[s.uv[(v, c)] for v in t] for t, c in zip(s.F, s.ch)]); U = np.einsum('fij,fjk->fik', s.bc, UVf[s.fp]).reshape(-1, 2); LNf = nz(np.einsum('fij,fjk->fik', s.bc, s.LN[s.F][s.fp])).reshape(-1, 3); LPf = np.einsum('fij,fjk->fik', s.bc, s.L[s.F][s.fp]).reshape(-1, 3); G = np.arange(len(U)).reshape(-1, 3); T_, B_ = H.tangents(s.Q[s.FH].reshape(-1, 3), G, U); fl = s.FH.ravel()
         cv, cf = [s.Q], [s.FH]; o = len(s.Q); t = np.unique(TF); V = s.B.V[t]; cv.append(V - H.vnormals(s.B.V, TF)[t] * 0.004); cf.append(np.searchsorted(t, TF) + o); ao = H.occlusion(s.Q, s.HN, np.vstack(cv), np.vstack(cf), 28, ao_reach); ao = smooth(np.column_stack([ao] * 3), s.FH, 2)[:, 0]; lap = ((smooth(s.Q, s.FH, 4, 0.6) - s.Q) * s.HN).sum(1); cav = np.clip(-lap / 0.0016, -1, 1)
         nx = ((s.HN[fl] - LNf) * T_).sum(1); ny = ((s.HN[fl] - LNf) * B_).sum(1); im, cov = H.raster(U, G, np.column_stack([nx, ny, ao[fl], cav[fl]]), Z, 999); s.cov = cov; return im
-    def finish(s, tris=(1500, 520, 170), rough=None, fold=1.0, worn=0.0, weave=0.05, lod2_extra=False, relief=1.0, sheen=0.0, crease=1.0):
+    def finish(s, tris=(1500, 520, 170), rough=None, fold=1.0, worn=0.0, weave=0.05, lod2_extra=False, relief=1.0, sheen=0.0, crease=1.0, fab=None):
         """Write the part: light meshes from the coarse pattern, textures from the bake and the painted canvas."""
-        im = s.bake(); im = folds.lowpass(im, s.cov, folds.rects(s.kind)); fs = folds.Sheet(s); s.creases(fs, crease); fx, fy, cr = fs.maps(); im[..., 0] -= fx; im[..., 1] -= fy; im[..., 3] = 0.5 * im[..., 3] + cr; im[..., 2] *= 1 - 0.30 * np.clip(-cr, 0, 1); C, T, hh, R = s.paint.arrays(); r = np.random.default_rng(3); fine = r.random((Z, Z)); fine = gaussian_filter(fine, 0.6); fine = (fine - fine.mean()) / fine.std(); big = gaussian_filter(r.random((Z, Z)), 9); big = (big - big.mean()) / big.std(); cav = im[..., 3]; ao = np.clip(im[..., 2], 0, 1); C = C * (1 + weave * fine + 0.035 * big + 0.13 * np.clip(cav, 0, 1) * (1 + worn) + 0.20 * np.clip(cav, -1, 0))[..., None]; C = C * (0.78 + 0.22 * ao)[..., None]; hh = gaussian_filter(hh, 0.55); gx, gy = np.gradient(hh, axis=1) * 0.42 * relief, np.gradient(hh, axis=0) * 0.42 * relief; nx = im[..., 0] * fold - gx - np.gradient(fine, axis=1) * weave * 0.4; ny = im[..., 1] * fold - gy - np.gradient(fine, axis=0) * weave * 0.4; exm = np.ones((Z, Z), bool)
+        im = s.bake(); im = folds.lowpass(im, s.cov, folds.rects(s.kind)); fs = folds.Sheet(s); s.creases(fs, crease); fx, fy, cr = fs.maps(); im[..., 0] -= fx; im[..., 1] -= fy; im[..., 3] = 0.5 * im[..., 3] + cr; im[..., 2] *= 1 - 0.30 * np.clip(-cr, 0, 1); C, T, hh, R = s.paint.arrays(); r = np.random.default_rng(3); fine = r.random((Z, Z)); fine = gaussian_filter(fine, 0.6); fine = (fine - fine.mean()) / fine.std() * 0.45; big = gaussian_filter(r.random((Z, Z)), 9); big = (big - big.mean()) / big.std(); cav = im[..., 3]; ao = np.clip(im[..., 2], 0, 1); C = C * (1 + weave * fine + 0.035 * big + 0.13 * np.clip(cav, 0, 1) * (1 + worn) + 0.20 * np.clip(cav, -1, 0))[..., None]; C = C * (0.78 + 0.22 * ao)[..., None]; hh = gaussian_filter(hh, 0.55); gx, gy = np.gradient(hh, axis=1) * 0.42 * relief, np.gradient(hh, axis=0) * 0.42 * relief; nx = im[..., 0] * fold - gx - np.gradient(fine, axis=1) * weave * 0.4; ny = im[..., 1] * fold - gy - np.gradient(fine, axis=0) * weave * 0.4; exm = np.ones((Z, Z), bool)
         A = np.dstack([np.clip(C, 0, 1), np.clip(T, 0, 1)]); B = np.dstack([np.clip(0.5 + 0.5 * nx, 0, 1), np.clip(0.5 + 0.5 * ny, 0, 1), ao, np.clip(R + 0.03 * fine, 0.05, 1)]); X0 = s.ex_mask() if s.extra else None
         if X0 is not None: B[X0, 0] = np.clip(0.5 - 0.5 * gx, 0, 1)[X0]; B[X0, 1] = np.clip(0.5 - 0.5 * gy, 0, 1)[X0]; B[X0, 2] = 1; A[X0, :3] = np.clip(s.paint.arrays()[0] * (1 + weave * fine + 0.03 * big)[..., None], 0, 1)[X0]
         w = 1 + 1.2 * border(s.F, len(s.P)); red = H.reduce(s.L, s.F, tris[0], w, None, set(s.seams), tris[1:], True); L = []
-        for i, (F, fi) in enumerate(red): v, uv, G = s.split(F, fi); S = [rows(s.L[v], s.LN[v], uv, s.slot, CLOTH, s.W[v], G)] + [e if i == 0 else e2 for e, e2, lv in s.extra if i <= lv]; L.append(dict(body=join(S)))
+        kf = CLOTH + 0.05 * FAB.index(fab or fabric(s.name))
+        for i, (F, fi) in enumerate(red): v, uv, G = s.split(F, fi); S = [rows(s.L[v], s.LN[v], uv, s.slot, kf, s.W[v], G)] + (s.lining(F, fi, kf) if i < 2 else []) + [e if i == 0 else e2 for e, e2, lv in s.extra if i <= lv]; L.append(dict(body=join(S)))
         s.lods, s.A, s.Bm = L, A, B; return s
+    def lining(s, F, fi, kf, deep=0.030):
+        """what one sees when looking into a sleeve, a trouser leg or under the hem: a dark band of cloth inside every open end"""
+        out = []; nb = defaultdict(set); ch = {}
+        for t, i in zip(F, fi):
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): nb[a].add(b); nb[b].add(a); ch.setdefault((a, b), s.ch[i])
+        for l in loops(F):
+            if len(l) < 5: continue
+            on = set(l); d = np.array([np.mean([s.L[q] - s.L[v] for q in nb[v] if q not in on] or [np.zeros(3)], 0) for v in l]); ax = nz(d.mean(0)); P0 = s.L[l]; N0 = s.LN[l]; P1 = P0 - N0 * 0.005 + ax * deep; n = len(l); P, U, W, C, G = [], [], [], [], []
+            for i in range(n):
+                a, b = l[i], l[(i + 1) % n]; c = ch.get((a, b), ch.get((b, a))); o = len(P); j = (i + 1) % n
+                if c is None or (a, c) not in s.uv or (b, c) not in s.uv: continue
+                P += [P0[i], P0[j], P1[j], P1[i]]; U += [s.uv[(a, c)], s.uv[(b, c)], s.uv[(b, c)], s.uv[(a, c)]]; W += [s.W[a], s.W[b], s.W[b], s.W[a]]; C += [(0.72, 0.72, 0.72, 0.55)] * 2 + [(0.35, 0.35, 0.35, 0.12)] * 2; q = np.cross(P0[j] - P0[i], P1[j] - P0[i]) @ (N0[i] + N0[j]); G += [(o, o + 1, o + 2), (o, o + 2, o + 3)] if q < 0 else [(o, o + 2, o + 1), (o, o + 3, o + 2)]
+            if not G: continue
+            P = np.array(P); M = np.concatenate([-(np.vstack([N0[i], N0[(i + 1) % n], N0[(i + 1) % n], N0[i]])) for i in range(n)])[:len(P)]; out.append(rows(P, M, np.array(U), s.slot, kf, np.array(W), G, np.array(C, float)))
+        return out
     def ex_mask(s): m = np.zeros((Z, Z), bool); (m.__setitem__((slice(None), slice(404, 512)), True) if s.kind == 'bottom' else (m.__setitem__((slice(0, 338), slice(412, 512)), True), m.__setitem__((slice(338, 512), slice(332, 512)), True))); return m
     def write(s, **meta): write_part(s.name, s.lods, s.A, s.Bm, {**dict(kind='bottom' if s.slot == BOT else 'top', sex=s.sex), **meta}); print(s.name, [len(l['body']['I']) for l in s.lods]); return s
     # ---- extras that sit on the finished garment

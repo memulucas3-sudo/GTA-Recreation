@@ -145,18 +145,18 @@ def reduce(P, F, goal, w=None, lock=None, seam=None, levels=(), idx=False):
         k = [i for i in range(len(FF)) if alive[i]]; r = np.array([FF[i] for i in k], int).reshape(-1, 3); out.append((r, np.array(k, int)) if idx else r); goals.pop(0)
     return out
 # ------------------------------------------------------------------ rasterise vertex data into texture space
+@functools.lru_cache(None)
+def _rast():
+    """small C helper, built on first use"""
+    import ctypes, subprocess
+    here = os.path.dirname(os.path.abspath(__file__)); so = os.path.join(here, '../../build/c/rast.so'); src = os.path.join(here, 'rast.c')
+    if not os.path.exists(so) or os.path.getmtime(so) < os.path.getmtime(src): os.makedirs(os.path.dirname(so), exist_ok=True); subprocess.run(['clang-18', '-O3', '-shared', '-fPIC', '-o', so, src, '-lm'], check=True)
+    f = ctypes.CDLL(so).rast; q = np.ctypeslib.ndpointer; f.argtypes = [q('f4', flags='C'), q('i4', flags='C'), ctypes.c_int, q('f4', flags='C'), ctypes.c_int, ctypes.c_int, ctypes.c_int, q('f4', flags='C'), q('u1', flags='C')]; f.restype = None; return f
 def raster(UV, F, A, size, grow=6):
     """UV in 0..1 (v down), A per-vertex attributes -> (h, w, k) image and coverage, padded outwards by `grow` pixels."""
-    h, w = size if isinstance(size, tuple) else (size, size); A = np.asarray(A, 'f4').reshape(len(UV), -1); im = np.zeros((h, w, A.shape[1]), 'f4'); cov = np.zeros((h, w), bool); P = UV * [w, h] - 0.5
-    for t in F:
-        p = P[t]; x0, y0 = np.floor(p.min(0)).astype(int); x1, y1 = np.ceil(p.max(0)).astype(int); x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w - 1), min(y1, h - 1)
-        if x1 < x0 or y1 < y0: continue
-        d = (p[1, 0] - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[1, 1] - p[0, 1]) * (p[2, 0] - p[0, 0])
-        if abs(d) < 1e-9: continue
-        Y, X = np.mgrid[y0:y1 + 1, x0:x1 + 1]; b = ((X - p[0, 0]) * (p[2, 1] - p[0, 1]) - (Y - p[0, 1]) * (p[2, 0] - p[0, 0])) / d; c = ((p[1, 0] - p[0, 0]) * (Y - p[0, 1]) - (p[1, 1] - p[0, 1]) * (X - p[0, 0])) / d; m = (b >= -0.02) & (c >= -0.02) & (b + c <= 1.02)
-        if m.any(): b, c = b[m][:, None], c[m][:, None]; im[Y[m], X[m]] = A[t[0]] * (1 - b - c) + A[t[1]] * b + A[t[2]] * c; cov[Y[m], X[m]] = True
+    h, w = size if isinstance(size, tuple) else (size, size); A = np.ascontiguousarray(np.asarray(A, 'f4').reshape(len(UV), -1)); im = np.zeros((h, w, A.shape[1]), 'f4'); cv = np.zeros((h, w), 'u1'); P = np.ascontiguousarray((np.asarray(UV) * [w, h] - 0.5).astype('f4')); F = np.ascontiguousarray(np.asarray(F).reshape(-1, 3).astype('i4')); _rast()(P, F, len(F), A, A.shape[1], w, h, im, cv); cov = cv > 0
     from scipy.ndimage import distance_transform_edt
-    if grow and cov.any() and not cov.all(): dist, (iy, ix) = distance_transform_edt(~cov, return_indices=True); g = dist <= grow if grow < 900 else np.ones_like(cov); im[g] = im[iy[g], ix[g]]
+    if grow and cov.any() and not cov.all(): dist, (iy, ix) = distance_transform_edt(~cov, return_indices=True); g = dist <= grow if grow < 900 else np.ones_like(cov); g &= ~cov; im[g] = im[iy[g], ix[g]]
     return im, cov
 def tangents(V, F, UV):
     """Unit directions of growing u and growing v per vertex."""

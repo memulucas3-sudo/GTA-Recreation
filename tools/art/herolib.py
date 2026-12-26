@@ -1,0 +1,207 @@
+"""Shared tools of the hero characters: meshes with texture seams, big texture sheets, baking from fitted photo assets, photographed seams along curves."""
+from heads import *
+import mhclo, cloth
+from cloth import relax, smooth, nz, lerp, loops, border, subdiv, clip
+from mathutils.bvhtree import BVHTree; from mathutils import Vector
+from PIL import ImageDraw, ImageFilter
+import scipy.sparse as sp, scipy.sparse.csgraph as cg
+PH = '/opt/src/ph/tex/'
+def photo(p, size=None, mode='RGB'): im = Image.open(p).convert(mode); im = im if size is None else im.resize(size if isinstance(size, tuple) else (size, size), Image.LANCZOS); return np.asarray(im).astype('f4') / 255
+lin = lambda c: np.where(np.asarray(c) <= 0.04045, np.asarray(c) / 12.92, ((np.asarray(c) + 0.055) / 1.055) ** 2.4)
+srgb = lambda c: np.where(np.asarray(c) <= 0.0031308, np.asarray(c) * 12.92, 1.055 * np.clip(c, 1e-9, None) ** (1 / 2.4) - 0.055)
+lum = lambda c: c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
+def bil(im, x, y, wrap=False):
+    """samples a picture at pixel positions (centres at .5)"""
+    h, w = im.shape[:2]; x = np.asarray(x) - 0.5; y = np.asarray(y) - 0.5; x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int); fx, fy = (x - x0)[..., None], (y - y0)[..., None]
+    ix = (lambda q: q % w) if wrap else (lambda q: np.clip(q, 0, w - 1)); iy = (lambda q: q % h) if wrap else (lambda q: np.clip(q, 0, h - 1)); I = im if im.ndim == 3 else im[..., None]
+    o = (I[iy(y0), ix(x0)] * (1 - fx) + I[iy(y0), ix(x0 + 1)] * fx) * (1 - fy) + (I[iy(y0 + 1), ix(x0)] * (1 - fx) + I[iy(y0 + 1), ix(x0 + 1)] * fx) * fy; return o if im.ndim == 3 else o[..., 0]
+class Mesh:
+    """P places (n, 3), F triangles into them, T triangles into U (texture places in pixels of the sheet, y down), W skin weights"""
+    def __init__(s, P, F, T=None, U=None, W=None, tag=None): s.P, s.F, s.T, s.U, s.W = np.asarray(P, float), np.asarray(F, int).reshape(-1, 3), T, U, W; s.tag = np.zeros(len(s.F), int) if tag is None else np.asarray(tag, int)
+    def N(s): return H.vnormals(s.P, s.F)
+    def sub(s, keep):
+        """only some of the triangles"""
+        F = s.F[keep]; u, i = np.unique(F, return_inverse=True); o = Mesh(s.P[u], i.reshape(-1, 3), W=None if s.W is None else s.W[u], tag=s.tag[keep])
+        if s.T is not None: t = s.T[keep]; v, j = np.unique(t, return_inverse=True); o.T, o.U = j.reshape(-1, 3), s.U[v].copy()
+        return o
+    def corners(s):
+        """vertices split along the texture seams: indices into P, into U, triangles"""
+        k, i = np.unique(np.column_stack([s.F.ravel(), s.T.ravel()]), axis=0, return_inverse=True); return k[:, 0], k[:, 1], np.asarray(i).reshape(-1, 3)
+    def seam(s):
+        """edges where the texture is cut"""
+        E = {}
+        for f, t in zip(s.F, s.T):
+            for a, b in ((0, 1), (1, 2), (2, 0)): k = (min(f[a], f[b]), max(f[a], f[b])); v = (t[a], t[b]) if f[a] < f[b] else (t[b], t[a]); E.setdefault(k, set()).add(v)
+        return {k for k, v in E.items() if len(v) > 1}
+    def fine(s, n=1):
+        """midpoint subdivision, texture along"""
+        m = s
+        for _ in range(n):
+            o, G = subdiv(m.F, len(m.P)); q = lambda A: np.concatenate([A, (A[o[:, 0]] + A[o[:, 1]]) / 2]); r = Mesh(q(m.P), G, W=None if m.W is None else q(m.W), tag=np.repeat(m.tag, 4))
+            if m.T is not None: o2, G2 = subdiv(m.T, len(m.U)); r.T, r.U = G2, np.concatenate([m.U, (m.U[o2[:, 0]] + m.U[o2[:, 1]]) / 2])
+            m = r
+        return m
+    def lods(s, goals, w=None, lock=None):
+        """-> list of meshes with fewer triangles; texture places follow the kept vertices"""
+        R = H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True); at = {}; isl = s.isle()
+        for f, t, i in zip(s.F, s.T, isl[s.T[:, 0]]):
+            for a, b in zip(f, t): at.setdefault((a, i), b)
+        out = []
+        for F, fi in R:
+            T = np.array([[at.get((v, isl[s.T[i, 0]]), -1) for v in f] for f, i in zip(F, fi)]); ok = (T >= 0).all(1); m = Mesh(s.P, F[ok], T[ok], s.U, s.W, s.tag[fi[ok]]); out.append(m)
+        return out
+    def isle(s):
+        a = s.T[:, [0, 1, 2]].ravel(); b = s.T[:, [1, 2, 0]].ravel(); n = len(s.U); return cg.connected_components(sp.coo_matrix((np.ones(len(a)), (a, b)), (n, n)), False)[1]
+def join_mesh(L):
+    P, F, T, U, W, G = [], [], [], [], [], []; o = q = 0
+    for m in L: P.append(m.P); F.append(m.F + o); T.append(m.T + q); U.append(m.U); W.append(m.W); G.append(m.tag); o += len(m.P); q += len(m.U)
+    return Mesh(np.vstack(P), np.vstack(F), np.vstack(T), np.vstack(U), np.vstack(W), np.concatenate(G))
+def from_asset(a, V, W, isles=None):
+    """a fitted MakeHuman piece as Mesh; U in pixels of its own picture (size 1 = whole picture)"""
+    F, T, Q = a.tris(); m = Mesh(a.fit(V), F, T, np.column_stack([a.T[:, 0], 1 - a.T[:, 1]]), a.weights(W), a.islands()[Q]); return m if isles is None else m.sub(np.isin(m.tag, isles))
+class Bake:
+    """Everything known about every texel of a sheet region: place, normal, the two texture directions"""
+    def __init__(s, m, size, N=None, grow=8, extra=None):
+        w, h = size if isinstance(size, tuple) else (size, size); s.w, s.h = w, h; vi, ui, F = m.corners(); s.vi, s.ui, s.F = vi, ui, F; N = m.N() if N is None else N; U = m.U[ui] / [w, h]; T, B = H.tangents(m.P[vi], F, m.U[ui]); s.T, s.B = T, B; col = [m.P[vi], N[vi], T, B] + ([extra[vi]] if extra is not None else []); im, cov = H.raster(U, F, np.hstack(col), (h, w), grow); s.p, s.n, s.t, s.b = im[..., :3], nz(im[..., 3:6]), im[..., 6:9], im[..., 9:12]; s.x = im[..., 12:]; s.cov = cov; s.mm = None
+def local(n, b): return (n * b.t).sum(-1), (n * b.b).sum(-1)                       # a direction in space -> along u and v
+def bring(src, su, dst, du, size, im, bake=None, nor=None, grow=8):
+    """Copies a picture that lies on `src` (texture places su in pixels of im) over to the layout du of the same triangles. nor: normal map, turned into the new directions."""
+    vi, k = None, None; w, h = size; key, ix = np.unique(np.column_stack([src.T.ravel(), dst.T.ravel()]), axis=0, return_inverse=True); G = np.asarray(ix).reshape(-1, 3); co, cov = H.raster(du[key[:, 1]] / [w, h], G, su[key[:, 0]], (h, w), grow); return bil(im, co[..., 0], co[..., 1]), co, cov
+def hexl(h): h = h.lstrip('#'); return lin(np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]))
+def highpass(x, s): return x - gaussian_filter(x, s if x.ndim == 2 else (s, s, 0))
+def fillout(im, cov, s=12):
+    """blurred continuation of a picture beyond its covered part"""
+    k = gaussian_filter(cov.astype('f4'), s) + 1e-6; I = im if im.ndim == 3 else im[..., None]; q = gaussian_filter(I * cov[..., None], (s, s, 0)) / k[..., None]; o = np.where(cov[..., None], I, q); return o if im.ndim == 3 else o[..., 0]
+def slope_to_height(gx, gy, m):
+    """height whose slopes come closest to gx, gy (per pixel); outside m the ground is flat"""
+    h, w = gx.shape; fx, fy = np.meshgrid(np.fft.fftfreq(w), np.fft.fftfreq(h)); a, b = 2j * np.pi * fx, 2j * np.pi * fy; d = (np.abs(a) ** 2 + np.abs(b) ** 2); d[0, 0] = 1; Z_ = (np.conj(a) * np.fft.fft2(gx * m) + np.conj(b) * np.fft.fft2(gy * m)) / d; Z_[0, 0] = 0; return np.real(np.fft.ifft2(Z_)).astype('f4')
+class Curve:
+    """A line on the cloth: for every texel near it the distance across (signed), the way along it and the place"""
+    def __init__(s, pts, step=0.0007):
+        p = np.asarray(pts, float); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; q = np.arange(0, l[-1], step); s.P = np.column_stack([np.interp(q, l, p[:, i]) for i in range(3)]); s.L = l[-1]; s.D = nz(np.gradient(s.P, axis=0)); s.D = nz(gaussian_filter(s.D, (6, 0))); s.q = q; s.t = cKDTree(s.P)
+    def at(s, b, reach, mask=None):
+        """-> index arrays (y, x), across, along"""
+        lo, hi = s.P.min(0) - reach, s.P.max(0) + reach; ch = b.__dict__.setdefault('lists', {}); k = id(mask)
+        if k not in ch: m = b.cov if mask is None else b.cov & mask; q = np.argwhere(m); ch[k] = (mask, q, b.p[q[:, 0], q[:, 1]])
+        _, yx, p = ch[k]; q = ((p >= lo) & (p <= hi)).all(-1); yx, p = yx[q], p[q]; d, i = s.t.query(p, distance_upper_bound=reach); ok = np.isfinite(d); yx, p, i = yx[ok], p[ok], i[ok]; n = b.n[yx[:, 0], yx[:, 1]]; r = p - s.P[i]; sd = nz(np.cross(s.D[i], n)); a = (r * sd).sum(1); u = s.q[i] + (r * s.D[i]).sum(1); ok = (u > -0.0010) & (u < s.L + 0.0010); return yx[ok, 0], yx[ok, 1], a[ok], u[ok], s.D[i][ok]
+def bring_normal(old, new, size, nmap, up=True, grow=8, k=1.0):
+    """Normal map of the asset (its own layout, green up) -> directions in space for every texel of the new layout. `old` and `new` share P and F, only the layouts differ."""
+    w, h = size; N = new.N(); vi, ui, G = old.corners(); T, B = H.tangents(old.P[vi], G, old.U[ui]); key = {(a, b): i for i, (a, b) in enumerate(zip(vi, ui))}; c = np.array([[key[(a, b)] for a, b in zip(f, t)] for f, t in zip(old.F, old.T)]); K, ix = np.unique(np.column_stack([c.ravel(), new.T.ravel()]), axis=0, return_inverse=True); X = np.hstack([old.U[ui[K[:, 0]]], T[K[:, 0]], B[K[:, 0]], N[vi[K[:, 0]]]]); im, cov = H.raster(new.U[K[:, 1]] / [w, h], np.asarray(ix).reshape(-1, 3), X, (h, w), grow); s = bil(nmap, im[..., 0] * nmap.shape[1], im[..., 1] * nmap.shape[0]) * 2 - 1; s[..., :2] *= k; n = s[..., :1] * im[..., 2:5] + (-1 if up else 1) * s[..., 1:2] * im[..., 5:8] + np.clip(s[..., 2:3], 0.2, 1) * im[..., 8:11]; return nz(n), im[..., :2], cov
+def turned(m, f, deg, scale, at, px):
+    """texture places of the triangles f: turned by deg, scaled (pixels of the sheet per pixel of the picture) and put with their upper left corner at `at`"""
+    t = np.unique(m.T[f]); u = m.U[t] * px; a = np.radians(deg); R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]); q = u @ R.T * scale; o = q.min(0); m.U[t] = (q - o + at); return (q.max(0) - o).round(1)
+def darkdenim():
+    """how denim looks from raw to worn through: measured on a photograph (linear light)"""
+    c = lin(photo(PH + 'denim_fabric_diff.jpg', 512)).reshape(-1, 3); l = lum(c); q = np.quantile(l, np.linspace(0.01, 0.99, 24)); o = np.array([c[np.abs(l - v) < (q[-1] - q[0]) / 24].mean(0) for v in q]); return q, o / np.maximum(lum(o), 1e-6)[:, None]
+def cut(m, f, snap=0.33):
+    """Keeps the part where f (one value per place) is >= 0; the texture places are cut along. Neighbours of the line slide onto it."""
+    P, W, f = m.P.copy(), m.W.copy(), np.asarray(f, float).copy(); U = m.U.copy(); e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); a, b = e[:, 0], e[:, 1]; c = (f[a] > 0) != (f[b] > 0); a, b = a[c], b[c]; t = f[a] / (f[a] - f[b]); best = {}
+    for i, j, u in zip(a, b, t):
+        for v, o, q in ((i, j, u), (j, i, 1 - u)):
+            if q < snap and q < best.get(v, (9,))[0]: best[v] = (q, o)
+    P0, W0, U0 = P.copy(), W.copy(), U.copy(); mv = {}
+    for F_, T_ in zip(m.F, m.T):
+        for k in range(3):
+            v = F_[k]
+            if v in best:
+                for l in range(3):
+                    if F_[l] == best[v][1]: mv[T_[k]] = (best[v][0], T_[l])
+    for v, (q, o) in best.items(): P[v] = P0[v] * (1 - q) + P0[o] * q; W[v] = W0[v] * (1 - q) + W0[o] * q; f[v] = 0
+    for v, (q, o) in mv.items(): U[v] = U0[v] * (1 - q) + U0[o] * q
+    ps, ws, us, kp, ku, OF, OT, OG = [P], [W], [U], {}, {}, [], [], []; n, nu = len(P), len(U)
+    def xp(i, j):
+        k = (min(i, j), max(i, j))
+        if k not in kp: u = f[k[0]] / (f[k[0]] - f[k[1]]); kp[k] = n + len(kp); ps.append((P[k[0]] * (1 - u) + P[k[1]] * u)[None]); ws.append((W[k[0]] * (1 - u) + W[k[1]] * u)[None])
+        return kp[k]
+    def xu(i, j, ti, tj):
+        k = (min(ti, tj), max(ti, tj))
+        if k not in ku: u = f[i] / (f[i] - f[j]); q = U[ti] * (1 - u) + U[tj] * u; ku[k] = nu + len(ku); us.append(q[None])
+        return ku[k]
+    for F_, T_, g in zip(m.F, m.T, m.tag):
+        s = f[F_]
+        if (s <= 0).all(): continue
+        if (s >= 0).all(): OF.append(F_); OT.append(T_); OG.append(g); continue
+        p, q = [], []
+        for k in range(3):
+            i, j, ti, tj = F_[k], F_[(k + 1) % 3], T_[k], T_[(k + 1) % 3]
+            if f[i] >= 0: p.append(i); q.append(ti)
+            if f[i] * f[j] < 0: p.append(xp(i, j)); q.append(xu(i, j, ti, tj))
+        for k in range(1, len(p) - 1): OF.append((p[0], p[k], p[k + 1])); OT.append((q[0], q[k], q[k + 1])); OG.append(g)
+    r = Mesh(np.vstack(ps), np.array(OF), np.array(OT), np.vstack(us), np.vstack(ws), np.array(OG)); return tidy(r)
+def tidy(m):
+    """drops empty triangles and unused places"""
+    ok = (m.F[:, 0] != m.F[:, 1]) & (m.F[:, 1] != m.F[:, 2]) & (m.F[:, 2] != m.F[:, 0]); A = np.linalg.norm(np.cross(m.P[m.F[:, 1]] - m.P[m.F[:, 0]], m.P[m.F[:, 2]] - m.P[m.F[:, 0]]), axis=1); ok &= A > 1e-10; o = m.sub(ok); return o
+def grid(R, W=None, wrap=False, flip=False, D=0.00075, tag=0, along=None):
+    """A strip of cloth: rows of points (rows, n, 3) -> Mesh with texture places in pixels at D metres per pixel, starting at (0, 0). wrap closes the rows to rings."""
+    R = np.asarray(R, float); r, n = R.shape[:2]; X = np.concatenate([R, R[:, :1]], 1) if wrap else R; c = X.shape[1]; du = np.linalg.norm(np.diff(X, axis=1), axis=2); dv = np.linalg.norm(np.diff(X, axis=0), axis=2); u = np.concatenate([np.zeros((r, 1)), np.cumsum(du, 1)], 1); u = np.repeat(u.mean(0)[None], r, 0) if along is None else np.repeat(np.asarray(along)[None], r, 0); v = np.r_[0, np.cumsum(np.median(dv, 1))][:, None].repeat(c, 1); U = np.stack([u, v], -1).reshape(-1, 2) / D; F, T = [], []
+    for i in range(r - 1):
+        for j in range(c - 1):
+            a, b, e, d = i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j; ta, tb, te, td = i * c + j, i * c + j + 1, (i + 1) * c + j + 1, (i + 1) * c + j
+            if np.linalg.norm(R[i, j] - R[i + 1, (j + 1) % n]) <= np.linalg.norm(R[i, (j + 1) % n] - R[i + 1, j]): q = ((a, d, e), (a, e, b)); t = ((ta, td, te), (ta, te, tb))
+            else: q = ((a, d, b), (d, e, b)); t = ((ta, td, tb), (td, te, tb))
+            for x, y in zip(q, t): F.append(x[::-1] if flip else x); T.append(y[::-1] if flip else y)
+    m = Mesh(R.reshape(-1, 3), np.array(F), np.array(T), U, W, np.full(len(F), tag)); return m
+class Surf:
+    """Finds places on a mesh: nearest point, rays, and the weights there"""
+    def __init__(s, m): s.m = m; s.t = BVHTree.FromPolygons(m.P.tolist(), m.F.tolist()); s.n = m.N()
+    def bary(s, p, f): a, b, c = s.m.P[s.m.F[f]]; u, v, w = b - a, c - a, p - a; d00, d01, d11, d20, d21 = u @ u, u @ v, v @ v, w @ u, w @ v; d = d00 * d11 - d01 * d01 + 1e-18; y, z = (d11 * d20 - d01 * d21) / d, (d00 * d21 - d01 * d20) / d; return np.clip([1 - y - z, y, z], 0, 1)
+    def _r(s, p, f): b = s.bary(p, f); b = b / b.sum(); t = s.m.F[f]; return p, nz(b @ s.n[t]), b @ s.m.W[t]
+    def near(s, p):
+        q, n, f, d = s.t.find_nearest(Vector(p)); return s._r(np.array(q), f)
+    def ray(s, o, d):
+        q, n, f, e = s.t.ray_cast(Vector(o), Vector(d)); return None if q is None else s._r(np.array(q), f)
+    def polar(s, a, y, ax=(0.0, 0.015)):
+        d = np.array([np.sin(a), 0, np.cos(a)])
+        for e in (0, 0.002, -0.002, 0.005, -0.005, 0.010, -0.010, 0.018):
+            h = s.ray(np.array([ax[0], y + e, ax[1]]) + d * 0.6, -d)
+            if h is not None: return h
+def ordered(m, L): return m.P[L], m.W[L]
+def even(P, n, W=None, closed=False):
+    """n places evenly spread along a line of points"""
+    Q = np.vstack([P, P[:1]]) if closed else np.asarray(P); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]; q = np.linspace(0, l[-1], n + 1)[:-1] if closed else np.linspace(0, l[-1], n); f = lambda A: np.column_stack([np.interp(q, l, A[:, i]) for i in range(A.shape[1])]); r = f(Q)
+    if W is None: return r
+    return r, f(np.vstack([W, W[:1]]) if closed else W)
+def outward(m, S, rows=None, c=None):
+    """turns a piece so that its visible side looks the way the cloth below it does (or away from the axis c = (point, direction))"""
+    N = m.N(); P = m.P if rows is None else m.P[rows]; N = N if rows is None else N[rows]; R = np.array([S.near(p)[1] for p in P]) if c is None else (lambda q: q - np.outer(q @ c[1], c[1]))(P - c[0]); 
+    if (nz(R) * N).sum() < 0: m.F = m.F[:, ::-1].copy(); m.T = m.T[:, ::-1].copy()
+    return m
+def unwrap(m, seams, up):
+    """new texture layout (Blender, angle based) cut along `seams`; every piece in true size (metres), `up` (one value per triangle corner) pointing up"""
+    import bpy
+    bpy.ops.wm.read_factory_settings(use_empty=True); me = bpy.data.meshes.new('u'); me.from_pydata(m.P.tolist(), [], m.F.tolist()); me.update(); S = {tuple(sorted(e)) for e in seams}
+    for e in me.edges: e.use_seam = tuple(sorted(e.vertices)) in S
+    ob = bpy.data.objects.new('u', me); bpy.context.scene.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob; ob.select_set(True); me.uv_layers.new(name='uv'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.002); bpy.ops.object.mode_set(mode='OBJECT'); uv = np.empty(len(me.loops) * 2, 'f4'); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2).astype(float); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); assert (vi.reshape(-1, 3) == m.F).all()
+    k, i = np.unique(np.column_stack([m.F.ravel(), np.round(uv.reshape(-1, 2) * 1e5)]), axis=0, return_inverse=True); T = np.asarray(i).reshape(-1, 3); U = np.zeros((len(k), 2)); U[T.ravel()] = uv.reshape(-1, 2); vt = np.zeros(len(k), int); vt[T.ravel()] = m.F.ravel(); o = Mesh(m.P, m.F, T, U, m.W, m.tag); isl = o.isle()
+    for g in np.unique(isl):
+        t = isl == g; f = t[T[:, 0]]; a, b, c = (m.P[m.F[f][:, i]] for i in range(3)); A3 = np.linalg.norm(np.cross(b - a, c - a), axis=1).sum(); a, b, c = (U[T[f][:, i]] for i in range(3)); s = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]); q = U[t] * np.sqrt(A3 / np.abs(s).sum())
+        if s.sum() < 0: q[:, 0] *= -1
+        cu = np.zeros(len(U)); cu[T[f].ravel()] = up[f].ravel(); h, *_ = np.linalg.lstsq(np.column_stack([q, np.ones(len(q))]), cu[t], rcond=None); r = nz(h[:2]); q = np.column_stack([q @ np.array([r[1], -r[0]]), -(q @ r)]); U[t] = q - q.min(0)              # v runs down
+    return o
+def path(m, a, b, cost):
+    """cheapest way along the edges of a mesh from place a to place b; cost(P) = extra price per place"""
+    e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); c = cost(m.P); l = np.linalg.norm(m.P[e[:, 0]] - m.P[e[:, 1]], axis=1) * (1 + (c[e[:, 0]] + c[e[:, 1]]) / 2); n = len(m.P); G = sp.coo_matrix((np.r_[l, l], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr(); d, p = cg.dijkstra(G, indices=a, return_predecessors=True); o = [b]
+    while o[-1] != a and p[o[-1]] >= 0: o.append(p[o[-1]])
+    return o[::-1]
+def pack(m, size, pad=5, cell=4, turn=()):
+    """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side."""
+    from scipy.signal import fftconvolve; from scipy.ndimage import maximum_filter
+    isl = m.isle(); tg = np.zeros(len(m.U), int); tg[m.T.ravel()] = np.repeat(m.tag, 3); L = []; g = size // cell; occ = np.zeros((g, g), 'f4')
+    for k in np.unique(isl):
+        t = np.where(isl == k)[0]; q = m.U[t] - m.U[t].min(0)
+        if tg[t[0]] in turn and np.ptp(q[:, 0]) > np.ptp(q[:, 1]): q = np.column_stack([q[:, 1], np.ptp(q[:, 0]) - q[:, 0]])
+        L.append((k, t, q))
+    L.sort(key=lambda x: -(np.ptp(x[2][:, 0]) * np.ptp(x[2][:, 1]) + 40 * np.ptp(x[2][:, 1])))
+    if os.environ.get('PACKLOG'): print([(int(tg[t[0]]), *np.ptp(q, axis=0).round().astype(int).tolist()) for k, t, q in L])
+    for k, t, q in L:
+        w, h = (np.ceil((q.max(0) + 2 * pad) / cell).astype(int) + 1); im = Image.new('1', (int(w), int(h))); d = ImageDraw.Draw(im); f = isl[m.T[:, 0]] == k; ix = np.full(len(m.U), -1); ix[t] = np.arange(len(t))
+        for a in m.T[f]: d.polygon([tuple((q[ix[i]] + pad) / cell) for i in a], fill=1, outline=1)
+        M = np.asarray(im).astype('f4'); M = (maximum_filter(M, 3) > 0).astype('f4')
+        if h > g or w > g: raise ValueError(f'piece too big {w * cell} x {h * cell}')
+        c = fftconvolve(occ, M[::-1, ::-1], 'valid') if occ.any() else np.zeros((g - h + 1, g - w + 1)); free = np.argwhere(c < 0.5)
+        if not len(free): raise ValueError(f'sheet full at piece {k} ({w * cell} x {h * cell}), used {occ.mean():.2f}')
+        y, x = free[np.argmin(free[:, 0] + h + free[:, 1] * 0.25)]; occ[y:y + h, x:x + w] = np.maximum(occ[y:y + h, x:x + w], M); m.U[t] = q + pad + np.array([x, y]) * cell
+    return occ.mean()
+def texel(m, size, data, grow=8):
+    """spreads values given per triangle corner (triangles, 3, channels) over the sheet"""
+    n = len(m.F); X = np.asarray(data, float).reshape(n * 3, -1); return H.raster(m.U[m.T.ravel()] / size, np.arange(n * 3).reshape(-1, 3), X, (size, size), grow)
