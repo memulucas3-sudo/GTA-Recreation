@@ -1,3 +1,4 @@
+import os
 """Shared tools of the hero characters: meshes with texture seams, big texture sheets, baking from fitted photo assets, photographed seams along curves."""
 from heads import *
 import mhclo, cloth
@@ -210,34 +211,60 @@ def path(m, a, b, cost):
     e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); c = cost(m.P); l = np.linalg.norm(m.P[e[:, 0]] - m.P[e[:, 1]], axis=1) * (1 + (c[e[:, 0]] + c[e[:, 1]]) / 2); n = len(m.P); G = sp.coo_matrix((np.r_[l, l], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr(); d, p = cg.dijkstra(G, indices=a, return_predecessors=True); o = [b]
     while o[-1] != a and p[o[-1]] >= 0: o.append(p[o[-1]])
     return o[::-1]
-def pack(m, size, pad=5, cell=4, turn=(), tries=80, seed=0):
-    """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side, every piece may stand on its head. Tries many orders until one fits."""
-    from scipy.signal import fftconvolve; from scipy.ndimage import maximum_filter
-    r = np.random.default_rng(seed); isl = m.isle(); tg = np.zeros(len(m.U), int); tg[m.T.ravel()] = np.repeat(m.tag, 3); L = []; g = size // cell; most = 0
+def pieces(m, pad, cell, turn):
+    """the texture pieces of a mesh as rough stencils: [(corners, places, stencil, tag)]"""
+    from scipy.ndimage import maximum_filter
+    isl = m.isle(); tg = np.zeros(len(m.U), int); tg[m.T.ravel()] = np.repeat(m.tag, 3); L = []
     for k in np.unique(isl):
         t = np.where(isl == k)[0]; q = m.U[t] - m.U[t].min(0)
         if tg[t[0]] in turn and np.ptp(q[:, 0]) > np.ptp(q[:, 1]): q = np.column_stack([q[:, 1], np.ptp(q[:, 0]) - q[:, 0]])
         w, h = (np.ceil((q.max(0) + 2 * pad) / cell).astype(int) + 1); im = Image.new('1', (int(w), int(h))); d = ImageDraw.Draw(im); f = isl[m.T[:, 0]] == k; ix = np.full(len(m.U), -1); ix[t] = np.arange(len(t))
         for a in m.T[f]: d.polygon([tuple((q[ix[i]] + pad) / cell) for i in a], fill=1, outline=1)
-        L.append((t, q, (maximum_filter(np.asarray(im).astype('f4'), 3) > 0).astype('f4')))
-    if os.environ.get('PACKLOG'): print([(int(tg[t[0]]), *np.ptp(q, axis=0).round().astype(int).tolist()) for t, q, M in L])
-    big = np.array([M.shape[0] * M.shape[1] + 10 * M.shape[0] for *_, M in L], float); cover = sum(M.sum() for *_, M in L) / g ** 2
-    if cover > 0.86 or max(max(M.shape) for *_, M in L) > g: raise ValueError(f'too much for the sheet: {cover:.2f}')
-    for it in range(tries):
-        occ = np.zeros((g, g), 'f4'); wx = r.choice([0, 0.1, 0.25, 0.5]) if it else 0.25; at = {}
-        for i in np.argsort(-big * np.exp(r.normal(0, 0.45 if it else 0, len(L)))):
-            t, q, M = L[i]; best = None
-            for z, Q in enumerate((M, M[::-1, ::-1])):
-                h, w = Q.shape; c = fftconvolve(occ, Q[::-1, ::-1], 'valid') if occ.any() else np.zeros((g - h + 1, g - w + 1)); free = np.argwhere(c < 0.5)
-                if len(free): s_ = free[:, 0] + h + free[:, 1] * wx; j = int(np.argmin(s_)); best = (s_[j], z, *free[j]) if best is None or s_[j] < best[0] else best
-                if M.sum() < 400: break
-            if best is None: break
-            _, z, y, x = best; Q = (M, M[::-1, ::-1])[z]; h, w = Q.shape; occ[y:y + h, x:x + w] = np.maximum(occ[y:y + h, x:x + w], Q); at[i] = (z, y, x)
-        most = max(most, len(at))
-        if len(at) == len(L):
-            for i, (z, y, x) in at.items(): t, q, M = L[i]; h, w = M.shape; m.U[t] = (q + pad if z == 0 else np.array([w, h]) * cell - pad - q) + np.array([x, y]) * cell
-            return occ.mean()
-    raise ValueError(f'sheet full, {most} of {len(L)} pieces, cover {cover:.2f}')
+        L.append((t, q, (maximum_filter(np.asarray(im).astype('f4'), 3) > 0).astype('f4'), int(tg[t[0]])))
+    return L
+def _layout(g, order, wx, mode, FT, N):
+    """places stencils one after the other, each where it touches most of what is there already"""
+    from scipy import fft as sf; from scipy.ndimage import maximum_filter
+    occ = np.zeros((g, g), 'f4'); at = {}; b_ = np.zeros((g, g), 'f4'); b_[:1] = b_[-1:] = 1; b_[:, :1] = b_[:, -1:] = 1
+    for i in order:
+        best = None; fo = sf.rfft2(occ, (N, N)); fr = sf.rfft2(np.maximum(maximum_filter(occ, 3) - occ, b_), (N, N)) if mode else None
+        for z, (M, fm) in enumerate(FT[i]):
+            h, w = M.shape; free = sf.irfft2(fo * fm, (N, N))[h - 1:g, w - 1:g] < 0.5
+            if not free.any(): continue
+            y, x = np.nonzero(free); s_ = (y + h) + x * wx
+            if mode: s_ = s_ * 0.6 - sf.irfft2(fr * fm, (N, N))[h - 1:g, w - 1:g][y, x] * mode
+            j = int(np.argmin(s_)); best = (s_[j], z, int(y[j]), int(x[j])) if best is None or s_[j] < best[0] else best
+        if best is None: continue
+        _, z, y, x = best; M = FT[i][z][0]; h, w = M.shape; occ[y:y + h, x:x + w] = np.maximum(occ[y:y + h, x:x + w], M); at[i] = (z, y, x)
+    return at, occ
+def _search(a):
+    from scipy import fft as sf
+    import time
+    Ms, g, seed, secs, stop = a; r = np.random.default_rng(seed); N = sf.next_fast_len(g + max(max(M.shape) for M in Ms), True); FT = [[(Q, sf.rfft2(Q[::-1, ::-1], (N, N))) for Q in ((M, M[::-1, ::-1]) if M.sum() >= 400 else (M,))] for M in Ms]; area = np.array([M.sum() for M in Ms]); big = np.array([M.shape[0] * M.shape[1] + 10 * M.shape[0] for M in Ms], float); L_ = np.flatnonzero(area >= 400); S_ = np.flatnonzero(area < 400); t0 = time.time(); best = None; n = 0; pick = lambda: (r.choice([0, 0.1, 0.25, 0.5, 1.0]), r.choice([0.5, 1.0, 2.0]))
+    while time.time() - t0 < secs and not os.path.exists(stop):
+        if best is None or n < 8 or r.random() < 0.08: x = (np.log(big) + r.normal(0, 0.40 if n else 0, len(Ms)), *pick())
+        else: q = best[1][0].copy(); k = r.choice(L_, r.integers(1, 4), p=area[L_] / area[L_].sum(), replace=False); q[k] += r.normal(0, 0.5, len(k)); x = (q, *(best[1][1:] if r.random() < 0.85 else pick()))
+        n += 1; o = L_[np.argsort(-x[0][L_])]; at, _ = _layout(g, o, x[1], x[2], FT, N); s = sum(area[i] for i in at)
+        if len(at) == len(L_): at, _ = _layout(g, np.r_[o, S_[np.argsort(-area[S_])]], x[1], x[2], FT, N); s = sum(area[i] for i in at)
+        if best is None or s >= best[0]: best = (s, x, at)
+        if len(at) == len(Ms): open(stop, 'w').close(); break
+    return best[0] / area.sum(), len(best[2]) == len(Ms), n, best[2]
+def pack(m, size, pad=5, cell=4, turn=(), secs=60, seed=0):
+    """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side, every piece may stand on its head. Four searches side by side, known layouts are remembered."""
+    import hashlib, pickle, tempfile; from multiprocessing import Pool
+    L = pieces(m, pad, cell, turn); g = size // cell; Ms = [x[2] for x in L]; cover = sum(M.sum() for M in Ms) / g ** 2
+    if cover > 0.90 or max(max(M.shape) for M in Ms) > g: raise ValueError(f'too much for the sheet: {cover:.2f}')
+    key = hashlib.md5(b''.join(np.packbits(M.astype(bool)).tobytes() + bytes(str(M.shape), 'ascii') for M in Ms) + bytes(str(g), 'ascii')).hexdigest(); fn = f'/home/user/saltline/build/hero/pack_{key}.pkl'
+    if os.path.exists(fn): at = pickle.load(open(fn, 'rb'))
+    else:
+        os.environ['OMP_NUM_THREADS'] = '1'; stop = tempfile.mktemp()
+        with Pool(4) as p: R = p.map(_search, [(Ms, g, seed * 4 + s, secs, stop) for s in range(4)])
+        if os.path.exists(stop): os.remove(stop)
+        b = max(R, key=lambda x: (x[1], x[0])); print('packing', [(round(x[0], 3), x[2]) for x in R])
+        if not b[1]: raise ValueError(f'sheet full, {b[0]:.3f} placed, cover {cover:.2f}')
+        at = b[3]; pickle.dump(at, open(fn, 'wb'))
+    for i, (z, y, x) in at.items(): t, q, M, _ = L[i]; h, w = M.shape; m.U[t] = (q + pad if z == 0 else np.array([w, h]) * cell - pad - q) + np.array([x, y]) * cell
+    return cover
 def texel(m, size, data, grow=8):
     """spreads values given per triangle corner (triangles, 3, channels) over the sheet"""
     n = len(m.F); X = np.asarray(data, float).reshape(n * 3, -1); return H.raster(m.U[m.T.ravel()] / size, np.arange(n * 3).reshape(-1, 3), X, (size, size), grow)

@@ -151,7 +151,7 @@ SKIN, HAIR, TOP, BOT, EXT = 1, 2, 3, 4, 5                    # tint slots
 CLOTH, KSKIN, KHAIR, KEYE, PLAIN, GLOW = range(6)            # material kinds
 EXPR = ('blink', 'smile', 'mad', 'fear')
 XU = 'expression/units/caucasian/'
-XT = dict(blink={'eye-left-closure': 1.0, 'eye-right-closure': 1.0}, smile={'mouth-corner-puller': 0.75, 'eye-left-slit': 0.25, 'eye-right-slit': 0.25, 'mouth-upward-retraction': 0.12}, mad={'eyebrows-left-down': 0.9, 'eyebrows-right-down': 0.9, 'nose-compression': 0.4, 'mouth-compression': 0.5, 'eye-left-slit': 0.3, 'eye-right-slit': 0.3}, fear={'eyebrows-left-inner-up': 0.8, 'eyebrows-right-inner-up': 0.8, 'eye-left-opened-up': 0.7, 'eye-right-opened-up': 0.7, 'mouth-depression': 0.4})
+XT = dict(blink={'eye-left-closure': 1.0, 'eye-right-closure': 1.0}, smile={'mouth-corner-puller': 0.75, 'eye-left-slit': 0.25, 'eye-right-slit': 0.25, 'mouth-upward-retraction': 0.12}, mad={'eyebrows-left-down': 1.25, 'eyebrows-right-down': 1.25, 'nose-compression': 0.45, 'nose-left-elevation': 0.35, 'nose-right-elevation': 0.35, 'mouth-compression': 0.25, 'mouth-depression': 0.75, 'eye-left-slit': 0.3, 'eye-right-slit': 0.3}, fear={'eyebrows-left-inner-up': 0.8, 'eyebrows-right-inner-up': 0.8, 'eye-left-opened-up': 0.7, 'eye-right-opened-up': 0.7, 'mouth-depression': 0.4})
 def shapes(v):
     o = {}
     for n, m in XT.items():
@@ -171,6 +171,15 @@ def compact(d):
     u, inv = np.unique(d['I'], return_inverse=True); o = {**{k: d[k][u] for k in 'PNUVCBW'}, 'I': inv.reshape(-1, 3)}
     if 'X' in d: o['X'] = {e: x[u] for e, x in d['X'].items()}
     return o
+def shape_normals(P, N, I, X):
+    """The normals of a face once it has moved by X. The engine keeps the normals of a blend shape as unit vectors, so it needs the whole normal, not the change."""
+    I = np.asarray(I).reshape(-1, 3); _, w = np.unique(np.round(P * 1e6).astype(np.int64), axis=0, return_inverse=True); w = w.reshape(-1); F = w[I]; m = w.max() + 1
+    def vn(Q):
+        a = np.zeros((m, 3)); n = np.cross(Q[I[:, 1]] - Q[I[:, 0]], Q[I[:, 2]] - Q[I[:, 0]])
+        for j in range(3): np.add.at(a, F[:, j], n)
+        return (a / np.maximum(np.linalg.norm(a, axis=1), 1e-20)[:, None])[w]
+    a = vn(P.astype(np.float64)); b = vn(P.astype(np.float64) + X); still = np.linalg.norm(a - b, axis=1) < 1e-4; c = np.cross(a, b); d = (a * b).sum(1)          # turn the painted normal the way the surface turned
+    R = N + np.cross(c, N) + np.cross(c, np.cross(c, N)) / np.maximum(1 + d, 0.15)[:, None]; R /= np.maximum(np.linalg.norm(R, axis=1), 1e-9)[:, None]; return np.where(still[:, None], N, R)
 def write_part(name, lods, A, B, meta):
     """lods: list of {'body': rows, 'hair': rows}; winding is flipped here for the engine."""
     import struct
@@ -181,7 +190,8 @@ def write_part(name, lods, A, B, meta):
             v = compact(v); e = dict(n=len(v['P']), i=int(v['I'].size))
             for a, t in (('P', '<f4'), ('N', '<f4'), ('U', '<f4'), ('V', '<f4'), ('C', 'u1'), ('B', '<i4'), ('W', '<f4'), ('I', '<i4')):
                 x = v[a]; x = (np.clip(x, 0, 1) * 255 + 0.5) if a == 'C' else (x[:, [0, 2, 1]] if a == 'I' else x); b = np.ascontiguousarray(x, t).tobytes(); blob += b'\0' * (-len(blob) % 4); e[a] = [len(blob), len(b)]; blob += b
-            for q in (EXPR if 'X' in v else ()): b = np.ascontiguousarray(v['X'][q], '<f4').tobytes(); blob += b'\0' * (-len(blob) % 4); e['X_' + q] = [len(blob), len(b)]; blob += b
+            for q in (EXPR if 'X' in v else ()):
+                for t_, x_ in (('X_', v['X'][q]), ('Y_', shape_normals(v['P'], v['N'], v['I'], v['X'][q]))): b = np.ascontiguousarray(x_, '<f4').tobytes(); blob += b'\0' * (-len(blob) % 4); e[t_ + q] = [len(blob), len(b)]; blob += b
             d[k] = e
         Hd['lods'].append(d)
     h = json.dumps(Hd).encode(); h += b' ' * (-len(h) % 4); open(OUT + name + '.bin', 'wb').write(b'SLP1' + struct.pack('<I', len(h)) + h + bytes(blob))

@@ -183,7 +183,7 @@ def outfit(V, W, say=print):
         for a, b in ((0, 1), (1, 2), (2, 0)): tj_.setdefault((min(f[a], f[b]), max(f[a], f[b])), set()).add(int(t))
     nj = unwrap(j, list(sj | {e for e, q in tj_.items() if len(q) > 1}), j.P[j.F][..., 1]); j.T, j.U = nj.T, nj.U / JP; O.append((j, oj, 1)); own, rest, foot = BO.parts_(V); over_boots(j, own); b0 = len(O); O += [(p, np.zeros((len(p.F), 3, 2)), 0) for p in own]; uo = np.cumsum([0] + [len(o[0].U) for o in O]); M = join_mesh([o[0] for o in O]); M.old = np.concatenate([o[1] for o in O]); M.src = np.concatenate([np.full(len(o[0].F), o[2]) for o in O]); U0 = M.U.copy(); tv = np.unique(M.T[np.isin(M.tag, (80, 81))])
     if os.environ.get('DUMP'): import pickle; pickle.dump((M.P, M.F, M.T, M.U, M.W, M.tag, tv), open(os.environ['DUMP'], 'wb')); raise SystemExit
-    for q in (1.0, 0.92, 0.85, 0.78, 0.72):
+    for q in (1.0, 0.96, 0.92, 0.86, 0.80):
         M.U = U0.copy(); M.U[tv] *= q
         try: u = pack(M, SIZE, turn=(10, 11, 30)); break
         except ValueError as e: say(str(e)[:60], q)

@@ -393,8 +393,8 @@ func drop_gun() -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 # ------------------------------------------------------------------ animation
 func _process(dt: float) -> void:
-	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.set_lod(0 if e < 11.0 else (1 if e < 30.0 else 2)); return
-	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.set_lod(0 if d < 11.0 else (1 if d < 30.0 else 2))
+	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.near(e); return
+	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.near(d)
 	if core and mo == "" and _easy(): _stroll()
 	elif state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
 		var v := Vector2(vel.x, vel.z).length()

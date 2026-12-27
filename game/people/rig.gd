@@ -12,7 +12,7 @@ static var ways: Dictionary
 var core: Object; var k := -1; var held := false; var strike := 0; var off := Vector3.ZERO; var stands := false; var stood := false; var melting := false; var firm := true; var firm_ := true
 ## clips without ground under the feet: nothing is planted there
 const LOOSE := ["sit", "sit_b", "sit_phone", "drive", "wheel", "ride", "bike", "bars", "get_in", "get_in_r", "get_out", "get_out_r", "jack_v", "jack_a", "swim", "tread", "ladder", "climb", "jump", "leap", "fall", "roll", "lie_back", "lie_hurt", "crawl", "up_back", "up_front", "hop", "hop_b", "hop_run", "hop_run_b", "hop_far", "hop_turn", "vault", "ledge", "m_freefall", "m_roll", "m_climb-ladder", "m_swim-fwd", "m_swim-idle"]
-var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []
+var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []; var life: Face; var faces_ := false
 static func setup() -> void:
 	if lib: return
 	lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel"); ways = lib.get_meta("ways", {}); info["move"] = [0.0, 0.0, 1.0, 1.0, true, 0.0, 0.0]
@@ -37,14 +37,14 @@ static func skin(fem: bool) -> Skin:
 	return _skins[fem]
 ## look = {parts: [...], col: [skin, hair, top, bot, ext]}; faces = blend shapes for close-ups
 func _init(lk := {}, faces := false) -> void:
-	setup(); fine = faces; core = Moves.core
+	setup(); faces_ = faces; fine = faces; core = Moves.core
 	if core: k = core.add(false); if k < 0: core = null
 	if core: physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF          # moved picture by picture, not tick by tick
 	if lk.size(): dress(lk)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and core and k >= 0: core.drop(k); k = -1
 func dress(lk: Dictionary) -> void:
-	look = lk; parts = lk.parts; var fem := false
+	look = lk; parts = lk.parts; var fem := false; fine = faces_ or lk.get("face", false)
 	if wounds.size() and mi: heal()
 	for p in parts: if float(PeopleLib.part(p).meta.get("sex", 1.0)) < 0.5: fem = true
 	if sk == null or fem != female:
@@ -56,12 +56,23 @@ func dress(lk: Dictionary) -> void:
 			ap.root_node = NodePath("..")
 		if mod and mod.core == null: mod = null
 		if clip and clip != "move": var c := clip; clip = ""; play(c, 0.0)
+	if life: life.said = Vector2(9, 9); life.lid = -1.0; life.base.clear(); life.push.clear()
 	meshes = PeopleLib.compose(parts, fine); var l := maxi(lod, 0); lod = -1; set_lod(l); var ns := ["i_skin", "i_hair", "i_top", "i_bot", "i_ext"]
 	for i in mini(lk.col.size(), 5): if lk.col[i] is Color or str(lk.col[i]) != "": mi.set_instance_shader_parameter(ns[i], Color(lk.col[i]))
 	bear()
 func set_lod(l: int) -> void:
 	l = clampi(l, 0, 2) if l < 3 else (3 if meshes.size() > 3 else 0)          # 3 = every detail, for close-ups of the leading characters
 	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l != 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## Detail for a distance (already corrected for the lens in use). Leading characters have a level of their own for portraits
+static var portraits := true
+func near(d: float, far := 11.0, gone := 30.0) -> void: set_lod(3 if fine and portraits and d < (1.75 if lod == 3 else 1.60) else (0 if d < far else (1 if d < gone else 2)))
+func mood(e: String, v: float, secs := 0.0) -> void:
+	if fine: _alive().mood(e, v, secs)
+func feel(c: String, hears := false) -> void:
+	if fine: _alive().feel(c, hears)
+func _alive() -> Face:
+	if life == null: life = Face.new(self)
+	return life
 func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
 	if core == null and not lib.has_animation(c): c = "walk" if speed_of(c) > 0.3 else "idle"
 	pace = speed * float(info[c][2])
@@ -115,6 +126,7 @@ func seek(t: float) -> void:
 ## Nothing moves the bones any more: somebody else (a falling body) has them now
 func halt(c := "lie_back") -> void:
 	held = true; clip = c
+	if life: life.rest()
 	if ap: ap.stop(true)
 ## The pose of this moment at once
 func pose() -> void:
@@ -154,6 +166,7 @@ func _advance(dt: float, every: int) -> void:
 	var q: Vector4 = core.step(k, d, sk); strike |= int(q.w)
 	if stands: off = Vector3(q.x, 0.0, q.y); position.x = q.x; position.z = q.y; rotation = Vector3(0.0, q.z, 0.0)
 	stands = false
+	if fine and (lod == 0 or lod == 3): _alive().step(d)
 ## How somebody carries himself: the same recorded steps look different on everybody. Hips, width of the steps, back, shoulders, arms
 func bear() -> void:
 	if core == null: return

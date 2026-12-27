@@ -78,10 +78,10 @@ static func _sew(names: Array, faces: bool) -> Array:
 		var m := ArrayMesh.new(); var expr: bool = faces and (l == 0 or l == 3)
 		if expr:
 			for e in EXPR: m.add_blend_shape(e)
-			m.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_RELATIVE
+			m.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED          # the engine keeps the normals of a shape as unit vectors: whole normals, never changes
 		for sf: String in kinds:
 			var V := PackedVector3Array(); var N := PackedVector3Array(); var U := PackedVector2Array(); var X := PackedVector2Array(); var C := PackedColorArray(); var B := PackedInt32Array(); var W := PackedFloat32Array(); var I := PackedInt32Array(); var T := PackedFloat32Array(); var S := {}
-			for e in EXPR: S[e] = PackedVector3Array()
+			for e in EXPR: S[e] = PackedVector3Array(); S["n_" + e] = PackedVector3Array()
 			for n in names:
 				var p := part(n); var d: Dictionary = p.lods[l if l < p.lods.size() else (0 if l == 3 else p.lods.size() - 1)]; var hull: bool = not p.meta.has("strands")
 				if not d.has(sf): continue
@@ -114,17 +114,19 @@ static func _sew(names: Array, faces: bool) -> Array:
 				if expr:
 					for e in EXPR:
 						var sk: String = "shapes" if sf == "body" else "shapes:" + sf
-						if d.has(sk): S[e].append_array(d[sk][e])
-						else: S[e].resize(V.size())
+						S[e].append_array(pv); S["n_" + e].append_array(a[Mesh.ARRAY_NORMAL])
+						if not d.has(sk): continue
+						var dx: PackedVector3Array = d[sk][e]; var to: PackedVector3Array = S[e]
+						for i in dx.size(): to[o + i] += dx[i]
+						S[e] = to
+						if d[sk].has("n_" + e): var tn: PackedVector3Array = S["n_" + e]; tn.resize(o); tn.append_array(d[sk]["n_" + e]); S["n_" + e] = tn
 			if I.is_empty(): continue
 			var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_TEX_UV] = U; r[Mesh.ARRAY_TEX_UV2] = X; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_BONES] = B; r[Mesh.ARRAY_WEIGHTS] = W; r[Mesh.ARRAY_INDEX] = I; var bs := []
 			if T.size() == V.size() * 4: r[Mesh.ARRAY_TANGENT] = T
 			if expr:
-				var z := PackedVector3Array(); z.resize(V.size())
-				var zt := PackedFloat32Array(); zt.resize(T.size())
 				for e in EXPR:
-					var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = z; bs.append(b)
-					if T.size() == V.size() * 4: b[Mesh.ARRAY_TANGENT] = zt
+					var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = S["n_" + e]; bs.append(b)
+					if T.size() == V.size() * 4: b[Mesh.ARRAY_TANGENT] = T
 			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf]); m.surface_set_name(m.get_surface_count() - 1, sf)
 		out.append(m)
 	return out

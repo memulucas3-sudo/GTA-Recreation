@@ -757,11 +757,13 @@ func revive(p: Vector3, y: float) -> void:
 	for d in (Game.crowd.dolls.duplicate() if Game.crowd else []):
 		if d.ped == self: d.clear_bodies(); d.queue_free(); Game.crowd.dolls.erase(d)
 	ragd = null; down = false; state = FOOT; act = ""; mo = ""; swing = []; fight_t = 0.0; rig.heal(); hp = max_hp; armor = 0; stamina = 100; solid(); wet = 0; rig.fx(); rig.transform = Transform3D(); rig.sk.reset_bone_poses(); rig.clip = ""; rig.play("idle", 0.0); warp(p, y); car = null; select("fist")
+var _grim := 0.0
 func _process(dt: float) -> void:
 	if rig == null: return
 	if wet > 0.0 and state != SWIM: wet = maxf(wet - dt * 0.02, 0.0)
 	if rig.wounds.size() and hp > max_hp * 0.9: rig.heal()
-	var d := cam.global_position.distance_to(rig.global_position) if cam else 3.0; rig.set_lod(0 if d < 16.0 else 1)
+	rig.near(Game.cam_pos().distance_to(rig.global_position) * Game.zoom(), 16.0, 999.0)
+	if state != SCENE and state != DEADS: var grim := maxf(0.45 if fight_t > 0.0 else (0.25 if aiming else 0.0), 0.5 if hp < 22.0 else 0.0); if grim != _grim: _grim = grim; rig.mood("mad", grim)
 	if rig.core and rig.get_parent() == self and not rig.held:
 		var g := get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), velocity)
 		if state == FOOT or state == ENTER: rig.position.y = lerpf(lift0, lift, Engine.get_physics_interpolation_fraction())

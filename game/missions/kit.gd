@@ -8,14 +8,14 @@ class Run extends Node:
 	func _physics_process(dt: float) -> void: t += dt; tick.emit(dt)
 const NAMES := {"abena": "Abena", "mama": "Mrs Osei", "tully": "Tully", "nadia": "Nadia", "haran": "Inspector Haran", "pell": "Pell", "crow": "Crow", "tallya": "Tallyman", "tallyb": "Tallyman"}
 const TINT := {"lead": "#e8b04a", "sib": "#7fc7bd", "abena": "#d9a05a", "mama": "#d9a05a", "tully": "#e07a5a", "nadia": "#b79ad6", "haran": "#8fb4d9", "pell": "#c9c2b0", "crow": "#d25a3c", "tallya": "#d25a3c", "tallyb": "#d25a3c"}
-var auto_pick := 0; var script_ := {}; var run: Run; var idle: Run; var job := {}; var people := {}; var foes: Array[Ped] = []; var cars: Array[Vehicle] = []; var things: Array[Node] = []; var packs: Array = []; var joint: PinJoint3D; var towed: Vehicle; var auto := 0; var speaking := 0; var _t := 0.0; var mouth := 0.0; var in_scene := false; var skip := false; var skip_all := false; var press_t := -1.0; var _gun := ""; var guards: Array[Dictionary] = []; var alarm := false; var sus := 0.0; var pilot: Racer; var auto_t := 0.0; var cut := {}; var folk: Array[Ped] = []
+var auto_pick := 0; var script_ := {}; var felt := {}; var run: Run; var idle: Run; var job := {}; var people := {}; var foes: Array[Ped] = []; var cars: Array[Vehicle] = []; var things: Array[Node] = []; var packs: Array = []; var joint: PinJoint3D; var towed: Vehicle; var auto := 0; var speaking := 0; var _t := 0.0; var mouth := 0.0; var in_scene := false; var skip := false; var skip_all := false; var press_t := -1.0; var _gun := ""; var guards: Array[Dictionary] = []; var alarm := false; var sus := 0.0; var pilot: Racer; var auto_t := 0.0; var cut := {}; var folk: Array[Ped] = []
 var P: Player:
 	get: return Game.player
 var H: Hud:
 	get: return Game.hud
 signal never
 func _ready() -> void:
-	script_ = JSON.parse_string(FileAccess.get_file_as_string("res://missions/script.json")); idle = Run.new(); add_child(idle)
+	script_ = JSON.parse_string(FileAccess.get_file_as_string("res://missions/script.json")); felt = JSON.parse_string(FileAccess.get_file_as_string("res://people/feel.json")); idle = Run.new(); add_child(idle)
 func clock() -> Run: return run if run else idle
 ## One physics step of the running job; never comes back once the job is over
 func step_() -> float:
@@ -194,6 +194,8 @@ func fetch(t: Vehicle, v: Vehicle, s: String) -> void:
 func line(key: String, i: int) -> Array:
 	var q: Array = script_[key][i]; var c := "%s_%d" % [key, i]; if q[0] in ["lead", "sib"] or String(q[1]).contains("{"): c += "_j" if P.who == "jude" else "_w"
 	return [q[0], fill(q[1]), c]
+## How a line of the story is meant (one letter, see Face.FEEL)
+func feeling(key: String, i: int) -> String: var f: String = felt.story.get(key, ""); return f[i] if i < f.length() else "N"
 func utter(q: Array, p: Node3D = null) -> float:
 	var n: String = q[1]; var T := maxf(1.0 + n.length() * 0.058, 1.5); var near := p != null and (p == P or p.global_position.distance_to(P.global_position) < 30.0)
 	if Game.audio and Game.audio.has_clip(q[2]): T = Game.audio.voice(q[2], p if near else null, not near) + 0.25
@@ -230,7 +232,7 @@ func scene(key: String, marks := {}, o := {}) -> void:
 			var rg: Rig = n.rig; if n == sp: rg.play(clips[(i + hash(key)) % clips.size()], 0.3, 1.0, true)
 			elif rg.clip not in ["listen", "idle", "idle_b", "idle_f", "idle_old", "lean", "sit"]: rg.play("idle", 0.4)
 			rg.upper().gaze = ((sp if n != sp else li) as Node3D).global_position + Vector3(0, 1.58, 0) if (sp if n != sp else li) else Vector3.INF
-			if n == sp and li: rg.face("mad" if q[0] in ["tallya", "tallyb", "crow"] else "smile", 0.35 if q[0] in ["tallya", "tallyb", "crow"] else 0.12)
+			rg.feel(feeling(key, i), n != sp)
 		if i == 0 and not auto: H.hint("Tap to go on. Hold to skip." if P.input.touch else "Space: next line. Hold to skip.", 3.0)
 		var T := utter(q, sp); var t := 0.0; skip = false; prev = q[0]
 		while t < T and not skip and not skip_all: var dt := float(await r.tick); t += dt; _drift(dt)
@@ -259,6 +261,7 @@ func _shut(_o := {}) -> void:
 ## Back to playing, whatever happened
 func leave_scene() -> void:
 	if not in_scene: return
+	for n in _cast(): (n.rig as Rig).feel("N")
 	in_scene = false; cut = {}; H.letterbox(false); Game.cam.cine = false; P.input.locked = false; P.input.clear(); mouth = 0.0
 	if P.state == Player.SCENE: P.state = Player.FOOT
 	P.rig.play("idle", 0.2); P.rig.upper().gaze = Vector3.INF; Game.cam.yaw = P.yaw; Game.cam.pitch = -0.12; Game.cam.at = P.global_position + Vector3(0, 1.5, 0)
@@ -381,7 +384,8 @@ func _physics_process(dt: float) -> void:
 	if run: for f in run.fails.duplicate(): var s: String = f.call(); if s != "": _failed(s); return
 func _yield(q: Ped) -> void:
 	foes.erase(q); H.unblip("f%d" % q.get_instance_id()); q.set_meta("gave_up", true); q.foe = null; q.floor_hp = 1.0 if q.look.get("kind", "") == "crow" else 0.0; q.hp = 30.0; q.drop_gun(); q.tag = ""; q.rig.upper().stop(0.2)
-	if q.has_meta("kneel"): if q.state != Ped.DOWN: q.state = Ped.SURRENDER
+	if q.has_meta("kneel"):
+		if q.state != Ped.DOWN: q.state = Ped.SURRENDER
 	else:
 		q.team = "civ"; q.brave = 0.4; q.keep = false
 		if q.state != Ped.DOWN: q.brave = 0.9; q.scare(P.global_position, 4.0)

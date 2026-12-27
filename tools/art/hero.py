@@ -73,11 +73,11 @@ def write(name, lods, meta):
         for s, v in S.items():
             e = dict(n=len(v['P']), i=int(v['I'].size))
             for a, t in ty.items(): x = v[a]; x = np.clip(x, 0, 1) * 255 + 0.5 if a == 'C' else (x[:, [0, 2, 1]] if a == 'I' else x); e[a] = put(x, t)
-            for q in (EXPR if 'X' in v else ()): e['X_' + q] = put(v['X'][q], '<f4')
+            for q in (EXPR if 'X' in v else ()): e['X_' + q] = put(v['X'][q], '<f4'); e['Y_' + q] = put(shape_normals(v['P'], v['N'], v['I'], v['X'][q]), '<f4')
             d[s] = e
         Hd['lods'].append(d)
     h = json.dumps(Hd).encode(); h += b' ' * (-len(h) % 4); open(HD_OUT + name + '.bin', 'wb').write(b'SLP1' + struct.pack('<I', len(h)) + h + bytes(blob)); print(f'{name:14}', [{s: len(v['I']) for s, v in S.items()} for S in lods])
-from heads import OUT as HD_OUT
+from heads import OUT as HD_OUT, shape_normals
 def band_fit(G, P, N, F):
     """the crew-neck band lies outside the neck all the way round"""
     from mathutils import Vector; from mathutils.bvhtree import BVHTree

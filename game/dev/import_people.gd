@@ -21,6 +21,7 @@ func _init() -> void:
 				a[Mesh.ARRAY_COLOR] = col; d[nm] = a
 				for e in ["blink", "smile", "mad", "fear"]:
 					if s.has("X_" + e): d.get_or_add("shapes" if nm == "body" else "shapes:" + nm, {})[e] = rd.call(s["X_" + e]).to_vector3_array()
+					if s.has("Y_" + e): d["shapes" if nm == "body" else "shapes:" + nm]["n_" + e] = rd.call(s["Y_" + e]).to_vector3_array()
 			K.lods.append(d)
 		ResourceSaver.save(K, "res://art/people/" + fn.get_basename() + ".res", ResourceSaver.FLAG_COMPRESS); rep += 1
 	# every haircut laid onto every head: only the places of the points differ

@@ -12,7 +12,7 @@ vec3 bounce(float a, vec3 c) { vec3 x = 2.0404 * c - 0.3324, y = -4.7951 * c + 0
 void fragment() {
 	vec3 V = normalize(-VERTEX), N0 = normalize(NORMAL), T = normalize(TANGENT), Q = normalize(BINORMAL); vec4 L = street_light(wp.xz); vec3 em = vec3(0.0), alb, N; float r, a, sp = 0.36;
 	if (eye > 0.5) {
-		vec2 c = UV - vec2(0.9375, 0.125); vec2 g = vec2(-i_gaze.x, i_gaze.y) * vec2(0.0508, 0.1017); vec2 vt = vec2(dot(V, T), dot(V, Q)) * vec2(0.5, 1.0); c -= g; float q = length(c * vec2(2.0, 1.0)); c -= vt * 0.0085 * smoothstep(0.046, 0.030, q);      // the iris lies behind the cornea
+		vec2 c = UV - vec2(0.9375, 0.125); vec2 g = vec2(i_gaze.x, -i_gaze.y) * vec2(0.0508, 0.1017); vec2 vt = vec2(dot(V, T), dot(V, Q)) * vec2(0.5, 1.0); c -= g; float q = length(c * vec2(2.0, 1.0)); c -= vt * 0.0085 * smoothstep(0.046, 0.030, q);      // the iris lies behind the cornea
 		vec4 A = texture(ta, vec2(0.9375, 0.125) + clamp(c, vec2(-0.0605, -0.121), vec2(0.0605, 0.121))); alb = A.rgb * mix(0.35, 1.0, ao) * 0.84; N = N0; a = ao; r = 0.12; sp = 0.5; thin = 0.25; fur = 0.0; lie = T;
 		vec3 rv = reflect(-V, N); vec3 R = (INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz; float f = 0.028 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); em += street_env(R, wp, L.a, 1.5) * f * ao * mix(0.5, 1.0, L.a) * 1.6;
 		float cl = smoothstep(0.978, 0.990, dot(rv, vec3(-0.27, 0.36, 0.893))) * 0.80 + 0.10 * smoothstep(0.975, 0.992, dot(rv, vec3(0.34, -0.16, 0.927))); em += cl * (mix(g_au.rgb * 0.55 + 0.10, L.rgb * 0.9 + vec3(0.05, 0.055, 0.07), g_night)) * mix(0.55, 1.0, ao);          // the bright sky (or the next lamp) mirrored in the wet cornea: without it eyes look dead

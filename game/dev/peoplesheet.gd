@@ -24,6 +24,12 @@ func _ready() -> void:
 			var o := Vector3((i % 6) * 40.0 - 900.0, 0, -1500.0 + (i / 6) * 40.0); var mi := MeshInstance3D.new(); mi.mesh = M; mi.position = o; add_child(mi)
 			for c in 5:
 				if q.size() > c + 1 and q[c + 1] != "": mi.set_instance_shader_parameter(cs[c], Color(q[c + 1]))
+			if OS.has_environment("EXPR"):                 # one face a picture: EXPR="blink=1;smile=0.8,gx=0.3;mad=1"
+				for z in OS.get_environment("EXPR").split(";")[i % OS.get_environment("EXPR").split(";").size()].split(",", false):
+					var ez := z.split("="); var n := mi.find_blend_shape_by_name(ez[0])
+					if ez[0] == "gx": mi.set_instance_shader_parameter("i_gaze", Vector4(float(ez[1]), 0.0, 0, 0))
+					elif ez[0] == "gy": mi.set_instance_shader_parameter("i_gaze", Vector4(0.0, float(ez[1]), 0, 0))
+					elif n >= 0: mi.set_blend_shape_value(n, float(ez[1]))
 			var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var smt := StandardMaterial3D.new(); smt.albedo_color = Color(0.27, 0.27, 0.27); fl.material_override = smt; fl.position = o; add_child(fl)
 			var vc := SubViewportContainer.new(); vc.position = Vector2((i % cols) * W.x / cols, (i / cols) * W.y / rows); vc.size = Vector2(W.x / cols, W.y / rows); vc.stretch = true; cl.add_child(vc); var vp := SubViewport.new(); vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vc.add_child(vp); var cam := Camera3D.new(); vp.add_child(cam); var top := M.get_aabb().end.y
 			var hd := v in "hfsk"; var c := o + (Vector3(0, top - 0.13, 0.05) if hd else Vector3(0, top * (0.5 if not v in "cgu" else (0.74 if v != "g" else 0.36)), 0.0)); var dir: Vector3 = {h = Vector3(0.55, 0.06, 0.85), f = Vector3(0, 0.0, 1), s = Vector3(1, 0, 0.05), k = Vector3(0.5, 0.25, -0.9), b = Vector3(0.5, 0.12, 0.95), r = Vector3(-0.45, 0.15, -0.95), l = Vector3(1, 0.05, 0), c = Vector3(0.25, 0.05, 1), g = Vector3(0.35, 0.05, 1), u = Vector3(-0.35, 0.3, -1), e = Vector3(0.12, 0.0, 1), a = Vector3(0.95, 0.15, 0.5), o = Vector3(0.7, 0.35, 0.8), n = Vector3(0.8, 0.1, 0.75), t = Vector3(0.2, 0.1, 1)}.get(v, Vector3(0, 0, 1)); cam.fov = 22; var far := 1.05 if hd else (5.4 if not v in "cgu" else 2.6)
@@ -37,6 +43,6 @@ func _ready() -> void:
 			cam.position = c + dir.normalized() * far; cam.look_at(c); cam.near = 0.05; cam.current = true
 			var t := Label.new(); var nt := 0
 			for s in M.get_surface_count(): nt += M.surface_get_array_index_len(s) / 3
-			t.text = "%s %d" % [q[0].left(34), nt]; t.position = vc.position + Vector2(5, 2); t.add_theme_font_size_override("font_size", 12); cl.add_child(t); i += 1
+			t.text = "%s %d" % [q[0].left(34), nt]; t.position = vc.position + Vector2(5, 2); t.add_theme_font_size_override("font_size", 12); cl.add_child(t); t.visible = not OS.has_environment("CLEAN"); i += 1
 	for z in 8: await get_tree().process_frame
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(a[0]); get_tree().quit()

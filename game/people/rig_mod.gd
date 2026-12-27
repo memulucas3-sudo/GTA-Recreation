@@ -21,6 +21,7 @@ var gaze := Vector3.INF; var gz := Vector2.ZERO; var talk := 0.0; var jaw := 0.0
 var jo := Vector3.ZERO; var jv := Vector3.ZERO; var jh := Vector3.ZERO; var jw := Vector3.ZERO
 ## A blow goes through head and back like through a spring. d = direction of the blow as the body sees it (x left, z front), k = strength about 1; low = into the belly
 func jolt(d: Vector3, hard := 1.0, low := false) -> void:
+	if rig.life and hard > 0.35: rig.life.flinch(); rig.life.mood("mad", minf(0.4 + hard * 0.6, 1.0), 0.5)
 	if core: core.jolt(k, d, hard, low); return
 	var r := Vector3(d.z, d.x * 0.9, -d.x * 0.7) * hard
 	if low: jv += r * 5.0; jw += Vector3(-r.x * 6.0, r.y * 4.0, r.z * 4.0)
