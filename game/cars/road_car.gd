@@ -60,7 +60,7 @@ func _siren() -> float:
 		if o == v or absf(d.y) > 4.0 or z < -65.0 or z > 42.0 or absf(d.dot(x)) > 11.0: continue
 		if -signf(z) * o.global_basis.z.dot(dir) * o.speed > 1.0 or absf(z) < 8.0: r = minf(r, 3.5 if absf(z) > 34.0 else 0.0)
 	return r
-const SIDE := [[-0.3, -0.6], [-0.3, -0.6], [-0.35], [-0.5], [-1.5], [-0.3, -1.2], [-1.4]]          # room to the right, per kind of road and lane
+const SIDE := [[-0.3, -0.6], [-0.3, -0.6], [-0.35], [-0.5], [-1.5], [-0.3, -1.2], [-1.4], [-0.3, -1.4]]          # room to the right, per kind of road and lane
 ## Decides acceleration. Runs about 8 times a second.
 func think(dt: float) -> void:
 	honk -= dt; panic -= dt; var L := cum[cum.size() - 1]; var left := L - s; var nav := tr.nav; var v0 := minf(nav.speed(lane) * pers * tr.pace * (1.7 if panic > 0 or gone_mad else 1.0), limit); var turny: float = [99.0, 5.6, 7.0, 3.6][nxt[1]] if nxt.size() else 0.0; if turn >= 0: v0 = minf(v0, turny * (1.4 if panic > 0 else 1.0) if turny < 90 else 12.0)

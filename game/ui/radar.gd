@@ -10,7 +10,10 @@ func _process(dt: float) -> void:
 	if not is_visible_in_tree() or Game.player == null: return
 	t += dt; var P = Game.player; here = P.global_position; var v: float = P.vel().length(); zoom = lerpf(zoom, clampf(1.15 - v * 0.018, 0.52, 1.15), 1.0 - exp(-1.5 * dt)); var y: float = Game.cam.yaw; M = Transform2D(Vector2(-cos(y), -sin(y)) * zoom, Vector2(sin(y), -cos(y)) * zoom, Vector2.ZERO); mid = Vector2(size.x * 0.5, size.y * (0.56 + minf(v * 0.006, 0.16))); mat.set_shader_parameter("box", Vector4(global_position.x + size.x * 0.5, global_position.y + size.y * 0.5, size.x * 0.5 - 1.0, size.y * 0.5 - 1.0)); under.queue_redraw(); over.queue_redraw()
 func _map() -> void:
-	var c := under; c.draw_rect(Rect2(Vector2.ZERO, size), Color("34505e")); c.draw_set_transform_matrix(Transform2D(M.x, M.y, mid - M.basis_xform(Vector2(here.x, here.z)))); c.draw_texture_rect(hud.map, Rect2(-1536, -1536, 3072, 3072), false, Color(0.92, 0.95, 0.96)); c.draw_set_transform_matrix(Transform2D())
+	var c := under; UI.fill(c, Rect2(Vector2.ZERO, size), Color("34505e")); c.draw_set_transform_matrix(Transform2D(M.x, M.y, mid - M.basis_xform(Vector2(here.x, here.z)))); var far := 260.0 / zoom
+	if here.x + far > 1536.0 or here.z - far < -1536.0: c.draw_texture_rect(hud.map2, Rect2(-1536, -4608, 6144, 6144), false, Color(0.92, 0.95, 0.96))
+	if here.x - far < 1536.0 and here.z + far > -1536.0: c.draw_texture_rect(hud.map, Rect2(-1536, -1536, 3072, 3072), false, Color(0.92, 0.95, 0.96))
+	c.draw_set_transform_matrix(Transform2D())
 	var L = Game.law
 	if L and L.level > 0:
 		var r: float = L.radius() * zoom; var q := at(L.last_pos); var p := 0.5 + 0.5 * sin(t * 6.0); var col := UI.RUST.lerp(UI.BLUE, p) if not L.searching else UI.BRASS; c.draw_circle(q, r, Color(col, 0.20)); c.draw_arc(q, r, 0, TAU, 40, Color(col, 0.8), 2.0, true)
@@ -27,7 +30,7 @@ func _map() -> void:
 		if p.team == "ally": _dot(at(p.global_position), 4.2, UI.TIDE)
 		elif p.foe != null or p.tag == "hostile": UI.icon(c, "enemy", at(p.global_position), 15.0, UI.RUST)
 	for b: Dictionary in hud.shown: _blip(b)
-func _dot(q: Vector2, r: float, col: Color) -> void: if Rect2(Vector2.ZERO, size).grow(6).has_point(q): under.draw_circle(q, r + 1.6, Color(UI.INK, 0.75)); under.draw_circle(q, r, col)
+func _dot(q: Vector2, r: float, col: Color) -> void: if Rect2(Vector2.ZERO, size).grow(6).has_point(q): UI.disc(under, q, r + 1.6, Color(UI.INK, 0.75)); UI.disc(under, q, r, col)
 func _blip(b: Dictionary) -> void:
 	var p: Vector3 = hud.blip_pos(b); var q := at(p); var s: float = b.get("s", 20.0); var R := Rect2(Vector2.ZERO, size).grow(-s * 0.55)
 	if not R.has_point(q):
@@ -37,11 +40,11 @@ func _blip(b: Dictionary) -> void:
 		if absf(d.y) > 0.01: k = minf(k, ((R.end.y if d.y > 0 else R.position.y) - mid.y) / d.y)
 		q = mid + d * maxf(k, 0.0); var o := 14.0; if q.x - q.y > size.x - o - s * 0.5: q = q - Vector2(1, -1) * (q.x - q.y - size.x + o + s * 0.5) * 0.5
 		if q.y - q.x > size.y - o - s * 0.5: q = q + Vector2(1, -1) * (q.y - q.x - size.y + o + s * 0.5) * 0.5
-	under.draw_circle(q, s * 0.60, Color(UI.INK, 0.86)); under.draw_circle(q, s * 0.60 - 1.5, Color(b.c, 1.0) if b.get("solid", false) else Color(UI.INK, 0.9)); UI.icon(under, b.ic, q, s * 0.86, UI.INK if b.get("solid", false) else b.c)
+	UI.disc(under, q, s * 0.60, Color(UI.INK, 0.86)); UI.disc(under, q, s * 0.60 - 1.5, Color(b.c, 1.0) if b.get("solid", false) else Color(UI.INK, 0.9)); UI.icon(under, b.ic, q, s * 0.86, UI.INK if b.get("solid", false) else b.c)
 	if b.get("pin", false):
 		var dy: float = p.y - here.y
 		if absf(dy) > 5.0 and here.distance_to(p) < 90.0: UI.icon(under, "arrow", q + Vector2(s * 0.62, 0), 9.0, UI.SALT, 0.0 if dy > 0 else PI)
 func _frame() -> void:
-	var c := over; var cut := 18.0; var r := Rect2(Vector2.ZERO, size); var P := PackedVector2Array([r.position, Vector2(size.x - cut, 0), Vector2(size.x, cut), size, Vector2(cut, size.y), Vector2(0, size.y - cut), r.position]); c.draw_polyline(P, Color(UI.INK, 0.85), 5.0, true); c.draw_polyline(P, Color(UI.SALT, 0.72), 1.6, true)
+	var c := over; var cut := 18.0; var r := Rect2(Vector2.ZERO, size); var P := PackedVector2Array([r.position, Vector2(size.x - cut, 0), Vector2(size.x, cut), size, Vector2(cut, size.y), Vector2(0, size.y - cut), r.position]); for k_ in 2: for i in 6: var e := (P[i + 1] - P[i]).normalized() * (2.0 if k_ == 0 else 0.5); UI.line(c, P[i] - e, P[i + 1] + e, 5.0 if k_ == 0 else 1.7, Color(UI.INK, 0.85) if k_ == 0 else Color(UI.SALT, 0.72))
 	var P2 = Game.player; var y: float = P2.car.global_rotation.y if P2.seated() and P2.car else P2.yaw; var a := Vector2(-cos(Game.cam.yaw) * sin(y) + sin(Game.cam.yaw) * cos(y), -(sin(Game.cam.yaw) * sin(y) + cos(Game.cam.yaw) * cos(y))); UI.icon(c, "arrow", mid, 27.0, Color(UI.INK, 0.9), a.angle() + PI * 0.5); UI.icon(c, "arrow", mid, 21.0, UI.SALT, a.angle() + PI * 0.5)
-	var n := M.basis_xform(Vector2(0, -1)).normalized(); var R := r.grow(-11.0); var k := minf(absf((size.x * 0.5 - 11.0) / n.x) if absf(n.x) > 0.01 else 999.0, absf((size.y * 0.5 - 11.0) / n.y) if absf(n.y) > 0.01 else 999.0); var q := size * 0.5 + n * k; q = q.clamp(R.position, R.end); c.draw_circle(q, 9.5, Color(UI.INK, 0.9)); UI.text(c, q + Vector2(0, 5.5), "N", 15, UI.BRASS, 1, UI.bold, 0.0)
+	var n := M.basis_xform(Vector2(0, -1)).normalized(); var R := r.grow(-11.0); var k := minf(absf((size.x * 0.5 - 11.0) / n.x) if absf(n.x) > 0.01 else 999.0, absf((size.y * 0.5 - 11.0) / n.y) if absf(n.y) > 0.01 else 999.0); var q := size * 0.5 + n * k; q = q.clamp(R.position, R.end); UI.disc(c, q, 9.5, Color(UI.INK, 0.9)); UI.north(c, q, 15.0, UI.BRASS)

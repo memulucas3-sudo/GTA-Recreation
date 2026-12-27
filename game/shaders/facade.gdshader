@@ -51,6 +51,7 @@ void fragment() {
 	wc = mix(wc, vec3(0.27, 0.225, 0.18) * (0.75 + 0.5 * G.a), fl * 0.85); alb = mix(alb, wc, wall);
 	float run = G.r * K.z * (0.22 + 0.78 * exp(-below * 0.28)); float soil = clamp(run * (0.45 + 0.75 * age) + max(G.g - 0.40, 0.0) * (0.35 + 0.55 * age) + exp(-metres * 1.5) * (0.22 + 0.55 * G.g), 0.0, 0.85);
 	alb *= mix(vec3(1.0), (1.0 - soil * vec3(0.62, 0.67, 0.73)) * (0.80 + 0.36 * gr) * (0.93 + 0.14 * G.a), solid); rough = mix(rough, 0.92, soil * 0.35 * solid);
+	if (wp.y < 1.6) { float q = wp.y + (gr - 0.5) * 0.9; alb *= mix(vec3(1.0), vec3(0.30, 0.36, 0.24), smoothstep(1.15, 0.35, q)); rough = mix(rough, 0.35, smoothstep(0.55, 0.15, q)); }
 	vec4 L = street_light(wp.xz + nw.xz * 1.8); float sky = mix(mix(0.40, 1.0, L.a), 1.0, 1.0 - exp(-max(metres, 0.0) / 15.0)) * mix(0.80, 1.0, smoothstep(0.0, 1.8, metres)); vec3 n = normalize(N + (Rv * nm.x + Uv * nm.y) * 0.9);
 	vec3 em = vec3(0.0); vec2 id = floor(uv + vec2(0.0001)); float num = floor(seed) - 1.0; bool shop = layer > 21.5 && layer < 26.5 && num > -0.5 && num < 19.5; bool office = !shop && (layer > 25.5 && layer < 26.5 || layer > 3.5 && layer < 8.5 || layer > 17.5 && layer < 18.5 || layer > 19.5 && layer < 21.5); float r = h21(id + fract(seed) * 53.1 + floor(layer) * 1.7);
 	bool gold = layer > 41.5 && layer < 42.5; bool front = layer > 43.5 && (layer < 45.5 || layer > 46.5); float on = shop || front ? 1.0 : step(mix(0.58, 0.88, g_zen.w), r);       // fewer lit rooms after midnight

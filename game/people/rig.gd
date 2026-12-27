@@ -20,6 +20,18 @@ static func setup() -> void:
 		for i in Moves.list.size():
 			var c: Dictionary = Moves.list[i]
 			if not info.has(c.name): info[c.name] = [float(c.get("speed", 0.0)), float(c.get("dir", 0.0)), 1.0, Moves.core.length(i), int(c.get("loop", 0)) == 1, float(c.get("hit", 0.0)), float(c.get("reach", 0.0))]
+## Long coats, skirts and dresses hang on four bones of their own (dev/import_people.gd, _drape): the front of the cloth is pushed by the leg
+## that swings forward, the back by the one that swings back, and both fall back a little later than the leg
+const HEMS := ["hem_fl", "hem_fr", "hem_bl", "hem_br"]; const HEM := 61
+var drapes := false; var hem_ := [0.0, 0.0, 0.0, 0.0]; var hang_ := []
+func drape(dt: float) -> void:
+	if hang_.is_empty():
+		for h in 2: var r := (sk.get_bone_rest(26 + 4 * h).origin).normalized(); hang_.append([r, atan2(r.z, -r.y), asin(clampf(r.x, -1.0, 1.0))])
+	for h in 2:
+		var d: Vector3 = sk.get_bone_pose_rotation(25 + 4 * h) * (hang_[h][0] as Vector3); var p := wrapf(atan2(d.z, -d.y) - float(hang_[h][1]), -PI, PI); var s := asin(clampf(d.x, -1.0, 1.0)) - float(hang_[h][2])
+		var f := p if p > 0.0 else p * 0.30; var b := p if p < 0.0 else p * lerpf(0.30, 1.0, smoothstep(0.65, 1.25, p)); var g := 1.0 - exp(-dt * 7.0)
+		hem_[h] = maxf(f, lerpf(hem_[h], f, g)); hem_[2 + h] = minf(b, lerpf(hem_[2 + h], b, g)) if p < 0.9 else b; var o := Quaternion(Vector3.BACK, s)
+		sk.set_bone_pose_rotation(HEM + h, Quaternion(Vector3.RIGHT, -float(hem_[h])) * o); sk.set_bone_pose_rotation(HEM + 2 + h, Quaternion(Vector3.RIGHT, -float(hem_[2 + h])) * o)
 static func skeleton(fem: bool) -> Skeleton3D:
 	var s := Skeleton3D.new(); var P: Array = skel.f if fem else skel.m; var n: Array = skel.names
 	var X: Array = Moves.bones.extra; var c := 5 if fem else 2; var at := []; var N := n.size()
@@ -31,6 +43,7 @@ static func skeleton(fem: bool) -> Skeleton3D:
 		if pa >= 0: s.set_bone_parent(i, pa); o -= at[pa]
 		s.set_bone_rest(i, Transform3D(Basis.from_scale(Vector3.ONE * ((1.05 if fem else 1.07) if i == 5 else 1.0)), o))          # heads a touch larger than life: from behind the shoulder they looked small
 	for i in X.size(): var pa := int(X[i][1]); s.set_bone_parent(N + i, pa); s.set_bone_rest(N + i, Transform3D(Basis(), at[N + i] - at[pa]))
+	for i in 4: s.add_bone(HEMS[i]); s.set_bone_parent(N + X.size() + i, 0); s.set_bone_rest(N + X.size() + i, Transform3D(Basis(), at[25 + 4 * (i % 2)] - at[0]))
 	s.reset_bone_poses()
 	for i in 30:          # hands at rest, also on people who never come near
 		var q := 15 * 4 + (i % 15) * 4; var b: int = [35, 11, 36, 12, 13, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46][i % 15]; var r := Quaternion(Moves.bones.q[q], Moves.bones.q[q + 1], Moves.bones.q[q + 2], Moves.bones.q[q + 3]).normalized(); s.set_bone_pose_rotation(b if i < 15 else (b + 9 if b < 33 else b + 14), r if i < 15 else Quaternion(r.x, -r.y, -r.z, r.w))
@@ -42,6 +55,7 @@ static func skin(fem: bool) -> Skin:
 		for i in P.size(): k.add_bind(i, Transform3D(Basis(), -Vector3(P[i][0], P[i][1], P[i][2])))
 		var c := 5 if fem else 2; var X: Array = Moves.bones.extra
 		for i in X.size(): k.add_bind(P.size() + i, Transform3D(Basis(), -Vector3(X[i][c], X[i][c + 1], X[i][c + 2])))
+		for i in 4: var h: Array = P[25 + 4 * (i % 2)]; k.add_bind(P.size() + X.size() + i, Transform3D(Basis(), -Vector3(h[0], h[1], h[2])))
 		_skins[fem] = k
 	return _skins[fem]
 ## look = {parts: [...], col: [skin, hair, top, bot, ext]}; faces = blend shapes for close-ups
@@ -68,7 +82,7 @@ func dress(lk: Dictionary) -> void:
 		if mod and mod.core == null: mod = null
 		if clip and clip != "move": var c := clip; clip = ""; play(c, 0.0)
 	if life: life.said = Vector2(9, 9); life.lid = -1.0; life.base.clear(); life.push.clear()
-	meshes = PeopleLib.compose(parts, fine); var l := maxi(lod, 0); lod = -1; set_lod(l); var ns := ["i_skin", "i_hair", "i_top", "i_bot", "i_ext"]
+	meshes = PeopleLib.compose(parts, fine); drapes = meshes[0].has_meta("skirt"); hang_ = []; var l := maxi(lod, 0); lod = -1; set_lod(l); var ns := ["i_skin", "i_hair", "i_top", "i_bot", "i_ext"]
 	for i in mini(lk.col.size(), 5): if lk.col[i] is Color or str(lk.col[i]) != "": mi.set_instance_shader_parameter(ns[i], Color(lk.col[i]))
 	bear()
 func set_lod(l: int) -> void:
@@ -146,6 +160,7 @@ func halt(c := "lie_back") -> void:
 func pose() -> void:
 	if core: held = false; core.step(k, 0.0, sk)
 	else: ap.advance(0.0)
+	if drapes: drape(1.0)
 ## 0..1 through a clip that is under way
 func along() -> float:
 	if core: return core.time(k) / maxf(core.length(core.clip(k)), 0.01)
@@ -165,6 +180,7 @@ func advance(dt: float, every := 1) -> void:
 	if tick % every: return
 	var d := acc; acc = 0.0; ap.advance(d * pace)
 	if mod: mod.step(d)
+	if drapes: drape(d)
 func _advance(dt: float, every: int) -> void:
 	var frozen := stop_t > 0.0; stop_t -= dt; acc += dt; tick += 1
 	if wounds.size(): _bleed(dt)
@@ -178,6 +194,7 @@ func _advance(dt: float, every: int) -> void:
 	if (firm and stands) != firm_: firm_ = firm and stands; core.put(k, Moves.LOCKS, 1.0 if firm_ else 0.0)
 	if mod: mod.step(d)
 	_palms(); var q: Vector4 = core.step(k, d, sk); strike |= int(q.w)
+	if drapes: drape(d)
 	if stands: off = Vector3(q.x, 0.0, q.y); position.x = q.x; position.z = q.y; rotation = Vector3(0.0, q.z, 0.0)
 	stands = false
 	if fine and (lod == 0 or lod == 3): _alive().step(d)
@@ -186,6 +203,7 @@ func let_go() -> void:
 const WHEEL := ["drive", "wheel", "bike", "bars", "ladder", "m_climb-ladder"]
 const CUP := ["aim", "aimp", "shoot"]
 ## What the fingers do: fists, round the thing that is held, round a steering wheel; otherwise what the clip says. Only near people move every finger
+var grasp := ["", ""]          # what the left and the right hand close round, apart from weapons: names of finger poses
 func _palms() -> void:
 	var l := 0; var r := 0; var up := mod.clip if mod and mod.want > 0.5 else ""
 	if fist > 0.5: l = Moves.palm.fist; r = l
@@ -194,6 +212,8 @@ func _palms() -> void:
 		r = Moves.palm.get(gripping + "_r", 0)
 		if up in CUP: l = Moves.palm.cup
 		elif up in RigMod.HOLDS and mod.ik_on: l = Moves.palm.get(gripping + "_l", 0)
+	if grasp[0] != "" and l == 0: l = Moves.palm.get(grasp[0], 0)
+	if grasp[1] != "" and r == 0: r = Moves.palm.get(grasp[1], 0)
 	if l != palms[0]: palms[0] = l; core.put(k, Moves.LHAND, l)
 	if r != palms[1]: palms[1] = r; core.put(k, Moves.RHAND, r)
 	var f := 1 if lod == 0 or lod == 3 or tick & 15 == 0 else 0
@@ -205,7 +225,7 @@ func bear() -> void:
 	b[Moves.SWAY] = r.randf_range(1.35, 1.85) if f else r.randf_range(0.75, 1.15); b[Moves.NARROW] = r.randf_range(0.016, 0.034) if f else r.randf_range(-0.016, 0.010); b[Moves.CHEST] = r.randf_range(-0.05, 0.03) if f else r.randf_range(-0.05, 0.08); b[Moves.HEAD] = r.randf_range(-0.05, 0.08); b[Moves.SHOULD] = r.randf_range(-0.05, 0.07)
 	b[Moves.SWING] = r.randf_range(0.70, 1.15); b[Moves.ABD] = r.randf_range(-0.09, -0.04) if f else r.randf_range(-0.04, 0.07); b[Moves.ELBOW] = r.randf_range(0.02, 0.24) if f else r.randf_range(-0.04, 0.14)
 	if o: b[Moves.SWAY] = 0.8; b[Moves.NARROW] = -0.018; b[Moves.CHEST] = r.randf_range(0.16, 0.30); b[Moves.HEAD] = r.randf_range(-0.22, -0.08); b[Moves.SHOULD] = 0.12; b[Moves.SWING] = r.randf_range(0.45, 0.7); b[Moves.ELBOW] = r.randf_range(0.15, 0.35)
-	if look.get("kind", "") in ["jude", "wren"]: b[Moves.CHEST] = -0.02; b[Moves.SWING] = 0.95; b[Moves.HEAD] = 0.0
+	if look.get("kind", "") in ["jude", "wren"]: b[Moves.CHEST] = -0.065; b[Moves.SWING] = 0.95; b[Moves.HEAD] = 0.035
 	b[Moves.LIFE] = 4.5 if look.get("kind", "") in ["jude", "wren"] else 1.6
 	for i: int in b: core.put(k, i, b[i])
 func bone(n: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n))

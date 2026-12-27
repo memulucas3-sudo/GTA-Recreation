@@ -367,6 +367,15 @@ for k, t in TOWNS.items():                                  # small places: the 
     for q in ([sg.box(x0 - m, z0 - m, x1 + m, z1 + m)] if k == 'strip' else [cr] + [wedge(a, b).difference(cr) for a, b in zip(t['cuts'], t['cuts'][1:] + [t['cuts'][0] + 360])] if t.get('round') else [cr, sg.Polygon([(x0 - m, z0 - m), (x1 + m, z0 - m), (x1 + 1, z0 + 6), (x0 - 1, z0 + 6)]).difference(cr), sg.Polygon([(x0 - m, z1 + m), (x1 + m, z1 + m), (x1 + 1, z1 - 6), (x0 - 1, z1 - 6)]).difference(cr), sg.Polygon([(x0 - m, z0 - m), (x0 - 1, z0 + 6), (x0 - 1, z1 - 6), (x0 - m, z1 + m)]).difference(cr), sg.Polygon([(x1 + m, z0 - m), (x1 + 1, z0 + 6), (x1 + 1, z1 - 6), (x1 + m, z1 + m)]).difference(cr)]):
         for g in getattr(rest.intersection(q), 'geoms', [rest.intersection(q)]):
             if g.geom_type == 'Polygon' and g.area > 60: block(g)
+def adopt(blocks, first, zone, land, road):                 # where a street curves, the cuts above leave a strip between it and the block: every such strip goes to the block it shares the longest border with
+    lost = zone.intersection(land.buffer(-1.0)).difference(road).difference(so.unary_union([b['poly'] for b in blocks[first:]]).buffer(0.02)); n = 0
+    for g in getattr(lost, 'geoms', [lost]):
+        if g.geom_type != 'Polygon' or g.area < 3 or g.buffer(-0.12).is_empty: continue
+        w = [(b['poly'].intersection(g.buffer(0.15)).area, i) for i, b in enumerate(blocks[first:], first) if b['poly'].distance(g) < 0.1]
+        if not w or max(w)[0] < 0.05: continue
+        b = blocks[max(w)[1]]; u = so.unary_union([b['poly'], g.buffer(0.03, join_style='mitre')]).difference(road).buffer(0); u = max(getattr(u, 'geoms', [u]), key=lambda q: q.area); b['poly'] = u.simplify(0.05); n += 1
+    return n
+print('strips given to their blocks', adopt(blocks, NOLD, so.unary_union([t['zone'] for t in TOWNS.values()]), land, so.unary_union([twn, rural_poly])))
 deg = {}
 for e in edges:
     for nd in (e['a'], e['b']): deg.setdefault(nd, []).append(e['id'])

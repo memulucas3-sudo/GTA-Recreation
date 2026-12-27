@@ -40,7 +40,8 @@ func tick(dt: float) -> void:
 	ang += dt * 0.25; var o := Vector3(sin(ang), 0, cos(ang)); var c := focus + o * dist + Vector3(0, high, 0); var r := Vector3.UP.cross(o).normalized(); var h := Game.ray(focus + Vector3(0, 0.8, 0), c, 1); if h.size(): c = h.position + (focus - c).normalized() * 0.25
 	Game.cam.fov = 48.0; Game.cam.look_at_from_position(c, focus + r * dist * shift * 0.42 + Vector3(0, high * 0.25, 0))
 func end() -> void:
-	focus = Vector3.INF; if Game.cam: Game.cam.cine = false
+	if focus != Vector3.INF and Game.cam: Game.cam.cine = false          # only a shop's own view: the title screen and scenes keep theirs
+	focus = Vector3.INF
 	if demo: Game.traffic.give(demo); demo = null
 	if dress0.size(): P.dress(dress0); dress0 = {}
 # ------------------------------------------------------------------ one screen per kind of shop

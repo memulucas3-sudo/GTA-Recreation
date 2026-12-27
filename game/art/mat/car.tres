@@ -1,8 +1,8 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://shaders/car.gdshader" id="1_6m7fq"]
-[ext_resource type="CompressedTexture2DArray" path="res://art/tex/car_a.png" id="2_rlbvk"]
-[ext_resource type="CompressedTexture2DArray" path="res://art/tex/car_b.png" id="3_ry8gh"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/cars/car_a.ctexarray" id="2_rlbvk"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/cars/car_b.ctexarray" id="3_ry8gh"]
 
 [resource]
 render_priority = 0

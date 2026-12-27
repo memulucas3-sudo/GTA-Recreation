@@ -36,7 +36,11 @@ def cell(x, z):
     k = (int(np.clip((x + HALF) // CELL, 0, NC - 1)), int(np.clip((z + HALF) // CELL, CJ0, CJ0 + NC - 1)))
     if k not in cells: cells[k] = CellOut()
     return cells[k]
-def prop(kind, x, z, yaw=0.0, sc=1.0, y=None, tint=(1, 1, 1), extra=0.0): cell(x, z).props.setdefault(kind, []).append((x, float(H(x, z)) if y is None else y, z, yaw, sc, *tint, extra))
+TWIN = dict(rock_l='rock_m', rock_s='rock_t', rockd='rocke'); SEAT = dict(rock_l=1.5, rock_m=1.5, rock_s=0.6, rock_t=0.6, rockd=1.6, rocke=1.5)
+def prop(kind, x, z, yaw=0.0, sc=1.0, y=None, tint=(1, 1, 1), extra=0.0):
+    if kind in TWIN and math.sin(x * 12.9898 + z * 78.233) > 0: kind = TWIN[kind]                    # every second rock has the other shape
+    if y is None and kind in SEAT: q = SEAT[kind] * sc; h = [float(H(x + a, z + b)) for a, b in ((q, 0), (-q, 0), (0, q), (0, -q))]; y = 0.4 * float(H(x, z)) + 0.6 * min(h)      # and sits in the slope, not on it
+    cell(x, z).props.setdefault(kind, []).append((x, float(H(x, z)) if y is None else y, z, yaw, sc, *tint, extra))
 solid = []                                                  # (polygon) things props must not stand in
 lights = []                                                 # x, z, radius, rgb, strength
 def nrm(x, z): e = 2.0; g = np.stack([-(H(x + e, z) - H(x - e, z)) / (2 * e), np.ones_like(np.asarray(x, float)), -(H(x, z + e) - H(x, z - e)) / (2 * e)], -1); return g / np.linalg.norm(g, axis=-1, keepdims=True)
@@ -98,14 +102,14 @@ def on_road(V, I):
         F = I[best == q]; u, inv = np.unique(F, return_inverse=True); X = V[u]; r, ax, az, vx, vz, s0, L_, ta, tb, hw = S_[q]; dx, dz = X[:, 0] - ax, X[:, 1] - az; s = s0 + dx * vx + dz * vz; sd = np.clip(dz * vx - dx * vz, -24, 24)
         yield X, inv.reshape(-1, 3), int(r), sd, np.clip((s - ta - 0.5) / 6, 0, 1) * np.clip((L_ - tb - 0.5 - s) / 6, 0, 1)
 @late
-def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None, lanes=False):
+def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None, lanes=False, core=None, fade=1.5):      # core: only a border round that patch; its fourth colour falls from 1 to 0 over "fade" metres, and it slopes down to the land
     k = 1 / GM[GL[layer]]; c, s = math.cos(ang), math.sin(ang)
     for V, I in pieces(poly):
         if lanes:
             m = V.mean(0); o = cell(*m)
             for V2, I2, rd, sd, us in on_road(V, I): x, z = V2[:, 0], V2[:, 1]; P = np.column_stack([x, H(x, z) + lift, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, np.column_stack([np.full(len(x), GL[layer] + 16.0 * rd), sd]), np.column_stack([np.full((len(x), 3), shade), us]), I2); o.collide(P, I2)
             continue
-        m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; y = (H(x, z) if hfn is None else hfn(x, z)) + lift; P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1), I)
+        m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; k4 = 1.0 if core is None else 1.0 - np.clip(shapely.distance(core, shapely.points(V)) / fade, 0, 1); y = (H(x, z) if hfn is None else hfn(x, z)) + (lift if core is None else 0.004 + (lift - 0.004) * k4); P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1) if core is None else np.column_stack([np.full((len(x), 3), shade), k4]), I)
         if walk: o.collide(P, I)
 SKIRT = []                                                      # outer edges of the built-up ground; solid where they stand high enough (see city_export)
 @late
@@ -118,6 +122,13 @@ def vwall(P, y0fn, y1fn, layer, shade=1.0, coll=True):
             o.ground.quad((p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1]), N, [(0, (yd - ya) * k), (l * k, (yc - yb) * k), (l * k, 0), (0, 0)], (GL[layer], 0), (shade, shade, shade, 1))
             if coll: o.solid([(p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], yc, q[1]), (p[0], yd, p[1])], N)
 @late
+def quaywall(a, c):
+    """The harbour's edge: rough granite blocks from the quay down to the sea floor, facing the right-hand side of a -> c"""
+    a, c = np.asarray(a, float), np.asarray(c, float); d = (c - a) / max(np.hypot(*(c - a)), 1e-6); N = (-d[1], 0, d[0]); C_ = lattice_cuts(a, c); s = 0.0; k = 1 / 3.2
+    for p, q in zip(C_, C_[1:]):
+        o = cell(*(p + q) / 2); l = np.hypot(*(q - p)); yp, yq = float(H(*p)) + CURB, float(H(*q)) + CURB; P = np.array([(p[0], -7, p[1]), (q[0], -7, q[1]), (q[0], yq, q[1]), (p[0], yp, p[1])], float)
+        o.facade.add(P, N, [(s * k, (yp + 7) * k), ((s + l) * k, (yq + 7) * k), ((s + l) * k, 0), (s * k, 0)], (TX['render_blank'] + 64 * WI['blocks'], 0.31), np.column_stack([np.tile(srgb('#7d7567'), (4, 1)), [0, 0, 0.2, 0.2]]), [(0, 1, 2), (0, 2, 3)]); o.solid([tuple(v) for v in P], N); s += l
+@late
 def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0, rep=False):
     """Oriented decal centred at c, long axis d; subdivided so it hugs the terrain."""
     u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); n = max(1, int(math.ceil(l / split))); c = np.asarray(c, float)
@@ -129,18 +140,15 @@ def decal(kind, c, d, l, w, col=(1, 1, 1), a=1.0, yf=None, lift=0.016, split=6.0
 @late
 def decalV(kind, c, d, l, w, **k):
     """Same but the image's vertical axis runs along d (arrows)."""
-    u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); c = np.asarray(c, float); p = [c - d * l / 2 - s * w / 2, c - d * l / 2 + s * w / 2, c + d * l / 2 + s * w / 2, c + d * l / 2 - s * w / 2]; o = cell(*c); o.decal.quad(*[(q[0], float(H(*q)) + 0.016, q[1]) for q in p], (0, 1, 0), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], (0, 0), (*k.get('col', (0.92, 0.92, 0.9)), k.get('a', 0.85)))
+    u0, v0, u1, v1 = MK[kind]; d = np.asarray(d, float); s = np.array([-d[1], d[0]]); c = np.asarray(c, float); p = [c - d * l / 2 - s * w / 2, c - d * l / 2 + s * w / 2, c + d * l / 2 + s * w / 2, c + d * l / 2 - s * w / 2]; o = cell(*c); f = k.get('yf') or (lambda x, z: float(H(x, z))); o.decal.quad(*[(q[0], f(*q) + 0.016, q[1]) for q in p], (0, 1, 0), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], (0, 0), (*k.get('col', (0.92, 0.92, 0.9)), k.get('a', 0.85)))
 
 # ============================================================ street polygons
 SWALK = {'downtown': 4.4, 'midtown': 3.8, 'oldquay': 3.3, 'beach': 4.4, 'northside': 3.5, 'industrial': 2.8, 'port': 2.2, 'suburb': 2.6, 'mainst': 2.7, 'village': 1.7, 'strip': 2.4, 'close': 2.0, 'oldcity': 2.1, 'villas': 2.0, 'casino': 6.0, 'wells': 3.4, 'ranch': 2.2}
 hw_pts = next(e for e in edges if e['cls'] == 'hwy'); XP = hw_pts['pts']; XL = hw_pts['elev']; XH = LY.CLASS['hwy']['hw']
 ramp = so_ramp = shapely.union_all([sg.LineString(XP[i:i + 2]).buffer(XH + 0.4, cap_style='flat') for i in range(len(XP) - 1) if min(XL[i], XL[i + 1]) < 4.7]).buffer(0.3)
 xshadow = sg.LineString(XP).buffer(XH + 1.2, cap_style='flat')
-old = shapely.union_all([b['poly'].buffer(12) for b in blocks if b['dist'] in ('oldquay', 'industrial', 'port', 'northside', 'mainst', 'village', 'wells', 'ranch', 'villas')])
-R = road.difference(ramp); setts = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 7) for e in edges if e['cls'] == 'st' and LY.district(*e['pts'][len(e['pts']) // 2]) == 'oldquay' and e['a'][0] == e['b'][0]]).buffer(-6.5)
-COBB = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 1.2) for e in NE if not e['rural'] and TOWNS['alder']['core'].buffer(9).contains(sg.Point(e['pts'][len(e['pts']) // 2]))]); setts = shapely.union_all([setts, COBB])
+R = road.difference(ramp)
 if WIN is not None: R = R.intersection(WIN)
-ground(R.intersection(setts), 'setts', lanes=True); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old', lanes=True); ground(R2.difference(old), 'asphalt', lanes=True)
 RB = R.buffer(0.35); shapely.prepare(RB)
 def is_road(x, z): return shapely.contains_xy(RB, x, z)
 for b in blocks:
@@ -155,7 +163,7 @@ for b in blocks:
                 if l < 1e-3: continue
                 m = (a + c) / 2; d = (c - a) / l; out = m + np.array([-d[1], d[0]]) * 0.25
                 if is_road(*out): vwall([a, c], lambda x, z: float(H(x, z)) - 0.12, lambda x, z: float(H(x, z)) + CURB, 'granite', 1.0, False)
-                elif not land.contains(sg.Point(m + np.array([-d[1], d[0]]) * 2.0)): vwall([a, c], lambda x, z: -7.0, lambda x, z: float(H(x, z)) + CURB, 'plaza', 0.62)
+                elif not land.contains(sg.Point(m + np.array([-d[1], d[0]]) * 2.0)): quaywall(a, c)
                 else: vwall([a, c], lambda x, z: float(H(x, z)) - 1.8, lambda x, z: float(H(x, z)) + CURB, 'concrete', 0.8, False); SKIRT.append((a, c))
     rim_ = p.difference(p.buffer(-0.32)); ground(rim_, 'granite', CURB, b['ang']); inner = p.buffer(-sw, join_style='mitre'); walk = p.buffer(-0.32).difference(inner); ground(walk, {'oldquay': 'plaza', 'downtown': 'sidewalk', 'beach': 'plaza', 'mainst': 'plaza', 'close': 'plaza', 'oldcity': 'plaza', 'casino': 'plaza', 'wells': 'concrete', 'ranch': 'concrete'}.get(b['dist'], 'sidewalk'), CURB, b['ang'], {'industrial': 0.94, 'port': 0.94, 'casino': 1.08, 'wells': 1.04}.get(b['dist'], 1.0)); b['inner'] = inner; b['used'] = []
 print('ground', round(time.time() - t0, 1), 's', flush=True)
@@ -177,6 +185,21 @@ for n, L_ in deg.items():
     if isinstance(n, tuple) and len(L_) >= 3 and (n in ONODE or LY.town_at(*nodes[n]) == 'cinder') and (len(big) >= 2 or sum(E[i]['cls'] == 'st' for i in L_) >= 4 and LY.district(*nodes[n]) in ('downtown', 'midtown')): sig[n] = round(float((rng if n in ONODE else rng2).random()) * 40, 1)
 def along(e, s):
     P = e['pts']; d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; s = np.clip(s, 0, d[-1]); i = min(np.searchsorted(d, s, side='right') - 1, len(P) - 2); t = (s - d[i]) / (d[i + 1] - d[i]); v = (P[i + 1] - P[i]) / (d[i + 1] - d[i]); return P[i] + (P[i + 1] - P[i]) * t, v
+def roadway(own):
+    """The roadway of the streets for which own(e) holds, cut straight across where their junctions begin; a junction is theirs when at least half of the width that meets there is. Road works end in a saw cut, never in an arc"""
+    from shapely.ops import substring; S_ = {}, {}; w = {}
+    for e in edges:
+        if e['elev'] is not None: continue
+        o = bool(own(e)); L_ = float(np.hypot(*np.diff(e['pts'], axis=0).T).sum()); t = [trims.get((e['id'], k), 0) if len(deg.get(e[n], ())) > 2 else 0 for k, n in enumerate('ab')]
+        for n in 'ab': q = w.setdefault(e[n], [0.0, 0.0, 0.0]); q[0] += e['hw']; q[1] += e['hw'] * o; q[2] = max(q[2], t['ab'.index(n)])
+        if L_ - sum(t) > 0.5: S_[o][e['id']] = substring(sg.LineString(e['pts']), t[0], L_ - t[1]).buffer(e['hw'] + 6, cap_style='flat')
+    J_ = [sg.Point(*nodes[n]).buffer(q[2] + 6) for n, q in w.items() if len(deg.get(n, ())) > 2 and q[1] >= q[0] * 0.499]
+    return shapely.union_all([*S_[1].values(), shapely.union_all(J_).difference(shapely.union_all([*S_[0].values()]))])
+mid_ = lambda e: e['pts'][len(e['pts']) // 2]
+cobbled = lambda e: bool(e.get('new')) and not e['rural'] and TOWNS['alder']['core'].buffer(9).contains(sg.Point(mid_(e)))
+setts = shapely.union_all([roadway(lambda e: not e.get('new') and e['cls'] == 'st' and LY.district(*mid_(e)) == 'oldquay' and e['a'][0] == e['b'][0]), roadway(cobbled)])
+old = roadway(lambda e: LY.district(*mid_(e)) in ('oldquay', 'industrial', 'port', 'northside', 'mainst', 'village', 'wells', 'ranch', 'villas'))
+ground(R.intersection(setts), 'setts', lanes=True); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old', lanes=True); ground(R2.difference(old), 'asphalt', lanes=True)
 def elen(e): return float(np.hypot(*np.diff(e['pts'], axis=0).T).sum())
 WHITE_, YEL = (0.93, 0.92, 0.88), (0.85, 0.6, 0.12)
 def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
@@ -186,17 +209,19 @@ def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
 xy = cKDTree(XP); 
 def deck(x, z): d_, i = xy.query((x, z)); i0 = max(0, min(i, len(XP) - 2)); a, b_ = XP[i0], XP[i0 + 1]; v = b_ - a; t = float(np.clip(np.dot((x, z) - a, v) / (v @ v), -1, 1)); t = t if t >= 0 or i0 == 0 else t; j = i0 if t >= 0 else i0 - 1; t = t if t >= 0 else 1 + t; j = max(j, 0); c = XP[j] + (XP[j + 1] - XP[j]) * t; return float(H(*c) + XL[j] + (XL[j + 1] - XL[j]) * t)
 MANH = []; rng3 = np.random.default_rng(303)                    # and this one for marks that came later still
+shapely.prepare(rural)
+def rural_y(x, z): return float(H(x, z)) + (0.05 if rural.contains(sg.Point(x, z)) else 0.0)      # the asphalt of a country road lies 5 cm above the land, and so must its paint
 def lane_mid(e, q):
     """The middle of the lane nearest to q metres right of the middle line."""
     c0 = {'st': 1.95, 'lane': 1.9, 'rural': 2.15, 'ramp': 0.0}.get(e['cls']); c0 = [c0] if c0 is not None else [e['med'] + 0.35 + e['lw'] * (i + 0.5) for i in range(2)]; return (1 if q >= 0 else -1) * min(c0, key=lambda c: abs(c - abs(q)))
 for e in TE + NE:
-    L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple) and not e['rural']; rg_ = rng2 if e.get('new') else rng; old_ = COBB.intersects(sg.Point(e['pts'][len(e['pts']) // 2]))      # no paint on old setts
+    L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else rural_y if e['rural'] else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple) and not e['rural']; rg_ = rng2 if e.get('new') else rng; old_ = cobbled(e)      # no paint on old setts
     if e['elev'] is not None: s0, s1 = 0, L_
     if s1 - s0 < 3: continue
     if cl in ('st', 'lane', 'rural') and not old_: stripe(e, -0.1, s0, s1, 0.1, YEL, None if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf); stripe(e, 0.1, s0, s1, 0.1, YEL, (4, 6) if cl == 'rural' else (3, 5) if cl == 'lane' else None, yf)
-    if cl == 'rural': [stripe(e, q * (hw - 0.55), s0, s1, 0.13) for q in (-1, 1)]
-    if cl == 'trunk': [stripe(e, q * (hw - 0.9), s0, s1, 0.16) for q in (-1, 1)]
-    if cl in ('ave', 'trunk'): [stripe(e, q, s0, s1, 0.11, YEL) for q in (-0.13, 0.13)]
+    if cl == 'rural': [stripe(e, q * (hw - 0.55), s0, s1, 0.13, yf=yf) for q in (-1, 1)]
+    if cl == 'trunk': [stripe(e, q * (hw - 0.9), s0, s1, 0.16, yf=yf) for q in (-1, 1)]
+    if cl in ('ave', 'trunk'): [stripe(e, q, s0, s1, 0.11, YEL, None, yf) for q in (-0.13, 0.13)]
     if cl in ('ave', 'blvd', 'hwy', 'trunk'):
         for q in (-1, 1): stripe(e, q * (e['med'] + 0.35 + e['lw']), s0, s1, 0.13, WHITE_, (3, 6), yf)
     if cl in ('hwy',): [stripe(e, q * o_, s0, s1, 0.15, c, None, yf) for q in (-1, 1) for o_, c in ((e['med'] + 0.35, YEL), (hw - 1.1, WHITE_))]
@@ -222,18 +247,31 @@ for e in TE + NE:
             if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8); MANH.append([round(float(p[0] + r_[0] * q), 2), round(float(p[1] + r_[1] * q), 2)])
             elif k < 0.4 and not old_:                       # cracks, most of them already closed with tar
                 j = int(rg_.integers(2)); f_ = (k - 0.16) / 0.24
-                if f_ < 0.22: decalV('crack0', p + r_ * q, v, 4.4, 4.4, a=0.85)
-                elif f_ < 0.40 and cl != 'ave': decal('crack1', p + r_ * lane_mid(e, q), v, 3.6, 2.6, a=0.8)
-                elif f_ < 0.82: decalV('tar%d' % j, p + r_ * q, v, 4.6, 3.1, a=0.95)
+                if f_ < 0.22: decalV('crack0', p + r_ * q, v, 4.4, 4.4, a=0.85, yf=yf)
+                elif f_ < 0.40 and cl != 'ave': decal('crack1', p + r_ * lane_mid(e, q), v, 3.6, 2.6, a=0.8, yf=yf)
+                elif f_ < 0.82: decalV('tar%d' % j, p + r_ * q, v, 4.6, 3.1, a=0.95, yf=yf)
             elif k < 0.72:                                   # oil where engines drip, a dried-up puddle in the gutter
                 j = int(rg_.integers(2)); l_, w_ = rg_.uniform(1.5, 4), rg_.uniform(1.2, 2.4)
-                if j: decal('stain0', p + r_ * lane_mid(e, q), v, l_ * 1.2, min(w_, 1.7), a=0.75)
-                elif abs(q) > hw * 0.4: decal('stain1', p + r_ * np.sign(q) * (hw - w_ * 0.55 - 0.1), v, l_, w_, a=0.8)
-            elif k < 0.86 and urban and not old_: decal('patch', p + r_ * q, v, rg_.uniform(1.8, 5), rg_.uniform(1.4, 2.6), a=0.9)
+                if j: decal('stain0', p + r_ * lane_mid(e, q), v, l_ * 1.2, min(w_, 1.7), a=0.75, yf=yf)
+                elif abs(q) > hw * 0.4: decal('stain1', p + r_ * np.sign(q) * (hw - w_ * 0.55 - 0.1), v, l_, w_, a=0.8, yf=yf)
+            elif k < 0.86 and urban and not old_: decal('patch', p + r_ * q, v, rg_.uniform(1.8, 5), rg_.uniform(1.4, 2.6), a=0.9, yf=yf)
         if urban and cl != 'lane':
             for q in (-1, 1): p, v = along(e, min(ta + 7, L_ / 2)); r_ = np.array([-v[1], v[0]]); decal('drain', p + r_ * q * (hw - 0.4), v, 0.95, 0.7)
 print('markings', round(time.time() - t0, 1), 's  signals', len(sig), flush=True)
 for f_, w_ in (('city_base.py', True), ('city_lots.py', OLDT), ('city_street.py', OLDT), ('city_county.py', COUNTY), ('city_export.py', True)):
     q_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), f_)
+    if f_ == 'city_export.py' and os.environ.get('KEEP'):      # the towns stand: write them from a copy of this process, so that a mistake in the writing part can be put right and tried again without building everything anew
+        import sys, traceback
+        while True:
+            sys.stdout.flush(); pid = os.fork()
+            if pid == 0:
+                try: exec(compile(open(q_).read(), f_, 'exec')); sys.stdout.flush(); os._exit(0)
+                except BaseException: traceback.print_exc(); print('EXPORT FAILED - waiting for a corrected', f_, flush=True); sys.stderr.flush(); os._exit(1)
+            if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0: break
+            was = os.path.getmtime(q_); t_ = time.time()
+            while os.path.getmtime(q_) == was and time.time() - t_ < 2400: time.sleep(1)
+            if os.path.getmtime(q_) == was: raise SystemExit(1)
+            print('once more', flush=True)
+        break
     if f_ == 'city_export.py' and os.environ.get('HOOK'): exec(compile(open(os.environ['HOOK']).read(), 'hook', 'exec'))      # for looking at what the towns came out like without writing anything
     if w_ and os.path.exists(q_): exec(compile(open(q_).read(), f_, 'exec'))

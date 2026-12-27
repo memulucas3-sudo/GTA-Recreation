@@ -18,6 +18,8 @@ if __name__ == '__main__':
     L = [os.path.relpath(p, GAME) for p in glob.glob(GAME + '/**/*.res', recursive=True) if not p.startswith((GAME + '/dev', GAME + '/android')) and open(p, 'rb').read(4) == b'RSCC']; open(TMP + '/list.txt', 'w').write('\n'.join(sorted(L)))
     print(run(['godot', '--headless', '--path', GAME, '-s', 'dev/unpack.gd', '--', TMP + '/list.txt', TMP + '/plain']).strip().split('\n')[-1])
     for p in L: q = TMP + '/game/' + p; os.remove(q); os.rename(TMP + '/plain/' + p, q)          # the copy shares its files with the project: take the link away first
+    if os.path.exists(ROOT + '/build/c/rdo'): say(run(['python3', ROOT + '/tools/pack/textures.py', TMP + '/game', '1.3']).strip().split('\n')[-1])          # a good third smaller, see tools/pack/rdo.cpp
+    else: say('build/c/rdo is missing (tools/pack/rdo.cpp): the textures go in as they are')
     say('plain files ready'); raw = TMP + '/raw.apk'; env = dict(os.environ, GODOT_ANDROID_KEYSTORE_RELEASE_PATH=setting('debug_keystore'), GODOT_ANDROID_KEYSTORE_RELEASE_USER=setting('debug_keystore_user', 'androiddebugkey'), GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=setting('debug_keystore_pass', 'android')); run(['godot', '--headless', '--path', TMP + '/game', '--export-debug' if DEBUG else '--export-release', 'Android', raw], env=env); say('exported', os.path.getsize(raw) >> 20, 'MiB')
     Z = zipfile.ZipFile(raw); N = [i.filename for i in Z.infolist() if i.filename.startswith('assets/') and i.filename.endswith(PACK) and i.compress_type == 0 and i.file_size > 2000]
     with Pool(4) as pool: Q = {n: q for n, *q in pool.imap_unordered(squeeze, [(raw, n) for n in N], chunksize=8)}

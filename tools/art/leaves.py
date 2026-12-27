@@ -127,6 +127,18 @@ def bake(nm):
     c, r, w, h, pw, ph, f = CELLS[nm]; baker.reset(); s = f(); ob = to_blender(s.M, nm); ob.data.materials.append(baker.material()); baker.ortho(pw, ph, (w * 256, h * 256)); baker.ao_dist(0.22); o = {}
     for ch, sm in ((0, 24), (1, 24), (2, 40)): baker.channel(ch); o[ch] = baker.shoot(sm)
     np.savez_compressed(f'{B_}/{nm}.npz', a=o[0].astype('f2'), n=o[1].astype('f2'), m=o[2].astype('f2')); print(nm, len(s.M.f), flush=True)
+def mips(im, cells, path, thr=0.5):
+    """mip chain of the sheet: every level of every cell keeps the share of its area that the leaves cover, so crowns do not thin out with distance"""
+    import struct; from cards import lin, srgb as sr
+    a = im.astype('f4') / 255; L = [im]; cov = [(a[y:y + h, x:x + w, 3] > thr).mean() for y, x, h, w in cells]; c = np.dstack([lin(a[..., :3]), a[..., 3]]); f = 1
+    while c.shape[0] > 1:
+        w_ = np.maximum(c[..., 3:], 0.02); q = lambda t: t.reshape(t.shape[0] // 2, 2, t.shape[1] // 2, 2, -1).mean((1, 3)); w2 = q(w_); c = np.concatenate([q(c[..., :3] * w_) / w2, q(c[..., 3:])], -1); f *= 2; o = c.copy()
+        for (y, x, h, w), cv in zip(cells, cov):
+            if h // f < 2 or w // f < 2 or cv > 0.98: continue
+            t = o[y // f:(y + h) // f, x // f:(x + w) // f, 3]; k = float(np.quantile(t, 1 - min(cv, 0.97))); t *= thr / max(k, 0.06)
+        L.append((np.clip(np.dstack([sr(np.clip(o[..., :3], 0, 1)), np.clip(o[..., 3], 0, 1)]), 0, 1) * 255 + 0.5).astype('u1'))
+    with open(path, 'wb') as g: g.write(struct.pack('<II', im.shape[1], im.shape[0])); [g.write(l.tobytes()) for l in L]
+    print('mips', len(L))
 def pack():
     A = np.zeros((2048, 2048, 4), 'f4'); N = np.zeros((2048, 2048, 4), 'f4'); uv = {}
     for nm, (c, r, w, h, pw, ph, _) in CELLS.items():
@@ -134,7 +146,8 @@ def pack():
         idx = ndi.distance_transform_edt(al < 0.6, return_distances=False, return_indices=True) if nm != 'dense' else None; T = np.clip(1.15 - 0.9 * (1 - ao), 0, 1)
         if idx is not None: alb = alb[tuple(idx)]; nr = nr[tuple(idx)]; ao = ao[tuple(idx)]; T = T[tuple(idx)]
         y, x = r * 256, c * 256; H, W = al.shape; A[y:y + H, x:x + W, :3] = to_srgb(np.clip(alb, 0, 1)); A[y:y + H, x:x + W, 3] = al if nm != 'dense' else 1; N[y:y + H, x:x + W, 0] = nr[..., 0]; N[y:y + H, x:x + W, 1] = nr[..., 2]; N[y:y + H, x:x + W, 2] = T; N[y:y + H, x:x + W, 3] = ao; uv[nm] = [c / 8, r / 8, (c + w) / 8, (r + h) / 8, pw, ph]
-    out = ROOT + '/game/art/tex/'; Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype('u1'), 'RGBA').save(out + 'leaf_a.png'); Image.fromarray((np.clip(N[..., :3], 0, 1) * 255 + 0.5).astype('u1'), 'RGB').save(out + 'leaf_b.png'); json.dump(uv, open(B_ + '/leaf.json', 'w'))
+    import struct; from cards import lin, srgb as sr; im = (np.clip(A, 0, 1) * 255 + 0.5).astype('u1'); R_ = [(r * 256, c * 256, h * 256, w * 256) for (c, r, w, h, *_ ) in CELLS.values()]; mips(im, R_, B_ + '/leaf_a.mip')
+    out = ROOT + '/game/art/tex/'; Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype('u1'), 'RGBA').save(B_ + '/leaf_a.png'); Image.fromarray((np.clip(N[..., :3], 0, 1) * 255 + 0.5).astype('u1'), 'RGB').save(out + 'leaf_b.png'); json.dump(uv, open(B_ + '/leaf.json', 'w'))
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'pack': pack()
     else: [bake(n) for n in (sys.argv[1:] or CELLS)]

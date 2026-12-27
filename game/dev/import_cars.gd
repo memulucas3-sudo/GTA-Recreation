@@ -3,7 +3,7 @@ extends SceneTree
 func _init() -> void:
 	var body := ShaderMaterial.new(); body.shader = load("res://shaders/car.gdshader"); var glass := ShaderMaterial.new(); glass.shader = load("res://shaders/car_glass.gdshader")
 	for n in ["car_a", "car_b"]:
-		if ResourceLoader.exists("res://art/tex/%s.png" % n): body.set_shader_parameter("t" + n[4], load("res://art/tex/%s.png" % n))
+		body.set_shader_parameter("t" + n[4], load("res://art/cars/%s.ctexarray" % n))
 	ResourceSaver.save(body, "res://art/mat/car.tres"); ResourceSaver.save(glass, "res://art/mat/car_glass.tres"); body = load("res://art/mat/car.tres"); glass = load("res://art/mat/car_glass.tres")
 	var src := ProjectSettings.globalize_path("res://").path_join("../build/cars/"); DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/cars")); var lay: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src + "layers.json")) if FileAccess.file_exists(src + "layers.json") else {}; var only := OS.get_cmdline_user_args(); var rep := ""
 	for fn in DirAccess.get_files_at(src):

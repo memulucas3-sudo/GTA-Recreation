@@ -8,7 +8,7 @@ class Bird:
 	var p := Vector3.ZERO; var v := Vector3.ZERO; var yaw := 0.0; var pitch := 0.0; var roll := 0.0; var st := 0; var t := 0.0; var ph := 0.0; var flap := 0.0; var fold := 0.0; var kind := 0; var k := 1.0; var home := Vector3.ZERO; var a := 0.0; var r := 0.0; var h := 0.0; var w := 1.0; var go := Vector3.INF; var late := 0.0; var on := false
 class Bit:
 	var p := Vector3(0, -50, 0); var v := Vector3.ZERO; var e := Vector3.ZERO; var s := Vector3.ZERO; var g := 0.0; var rest := false; var thr := 0.7; var c := 0; var t := 0.0; var k := 0.3; var on := false; var tint := 1.0
-var now := 0.0; var eye := Vector3.ZERO; var me := Vector3.ZERO; var wind := Vector2(0.96, 0.29); var gust := 0.5; var sky_b: Array[Bird] = []; var fl: Array = []; var bits: Array[Bit] = []; var bm: MultiMesh; var lm: MultiMesh; var mm: MultiMesh; var sc := Vector3.INF; var fast: Array = []; var trees := PackedVector3Array(); var lamps := PackedVector3Array(); var holes := PackedVector3Array(); var _t := 0.0; var _tt := 0.0; var _st := 0.0; var _n := 0; var boats: Array = []; var plane: MeshInstance3D; var plane_t := 40.0; var plane_v := Vector3.ZERO; var loud := []
+var downs: Array = []; var now := 0.0; var eye := Vector3.ZERO; var me := Vector3.ZERO; var wind := Vector2(0.96, 0.29); var gust := 0.5; var sky_b: Array[Bird] = []; var fl: Array = []; var bits: Array[Bit] = []; var bm: MultiMesh; var lm: MultiMesh; var mm: MultiMesh; var sc := Vector3.INF; var fast: Array = []; var trees := PackedVector3Array(); var lamps := PackedVector3Array(); var holes := PackedVector3Array(); var _t := 0.0; var _tt := 0.0; var _st := 0.0; var _n := 0; var boats: Array = []; var plane: MeshInstance3D; var plane_t := 40.0; var plane_v := Vector3.ZERO; var loud := []
 func _ready() -> void:
 	bm = _mm(_bird_mesh(), NS + NF, "bird"); lm = _mm(_sheet(), NL, "litter"); (get_child(1) as MultiMeshInstance3D).material_override.set_shader_parameter("tex", load("res://art/tex/drift.png")); var q := QuadMesh.new(); q.size = Vector2.ONE; mm = _mm(q, NM, "mote", true)
 	for i in NS: sky_b.append(Bird.new())
@@ -17,15 +17,20 @@ func _ready() -> void:
 		fl.append({c = Vector3.INF, birds = L, i = -1, away = 0.0, next = 0.0})
 	for i in NL: var b := Bit.new(); b.thr = randf_range(0.45, 0.95); bits.append(b)
 	for p in Game.nav.g.places.get("manholes", []): if hash(Vector2(p[0], p[1])) % 4 == 0: holes.append(Vector3(p[0], Game.world.height(p[0], p[1]) + 0.03, p[1]))
+	downs = DOWN.duplicate()
+	for pl: Dictionary in Game.nav.all_():            # out in the county: pigeons in the squares, crows on the farms, gulls on the cliffs
+		var c: Vector3 = pl.pos; if not County.outside(c.x, c.z) or not (pl.kind in ["sight", "farm", "lookout", "light"]): continue
+		var wet: bool = Game.world.height(c.x + 160.0, c.z) < 0.5 or Game.world.height(c.x - 160.0, c.z) < 0.5 or Game.world.height(c.x, c.z + 160.0) < 0.5 or Game.world.height(c.x, c.z - 160.0) < 0.5
+		downs.append([c + Vector3(sin(pl.yaw), 0, cos(pl.yaw)) * 7.0, 15.0, 0 if wet else (1 if Nav.district(c) != "" else 2)])
 	_fleet()
 func _mm(mesh: Mesh, n: int, sh: String, colours := false) -> MultiMesh:
-	var k := MultiMesh.new(); k.transform_format = MultiMesh.TRANSFORM_3D; k.use_custom_data = not colours; k.use_colors = colours; k.mesh = mesh; k.instance_count = n; var big := AABB(Vector3(-2500, -100, -2500), Vector3(5000, 700, 5000)); k.custom_aabb = big; var i := MultiMeshInstance3D.new(); i.multimesh = k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % sh); i.material_override = m; i.custom_aabb = big; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; add_child(i); return k
+	var k := MultiMesh.new(); k.transform_format = MultiMesh.TRANSFORM_3D; k.use_custom_data = not colours; k.use_colors = colours; k.mesh = mesh; k.instance_count = n; var big := AABB(Vector3(-2600, -100, -5400), Vector3(8000, 900, 8000)); k.custom_aabb = big; var i := MultiMeshInstance3D.new(); i.multimesh = k; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % sh); i.material_override = m; i.custom_aabb = big; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; add_child(i); return k
 ## A shot, a blast or a crash: birds within reach go up
 func noise(at: Vector3, r: float) -> void: loud = [at, r, now + 0.4]
 func _process(dt: float) -> void:
 	if Game.player == null or Game.world == null: return
 	dt = minf(dt, 0.1); now += dt; eye = Game.cam_pos(); me = Game.player.global_position; _t -= dt; _tt -= dt
-	gust = clampf(0.50 + 0.26 * sin(now * 0.13) + 0.20 * sin(now * 0.37 + 1.3) + 0.10 * sin(now * 0.91) + Game.sky.rain * 0.45, 0.05, 1.5); RenderingServer.global_shader_parameter_set("g_wind", Vector4(1.0, 0.3, 0.28 + gust * 0.5, 0.0))
+	gust = clampf(0.50 + 0.26 * sin(now * 0.13) + 0.20 * sin(now * 0.37 + 1.3) + 0.10 * sin(now * 0.91) + Game.sky.rain * 0.45 + Game.sky.blow * 0.6, 0.05, 1.6); RenderingServer.global_shader_parameter_set("g_wind", Vector4(1.0, 0.3, 0.28 + gust * 0.5, 0.0))
 	if _t <= 0.0:
 		_t = 0.12; fast.clear()
 		for v in Vehicle.live: if v.mode != Vehicle.OFF and absf(v.speed) > 4.0 and v.cam_d < 60.0: fast.append([v.global_position, v.global_basis.z * v.speed])
@@ -61,18 +66,18 @@ func _birds(dt: float) -> void:
 			_put(n, b); n += 1
 		if scared and now > F.away: F.away = now + 6.0; if Game.audio: Game.audio.at("flutter", F.c)
 func _new_sky() -> void:
-	var d := Nav.district(me); var gulls: bool = d in ["port", "beach", "oldquay"] or Game.world.height(me.x + 120.0, me.z) < 0.0 or Game.world.height(me.x, me.z + 160.0) < 0.0; var kind := 0 if gulls else (2 if d in ["suburb", ""] else 1); var a := randf() * TAU; var q := me + Vector3(cos(a), 0, sin(a)) * randf_range(50.0, 110.0); sc = Vector3(q.x, maxf(Game.world.height(q.x, q.z), 0.0) + (24.0 if kind == 0 else 30.0), q.z)
+	var d := Nav.district(me); var gulls: bool = d in ["port", "beach", "oldquay", "mainst"] or Game.world.height(me.x + 120.0, me.z) < 0.0 or Game.world.height(me.x, me.z + 160.0) < 0.0; var kind := 0 if gulls else (2 if d in ["suburb", "", "villas", "wells", "ranch", "strip", "village"] else 1); var a := randf() * TAU; var q := me + Vector3(cos(a), 0, sin(a)) * randf_range(50.0, 110.0); sc = Vector3(q.x, maxf(Game.world.height(q.x, q.z), 0.0) + (24.0 if kind == 0 else 30.0), q.z)
 	for i in NS: var b := sky_b[i]; b.kind = kind; b.k = [1.15, 0.72, 0.9][kind] * randf_range(0.9, 1.1); b.on = i < [NS, NS, 5][kind]; b.a = randf() * TAU if kind != 1 else 1.0 + i * 0.045 * (1 + i % 3); b.r = randf_range(16.0, 62.0) if kind != 1 else 44.0 + (i % 4) * 1.6; b.h = randf_range(-7.0, 20.0) if kind != 1 else 6.0 + (i % 3) * 1.2; b.w = [randf_range(5.5, 8.5) * (1 if i % 3 else -1), 11.0, randf_range(6.0, 9.0)][kind] / b.r; b.ph = randf() * TAU
 func _new_flock(F: Dictionary) -> void:
 	F.c = Vector3.INF; var best := -1; var bd := 1e9
-	for i in DOWN.size():
-		var d: float = DOWN[i][0].distance_to(me); if d > 105.0 or d >= bd or fl.any(func(q): return q.i == i) or (d < 34.0 and Game.crowd and Game.crowd._seen(DOWN[i][0])): continue
+	for i in downs.size():
+		var d: float = downs[i][0].distance_to(me); if d > 105.0 or d >= bd or fl.any(func(q): return q.i == i) or (d < 34.0 and Game.crowd and Game.crowd._seen(downs[i][0])): continue
 		best = i; bd = d
 	F.i = best
 	if best < 0:
 		for b: Bird in F.birds: b.on = false
 		return
-	var D: Array = DOWN[best]; var a := randf() * TAU; var c: Vector3 = D[0] + Vector3(cos(a), 0, sin(a)) * float(D[1]) * sqrt(randf()) * 0.8; var h: Dictionary = Game.ray(c + Vector3(0, 4, 0), c - Vector3(0, 3, 0), 1) if Game.world.has_ground(c) else {}
+	var D: Array = downs[best]; var a := randf() * TAU; var c: Vector3 = D[0] + Vector3(cos(a), 0, sin(a)) * float(D[1]) * sqrt(randf()) * 0.8; var h: Dictionary = Game.ray(c + Vector3(0, 4, 0), c - Vector3(0, 3, 0), 1) if Game.world.has_ground(c) else {}
 	if h.is_empty() or absf(h.position.y - c.y) > 1.6:                     # no floor there yet: try again in a moment
 		F.i = -1; for b: Bird in F.birds: b.on = false
 		return
@@ -140,7 +145,7 @@ func _litter(dt: float) -> void:
 	_n += 1
 ## Puts a scrap on the pavement near by, or a leaf into the crown of a tree
 func _drop(b: Bit, first: bool) -> void:
-	var d := Nav.district(me); var leaf := randf() < ({"suburb": 0.92, "midtown": 0.45, "oldquay": 0.4, "beach": 0.2, "port": 0.12, "industrial": 0.2, "": 1.0}.get(d, 0.35) as float) and trees.size() > 0
+	var d := Nav.district(me); var leaf := randf() < ({"suburb": 0.92, "midtown": 0.45, "oldquay": 0.4, "beach": 0.2, "port": 0.12, "industrial": 0.2, "": 1.0, "villas": 0.9, "village": 0.7, "close": 0.8, "casino": 0.05, "wells": 0.1, "ranch": 0.1, "strip": 0.2}.get(d, 0.35) as float) and trees.size() > 0
 	if leaf: var t := trees[randi() % trees.size()]; b.c = [4, 5, 6][(int(t.x) + randi() % 2) % 3]; b.k = randf_range(0.13, 0.20); b.p = t + Vector3(randfn(0, 1.5), randf_range(3.0, 5.2), randfn(0, 1.5)); b.v = Vector3.ZERO; b.rest = false; b.s = Vector3(randfn(0, 3), randfn(0, 2), randfn(0, 3)); b.g = Game.world.height(b.p.x, b.p.z)
 	else:
 		var W: PackedInt32Array = Game.nav.walks_in(me, 5.0 if first else 24.0, 44.0); if W.is_empty(): b.on = false; return
@@ -158,14 +163,14 @@ func _steam(dt: float) -> void:
 		Game.fx.emit(p + Vector3(randfn(0, 0.12), 0.05, randfn(0, 0.12)), Vector3(wind.x * gust * 0.5 + randfn(0, 0.1), randf_range(0.65, 1.0), wind.y * gust * 0.5 + randfn(0, 0.1)), randf_range(2.4, 3.6), 0.30, randf_range(1.5, 2.3), randi() % 3, Fx.SMOKE, Color(0.80, 0.82, 0.86, 0.13), 1.0, 0.25, 0.0, randfn(0, 0.5))
 func _motes() -> void:
 	var dark: float = smoothstep(0.55, 0.9, Game.sky.night); mm.visible_instance_count = NM if dark > 0.0 else 0; if dark <= 0.0: return
-	var green := trees.size() > 3 and Nav.district(me) in ["suburb", "midtown", ""]
+	var green := trees.size() > 3 and Nav.district(me) in ["suburb", "midtown", "", "villas", "village"]
 	for i in NM:
 		var s := float(i) * 1.37; var p := Vector3(0, -60, 0); var c := Color(0, 0, 0, 0); var z := 0.02
 		if i < 18 and lamps.size() > i / 6: var L := lamps[i / 6]; p = L + Vector3(sin(now * (2.1 + s * 0.13) + s) * (0.25 + 0.05 * (i % 6)), -0.12 + 0.22 * sin(now * (3.3 + s * 0.1) + s * 2.0), cos(now * (2.6 + s * 0.09) + s * 1.7) * (0.25 + 0.06 * (i % 5))); c = Color(1.0, 0.85, 0.6, 0.55 * dark); z = 0.035
 		elif i >= 18 and green and Game.sky.rain < 0.1: var t := trees[(i * 7) % trees.size()]; p = t + Vector3(sin(now * 0.31 + s * 3.0) * 3.0, 0.9 + 0.5 * sin(now * 0.7 + s), cos(now * 0.27 + s * 2.0) * 3.0); c = Color(0.65, 1.0, 0.18, 0.9 * dark * smoothstep(0.35, 0.8, sin(now * 1.6 + s * 5.0))); z = 0.07
 		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * z), p)); mm.set_instance_color(i, c)
 # ------------------------------------------------------------------ boats and airliners
-const LOOPS := [["sail", -136.0, 1250.0, 300.0, 130.0, 0.0], ["sail", 250.0, 1210.0, 260.0, 110.0, 2.1], ["sail", -520.0, 1120.0, 240.0, 120.0, 4.0], ["sail", -1330.0, 60.0, 110.0, 400.0, 1.0], ["sail", 760.0, 1290.0, 240.0, 120.0, 5.2], ["ferry", -500.0, 1330.0, 900.0, 90.0, 0.6]]
+const LOOPS := [["sail", -136.0, 1250.0, 300.0, 130.0, 0.0], ["sail", 250.0, 1210.0, 260.0, 110.0, 2.1], ["sail", -520.0, 1120.0, 240.0, 120.0, 4.0], ["sail", -1330.0, 60.0, 110.0, 400.0, 1.0], ["sail", 760.0, 1290.0, 240.0, 120.0, 5.2], ["sail", 2900.0, 1010.0, 330.0, 130.0, 1.3], ["sail", 2380.0, 1180.0, 280.0, 130.0, 4.4], ["ferry", -500.0, 1330.0, 900.0, 90.0, 0.6]]
 func _fleet() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sail.gdshader"); var M := {"sail": [_sailboat(Color("#e9e6dc")), _sailboat(Color("#1d3b52"))], "ferry": [_ferry()]}
 	for i in LOOPS.size(): var L: Array = LOOPS[i]; var m := _node(M[L[0]][i % M[L[0]].size()], sm); boats.append([m, L, L[5]])

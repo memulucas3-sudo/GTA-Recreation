@@ -15,7 +15,7 @@ class Asset:
             elif on and t[0].lstrip('-').isdigit():
                 if len(t) == 1: v = int(t[0]); I.append((v, v, v)); Wt.append((1, 0, 0)); D.append((0, 0, 0))
                 elif len(t) >= 9: I.append(tuple(int(x) for x in t[:3])); Wt.append(tuple(float(x) for x in t[3:6])); D.append(tuple(float(x) for x in t[6:9]))
-            elif on: on = False
+            elif on and I: on = False
         s.I, s.Wt, s.D, s.sc = np.array(I), np.array(Wt), np.array(D), sc; V, T, F, G, g = [], [], [], [], 0; gn = {}
         for l in open(os.path.join(s.dir, obj), errors='ignore'):
             t = l.split()

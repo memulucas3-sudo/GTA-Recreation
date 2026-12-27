@@ -15,7 +15,8 @@ func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk); rig.sk.reset_bone_poses()
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk"); remove_meta("sore")
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; brolly = ["brolly", "brolly", "brolly_b", "brolly_r", "brolly_g", "", "", ""][r.randi() % (6 if lk.old else 8)]; if thing_n and is_instance_valid(thing_n): thing_n.queue_free()
+	thing_n = null; thing = ""; rig.grasp = ["", ""]; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk"); remove_meta("sore")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; solid(); rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
@@ -23,6 +24,29 @@ func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 ## Becomes solid again two physics steps after being put somewhere: a body that is moved while solid strikes everything near it with the speed of the jump
 func solid() -> void: cs.disabled = true; solid_in = 3
 var solid_in := 0
+## What the hands hold follows what somebody does: a telephone, a cup, a cigarette, and an umbrella as soon as it rains
+var thing := ""; var thing_n: BoneAttachment3D; var brolly := ""; var _tt := 0.0
+func _things(dt: float, d: float) -> void:
+	_tt -= dt
+	if _tt > 0.0: return
+	_tt = 0.25; var want_ := ""
+	if d < 46.0 and gun == "" and state in [WALK, GOTO, WAIT, STAND, TALK, SIT]:
+		var c_ := rig.clip if state == SIT else act
+		if c_ in ["phone", "text", "smoke", "drink", "sit_phone"]: want_ = c_
+		elif state != SIT and wet() and brolly: want_ = brolly
+	if want_ == "phone" and rig.mod and rig.mod.clip == "m_idle-talkingphone": want_ = rig.mod.clip
+	if want_ == thing: return
+	if thing_n and is_instance_valid(thing_n):
+		if state in [FLEE, COWER, FIGHT, DOWN, DEAD, SURRENDER] and thing != "": _spill()
+		else: thing_n.queue_free()
+	thing_n = null; thing = want_; rig.grasp = ["", ""]
+	if want_ != "": thing_n = Game.arms.give(rig, want_)
+## Whoever gets a fright lets go of it: it falls, tips over and stays there for a while
+func _spill() -> void:
+	var o: Node3D = thing_n.get_child(0); var T := o.global_transform; thing_n.remove_child(o); thing_n.queue_free(); Game.world.add_child(o); o.global_transform = T; o.reset_physics_interpolation(); var big := thing.begins_with("brolly"); var y := ground + (0.40 if big else 0.02); var q := Quaternion(Vector3(cos(yaw), 0, -sin(yaw)), 1.9 if big else 1.4) * T.basis.orthonormalized().get_rotation_quaternion(); var p1 := Vector3(T.origin.x + vel.x * 0.2, y, T.origin.z + vel.z * 0.2)
+	var tw := o.create_tween(); tw.set_parallel(); tw.tween_property(o, "global_position", p1, 0.55 if big else 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN); tw.tween_property(o, "quaternion", q, 0.6 if big else 0.42); tw.set_parallel(false); tw.tween_interval(14.0); tw.tween_callback(o.queue_free)
+## Out in the rain
+func wet() -> bool: return Game.sky.rain > 0.2 and room < 0 and not snug
 func retire() -> void: visible = false; process_mode = Node.PROCESS_MODE_DISABLED; cs.disabled = true; solid_in = 0; state = STAND; position.y = -400
 func sit(b: Transform3D) -> void:
 	state = SIT; var side := (randf() - 0.5) * 0.7; global_position = b * Vector3(side, 0, 0.05); yaw = atan2(b.basis.z.x, b.basis.z.z); want = yaw; rotation.y = yaw; ground = global_position.y; rig.play(["sit", "sit_b", "sit_phone"][randi() % 3], 0.0); reset_physics_interpolation()
@@ -153,7 +177,7 @@ func _motion(dt: float) -> void:
 	var t1 := mo_t + dt; var h := Rig.hit_at(mo) if striking else 99.0; var d := rig.way_step(mo, mo_t, t1, yaw)
 	if striking and mo_t < h: d += Vector3(sin(yaw), 0, cos(yaw)) * mo_w * dt; yaw = lerp_angle(yaw, want, 1.0 - exp(-14.0 * dt))
 	else: want = yaw
-	d = Brawl.room(self, mark if striking else (foe if foe is Node3D else null), d, mo)
+	d = Brawl.room(self, mark if striking else (foe if is_instance_valid(foe) and foe is Node3D else null), d, mo)
 	if d.length_squared() > 1e-8:
 		_shove(d); gt -= dt
 		if gt <= 0.0: gt = 0.07; _ground()
@@ -180,7 +204,7 @@ func _down(dt: float) -> void:
 		"lie", "crawl":
 			lie_t -= dt
 			if act == "crawl":
-				var P: Node3D = foe if foe is Node3D and is_instance_valid(foe) else Game.player; var w := global_position - P.global_position; want = atan2(w.x, w.z); yaw = rotate_toward(yaw, want, 0.7 * dt); rotation.y = yaw; _shove(Vector3(sin(yaw), 0, cos(yaw)) * 0.40 * dt); gt -= dt
+				var P: Node3D = foe if is_instance_valid(foe) and foe is Node3D else Game.player; var w := global_position - P.global_position; want = atan2(w.x, w.z); yaw = rotate_toward(yaw, want, 0.7 * dt); rotation.y = yaw; _shove(Vector3(sin(yaw), 0, cos(yaw)) * 0.40 * dt); gt -= dt
 				if gt <= 0.0: gt = 0.12; _ground()
 				global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-10.0 * dt))
 				if Game.fx and rig.wounds.size() and (drip_at == Vector3.INF or drip_at.distance_to(global_position) > 0.34): drip_at = global_position; Game.fx.smear(global_position, yaw)
@@ -205,7 +229,7 @@ func _move(dt: float) -> void:
 	var sp := 0.0; core = rig.core != null and dist < 90.0; wish = Vector3.ZERO
 	match state:
 		WALK:
-			if b >= 0 and (_steer(to, gait, dt) < 0.55 or a >= 0 and a != b and (Game.nav.g.walk[b] - Game.nav.g.walk[a]).dot(to - global_position) < 0.0):
+			if b >= 0 and (_steer(to, gait * (1.32 if brolly == "" and wet() else 1.0), dt) < 0.55 or a >= 0 and a != b and (Game.nav.g.walk[b] - Game.nav.g.walk[a]).dot(to - global_position) < 0.0):
 				_next()
 				if phase >= 0 and not _may_cross(): state = WAIT
 		WAIT:
@@ -394,7 +418,7 @@ func drop_gun() -> void:
 # ------------------------------------------------------------------ animation
 func _process(dt: float) -> void:
 	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.near(e); return
-	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.near(d)
+	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.near(d); _things(dt, d)
 	if core and mo == "" and _easy(): _stroll()
 	elif state not in [DOWN, DEAD, RIDE, SCENE, SIT] and mo == "":
 		var v := Vector2(vel.x, vel.z).length()
@@ -432,5 +456,6 @@ func _stroll() -> void:
 	if v < 1.7: st = Moves.GUT if gutshot else (Moves.HURT if hurting() else (Moves.DRUNK if walk_clip == "walk_drunk" else (Moves.OLD if look.old else Moves.MEN)))          # how somebody walks who has been hit, has drunk or is old
 	rig.roam(st | (Moves.SIDE if state in [FIGHT, SHOOT] else 0))
 	if state == FIGHT: rig.upper().play("fight" if gun == "" else "bat_ready", 0.2, false)
-	elif act in HANDS and state in [WALK, GOTO, STAND, TALK]: rig.upper().play(act, 0.35, false)
-	elif rig.mod and (rig.mod.clip in ["fight", "bat_ready"] or rig.mod.clip in HANDS): rig.mod.stop(0.3)
+	elif act in HANDS and state in [WALK, GOTO, STAND, TALK]: rig.upper().play("m_idle-talkingphone" if act == "phone" and state in [STAND, TALK] and brave > 0.35 else act, 0.35, false)
+	elif thing.begins_with("brolly"): rig.upper().pose("drink", -0.835, 0.35, false)
+	elif rig.mod and (rig.mod.clip in ["fight", "bat_ready", "m_idle-talkingphone"] or rig.mod.clip in HANDS): rig.mod.stop(0.3)

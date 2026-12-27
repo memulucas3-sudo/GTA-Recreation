@@ -2,7 +2,7 @@ extends SceneTree
 ## build/props/*.bin -> res://art/props/*.res with three detail levels. Args: optional kind names, "plants" for the vegetation folder.
 func _init() -> void:
 	var mats := {trim = load("res://art/mat/trim.tres"), atlas = load("res://art/mat/atlas.tres"), chain = load("res://art/mat/chain.tres")}
-	for k in ["leaf", "bark"]:
+	for k in ["leaf", "bark", "ground"]:
 		if ResourceLoader.exists("res://art/mat/%s.tres" % k): mats[k] = load("res://art/mat/%s.tres" % k)
 	var set_ := OS.get_environment("SET") if OS.has_environment("SET") else "props"; if set_ == "arms": mats.trim = load("res://art/mat/held.tres")
 	var src := ProjectSettings.globalize_path("res://").path_join("../build/%s/" % set_); var dst := "res://art/%s/" % set_; DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dst)); var only := OS.get_cmdline_user_args(); var t0 := Time.get_ticks_msec(); var rep := ""

@@ -1,7 +1,7 @@
 """Aldermoor's landmarks: the city wall with its gates and towers, the market place, the minster and its close. Original designs."""
 from specials2 import *
 import layout as LY
-BLANK = TX['render_blank']; LANC = TX['stone_lancet']; ASH = (WI['ashlar'], srgb('#8d8678')); STN = (WI['stone'], srgb('#7b7466')); PALE = (WI['ashlar'], srgb('#979082'))
+BLANK = TX['render_blank']; LANC = TX['stone_lancet']; ASH = (WI['ashlar'], srgb('#8d8678')); STN = (WI['blocks'], srgb('#8b8270')); PALE = (WI['ashlar'], srgb('#979082'))
 KS = Mat('#7d7668', 0.88, 0, 'stone'); KSL = Mat('#8f897b', 0.86, 0, 'stone'); KSD = Mat('#605a4e', 0.9, 0, 'stone'); LEAD = Mat('#5c6468', 0.62, 0, 'galv'); OAKD = Mat('#3a2a1c', 0.8, 0, 'planks'); IRN = Mat('#1d1f20', 0.5, 0, 'paintworn'); DARK = Mat('#0b0c0d', 0.7); SLT = Mat('#474c50', 0.82, 0, 'shingle')
 LAMPG = Mat('#ffd9a0', 0.4, 0, 'smooth', 1)
 def V3(p, y): return np.array([p[0], y, p[1]])
@@ -176,7 +176,7 @@ def market(cell, H, hy, b, K, prop, poi, lights, ground, oc, r, curb):
     for k in range(40):
         p = np.array([r.uniform(op.bounds[0], op.bounds[2]), r.uniform(op.bounds[1], op.bounds[3])]); kd = ['bench', 'planter', 'bin', 'crate_fruit', 'barrelw', 'crate', 'potplant', 'bollards', 'cafe'][k % 9]
         if op.buffer(-3.2).contains(sg.Point(p)): oc.put(kd, p, (rt, up)[k % 2], 0.9, 1.0, CANVAS_[r.integers(4)] if kd == 'cafe' else (1, 1, 1), 0 if kd == 'cafe' else int(r.integers(4)))
-    for t in np.linspace(-9, 9, 9): e = np.array(shapely.ops.nearest_points(op.exterior, sg.Point(at(t, 60)))[0].coords[0]); p = at(t, float((e - c) @ up) - 1.2); op.buffer(0.2).contains(sg.Point(p)) and oc.put('bollard', p, up, 0.3)
+    for t in np.linspace(-9, 9, 9): e = np.array(shapely.ops.nearest_points(op.exterior, sg.Point(at(t, 60)))[0].coords[0]); p = at(t, float((e - c) @ up) - 1.2); op.buffer(0.2).contains(sg.Point(p)) and oc.put('bollard_old', p, up, 0.3)
 CANVAS_ = [CANVAS[i] for i in (0, 1, 3, 4)]
 def market_hall(o, pos, y, yaw, lights):
     """The old corn hall: an open floor on oak posts, a timber-framed room above, a steep roof with a clock turret"""

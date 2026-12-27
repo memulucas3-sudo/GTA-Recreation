@@ -43,6 +43,12 @@ void fragment() {
 		else if (flag > 7.5) em = base * mix(0.75, 3.6, g_night) * (0.72 + 0.28 * sin(g_clock * 9.0 + lp.x * 1.3 + lp.y * 0.7) * sin(g_clock * 5.3 + lp.y * 0.9));      // flames
 		else em = base * mix(0.9, 3.2, g_night);
 	}
+	if (flag > 8.5) {      // still water in a basin: ripples, a net of light on the floor, the street on its surface; lit from below at night
+		vec2 q = wp.xz; float t = g_clock; vec2 n1 = texture(g_noise, q * 0.19 + vec2(t * 0.019, t * 0.012)).rg - 0.5, n2 = texture(g_noise, q * 0.53 + vec2(-t * 0.027, t * 0.021)).gb - 0.5; vec3 Vw = (INV_VIEW_MATRIX * vec4(V, 0.0)).xyz; float nearby = 1.0 - smoothstep(12.0, 60.0, length(VERTEX));
+		vec3 nw = normalize(vec3((n1.x + n2.x * 0.7) * 0.34 * mix(0.35, 1.0, nearby), 1.0, (n1.y + n2.y * 0.7) * 0.34 * mix(0.35, 1.0, nearby))); vec2 b = q + Vw.xz / max(-Vw.y, 0.25) * 0.75 + nw.xz * 0.8; float a1 = texture(g_noise, b * 0.115 + vec2(t * 0.016, 0.0)).r, a2 = texture(g_noise, b * 0.137 - vec2(0.0, t * 0.018)).g; float net = pow(1.0 - min(abs(a1 - a2) * 5.5, 1.0), 3.0) * nearby;
+		vec2 tl = abs(fract(b * 3.0) - 0.5); float lines = smoothstep(0.43, 0.49, max(tl.x, tl.y)) * nearby * nearby; alb = base * (0.64 + 0.78 * net) * (1.0 - 0.30 * lines) + vec3(0.02, 0.05, 0.05) * net; r = 0.07; m = 0.0; NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz); vec3 rv = reflect(Vw, nw); rv.y = abs(rv.y) + 0.01; float fr = 0.03 + 0.97 * pow(1.0 - clamp(-dot(Vw, nw), 0.0, 1.0), 5.0);
+		em = alb * L.rgb * g_night * 0.5 + base * vec3(0.9, 1.05, 1.0) * (0.55 + 0.9 * net) * g_night * 0.85 + street_env(normalize(rv), wp, L.a, 1.2) * min(fr * 1.6 + 0.02, 0.92);
+	}
 	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.42; AO = ao * B.w * mix(0.52, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
 	if (m > 0.3) { vec3 Rw = (INV_VIEW_MATRIX * vec4(reflect(V, NORMAL), 0.0)).xyz; RADIANCE = vec4(street_env(normalize(Rw), wp, L.a, r * 6.5) * mix(0.6, 1.0, L.a), 1.0); } else SHEEN(L.a)
 }

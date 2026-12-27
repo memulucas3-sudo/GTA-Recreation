@@ -21,7 +21,7 @@ func line(p: PackedVector3Array, grip := 8.5, top_ := 60.0, wide := false, reach
 	for e in range(path.size() - 2, -1, -1): vmax[e] = minf(vmax[e], sqrt(vmax[e + 1] * vmax[e + 1] + 2.0 * 6.0 * (cum[e + 1] - cum[e])))
 	return self
 ## How far the middle of a car may stray to the left and right of each lane: [left, right] per road class (blvd, ave, st, lane, rural, hwy, ramp) and lane
-const ROOM := [[[0.8, 4.6], [4.4, 1.3]], [[4.4, 4.0], [7.8, 0.7]], [[3.7, 0.6]], [[3.6, 0.7]], [[4.0, 1.1]], [[1.0, 5.0], [4.7, 1.4]], [[2.0, 2.0]]]
+const ROOM := [[[0.8, 4.6], [4.4, 1.3]], [[4.4, 4.0], [7.8, 0.7]], [[3.7, 0.6]], [[3.6, 0.7]], [[4.0, 1.1]], [[1.0, 5.0], [4.7, 1.4]], [[2.0, 2.0]], [[1.2, 4.9], [4.7, 1.6]]]
 func _width() -> void:
 	var N := Game.nav; var g: CityGraph = N.g; var n := path.size(); var D := PackedVector3Array(); var on := PackedByteArray(); on.resize(n)
 	for e in n:

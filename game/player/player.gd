@@ -28,7 +28,10 @@ func fade(on: bool) -> void:
 	faded = on; rig.ghost(on)
 	if gun_node: gun_node.visible = not on
 func warp(p: Vector3, y := 0.0) -> void:
-	if not cs.disabled: solid()
+	if state == CLIMB or state == SWIM:                            # off the ladder, out of the water: whoever is put somewhere else starts on his feet
+		rungs = []; state = FOOT; act = ""; act_t = 0.0; climb_go = 0.0; rig.position = Vector3.ZERO; solid()
+		if rig.core: rig.state(Vector3.ZERO, y); rig.roam(Moves.MEN, 0.0)
+	elif not cs.disabled: solid()
 	global_position = p; velocity = Vector3.ZERO; yaw = y; want = y; rotation.y = y; ground = p.y; reset_physics_interpolation(); _aim_cam(y, p)
 func _aim_cam(y: float, p: Vector3) -> void: if cam: cam.yaw = y; cam.at = p + Vector3(0, 1.5, 0)
 func _physics_process(dt: float) -> void:
@@ -258,8 +261,8 @@ func _swim(dt: float, dir: Vector3, mag: float) -> void:
 	var tv := dir * (1.6 if not input.is_down("run") else 2.4); velocity = velocity.lerp(Vector3(tv.x, (-0.42 - global_position.y) * 3.0, tv.z), 1.0 - exp(-3.0 * dt)); speed = Vector2(velocity.x, velocity.z).length(); wet = 1.0; feet.drift(dt); air = 0; fall_v = 0
 	if mag > 0.05: want = atan2(dir.x, dir.z); yaw = lerp_angle(yaw, want, 1.0 - exp(-4.0 * dt)); rotation.y = yaw
 	var core := rig.core != null; hop = ""
-	if speed > 0.5: rig.play("m_swim-fwd" if core else "swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.95 if core else 0.30, 0.1)
-	else: rig.play("m_swim-idle" if core else "tread", 0.4); rig.position.y = lerpf(rig.position.y, 0.0, 0.1)
+	if speed > 0.5: rig.play("m_swim-fwd" if core else "swim", 0.4, clampf(speed / 1.6, 0.7, 1.5)); rig.position.y = lerpf(rig.position.y, 0.12 if core else 0.30, 1.0 - exp(-5.0 * dt))
+	else: rig.play("m_swim-idle" if core else "tread", 0.4); rig.position.y = lerpf(rig.position.y, -1.20 if core else 0.0, 1.0 - exp(-5.0 * dt))
 	rig.upper().stop()
 	var L := near_ladder(); toward = toward + dt if L.size() and mag > 0.5 and dir.x > 0.6 else 0.0
 	if L.size() and (toward > 0.35 or input.take("jump")): climb_ladder(L); return

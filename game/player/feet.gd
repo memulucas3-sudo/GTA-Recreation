@@ -47,7 +47,8 @@ func look(p: Vector3, dn: float, v: Vector3) -> bool:
 func go(dt: float) -> void:
 	var p0 := b.global_position; touched.clear(); step = 0.0; if on: b.velocity.y = 0.0
 	var m := b.velocity * dt; var ride := Vector3.ZERO
-	if on and what is RigidBody3D and is_instance_valid(what):                             # on a car: it takes us along
+	if not is_instance_valid(what): what = null                                            # what he stood on may be gone by now
+	if on and what is RigidBody3D:                             # on a car: it takes us along
 		var k: RigidBody3D = what; ride = k.linear_velocity + k.angular_velocity.cross(p0 - k.global_position); ride.y = 0.0; if ride.length() > 0.03: m += ride * dt
 	_slide(m); if on: _round(dt, p0)
 	var p := b.global_position

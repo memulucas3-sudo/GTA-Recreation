@@ -14,6 +14,8 @@ func _ready() -> void:
 		var fem: bool = q.has("f"); for n in figs: figs[n].visible = false
 		var r := Rig.new(Looks.cast(q.who) if q.has("who") else LOOKS[int(fem)], true); add_child(r); r.set_process(false); figs[i] = r; r.position = o; r.play(q.get("clip", "idle"), 0.0); r.seek(float(q.get("t", "0.3"))); var u := r.upper()
 		if q.has("gun"): arms.equip(r, q.gun)
+		if q.has("small"): arms.give(r, q.small)
+		if q.has("hold"): r.upper().pose(q.hold, float(q.get("ht", "0.27")), 0.0, false)
 		if q.has("fist"): r.fist = float(q.fist)
 		if q.get("up", "") in ["raimp", "aimp", "tubep"]: u.pose(q.up, float(q.get("x", "0")), 0.01)
 		elif q.has("up"): u.play(q.up, 0.01, false)

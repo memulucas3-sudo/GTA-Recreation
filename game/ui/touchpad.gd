@@ -93,14 +93,14 @@ func _draw() -> void:
 	var act := false; var pos := base
 	for f in fingers.values(): if f.role == "move": act = true; pos = f.from
 	if _mode == "foot" or steer_mode == 0:
-		draw_arc(pos, R0 * k, 0, TAU, 48, Color(UI.SALT, (0.42 if act else 0.20) * A), 2.5, true); draw_circle(pos, R0 * k, Color(UI.INK, 0.16 * A))
+		UI.disc(self, pos, R0 * k, Color(UI.INK, 0.16 * A)); UI.ring(self, pos, R0 * k, Color(UI.SALT, (0.42 if act else 0.20) * A))
 		if _mode == "car": UI.icon(self, "left", pos - Vector2(R0 * k * 0.72, 0), 20 * k, Color(UI.SALT, 0.5 * A)); UI.icon(self, "right", pos + Vector2(R0 * k * 0.72, 0), 20 * k, Color(UI.SALT, 0.5 * A))
 		elif run_on: draw_arc(pos, R0 * k * 1.12, -PI * 0.75, -PI * 0.25, 20, Color(UI.BRASS, 0.9 * A), 4.0, true)
-		draw_circle(pos + stick * R0 * k * 0.8, 31 * k, Color(UI.SALT, (0.62 if act else 0.26) * A))
+		UI.disc(self, pos + stick * R0 * k * 0.8, 31 * k, Color(UI.SALT, (0.62 if act else 0.26) * A))
 	for o: B in btns.values():
 		if o.a < 0.02: continue
 		var hot: float = o.press; var col := UI.SALT; var a: float = o.a * A; if o.n == "aim" and aim_on or o.n == "run" and run_on: hot = 1.0
 		var r: float = o.r * (1.0 - o.press * 0.06); var bg := Color(UI.INK, 0.42 * a).lerp(Color(UI.SALT, 0.85 * a), hot)
-		if o.tall > 0.0: var bx := UI.box(bg, int(16 * k), 3, 0); draw_style_box(bx, Rect2(o.p - Vector2(r * 0.80, r * 0.78 + o.tall), Vector2(r * 1.6, r * 1.56 + o.tall * 2)))
-		else: draw_circle(o.p, r, bg); draw_arc(o.p, r, 0, TAU, 40, Color(col, 0.55 * a), 2.0, true)
+		if o.tall > 0.0: UI.stadium(self, o.p, r * 0.80, o.tall, 0, bg); UI.stadium(self, o.p, r * 0.80, o.tall, 1, Color(col, 0.55 * a))
+		else: UI.disc(self, o.p, r, bg); UI.ring(self, o.p, r, Color(col, 0.55 * a))
 		UI.icon(self, o.ic, o.p, r * (1.05 if o.tall <= 0 else 1.3), Color(col, a).lerp(Color(UI.INK, a), hot))

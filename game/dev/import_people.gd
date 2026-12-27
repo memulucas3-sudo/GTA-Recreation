@@ -19,6 +19,8 @@ func _init() -> void:
 			for nm in lod:
 				var s: Dictionary = lod[nm]; var rd := func(r: Array) -> PackedByteArray: f.seek(base + int(r[0])); return f.get_buffer(int(r[1]))
 				var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = rd.call(s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = rd.call(s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = rd.call(s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = rd.call(s.V).to_vector2_array(); a[Mesh.ARRAY_BONES] = rd.call(s.B).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = rd.call(s.W).to_float32_array(); _slim(K.meta, a); _twist(K.meta, a)
+				if nm == "body" and K.meta.kind == "bottom" and float(K.meta.get("hem", 99.0)) < 0.3: _cuffs(a)
+				if nm == "body" and SKIRT.has(fn.get_basename()): K.meta.skirt = SKIRT[fn.get_basename()]; _drape(K.meta.skirt, a)
 				if s.has("G"): a[Mesh.ARRAY_TANGENT] = rd.call(s.G).to_float32_array()
 				a[Mesh.ARRAY_INDEX] = rd.call(s.I).to_int32_array(); var cb: PackedByteArray = rd.call(s.C); var col := PackedColorArray(); col.resize(int(s.n))
 				for i in int(s.n): col[i] = Color8(cb[i * 4], cb[i * 4 + 1], cb[i * 4 + 2], cb[i * 4 + 3])
@@ -30,6 +32,38 @@ func _init() -> void:
 		ResourceSaver.save(K, "res://art/people/" + fn.get_basename() + ".res", ResourceSaver.FLAG_COMPRESS); rep += 1
 	print("people parts: ", rep); quit()
 
+## The end of a trouser leg hangs from the shin; it does not turn with the foot, only gives a little when the heel comes up
+func _cuffs(a: Array) -> void:
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var B: PackedInt32Array = a[Mesh.ARRAY_BONES]; var W: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in P.size():
+		if P[i].y > 0.40: continue
+		var foot := 0.0; var calf := 0.0; var h := 0 if P[i].x > 0.0 else 4
+		for z in 4:
+			var b := B[i * 4 + z]
+			if b == 27 + h or b == 28 + h: foot += W[i * 4 + z]
+			elif b == 26 + h: calf += W[i * 4 + z]
+		var most := 0.32 * smoothstep(0.20, 0.07, P[i].y); if foot <= most: continue
+		var o := maxf(1.0 - foot - calf, 0.0)
+		for z in 4: B[i * 4 + z] = [26 + h, 27 + h, 25 + h, 0][z]; W[i * 4 + z] = [1.0 - most - o, most, o, 0.0][z]
+	a[Mesh.ARRAY_BONES] = B; a[Mesh.ARRAY_WEIGHTS] = W
+## Long coats, skirts and dresses: from the hips down the cloth hangs on four bones of its own (Rig.drape), front and back, left and right: [where that begins, hem]
+const SKIRT := {"coat_f": [0.955, 0.62], "haran_f": [0.955, 0.66], "dress_f": [0.955, 0.598], "skirt_f": [0.955, 0.598], "pell_m": [1.01, 0.80]}
+func _drape(q: Array, a: Array) -> void:
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var B: PackedInt32Array = a[Mesh.ARRAY_BONES]; var W: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	for i in P.size():
+		var p := P[i]; if p.y >= float(q[0]): continue
+		var arm := 0.0
+		for z in 4:
+			var b := B[i * 4 + z]
+			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24) or (b >= 33 and b < 61): arm += W[i * 4 + z]
+		if arm > 0.3: continue
+		var t := clampf((float(q[0]) - p.y) / (float(q[0]) - float(q[1])), 0.0, 1.0); var s := smoothstep(0.0, 0.16, t); var g := smoothstep(0.0, 0.40, t) * 0.97; var l := smoothstep(-0.055, 0.055, p.x); var f := smoothstep(-0.055, 0.055, p.z); var w := {}
+		for z in 4: w[B[i * 4 + z]] = float(w.get(B[i * 4 + z], 0.0)) + W[i * 4 + z] * (1.0 - s)
+		for e in [[0, 1.0 - g], [61, g * l * f], [62, g * (1.0 - l) * f], [63, g * l * (1.0 - f)], [64, g * (1.0 - l) * (1.0 - f)]]: w[e[0]] = float(w.get(e[0], 0.0)) + float(e[1]) * s
+		var K := w.keys(); K.sort_custom(func(x, y): return w[x] > w[y]); var n := 0.0
+		for z in 4: n += float(w[K[z]]) if z < K.size() else 0.0
+		for z in 4: B[i * 4 + z] = int(K[z]) if z < K.size() else 0; W[i * 4 + z] = float(w[K[z]]) / n if z < K.size() else 0.0
+	a[Mesh.ARRAY_BONES] = B; a[Mesh.ARRAY_WEIGHTS] = W
 ## Forearms follow the turn of the wrist along their length, shoulders keep back from the turn of the upper arm: bones of their own share the skin
 var J := {}
 func _twist(meta: Dictionary, a: Array) -> void:
@@ -58,7 +92,7 @@ func _slim(meta: Dictionary, a: Array) -> void:
 		var arm := 0.0; var head := 0.0
 		for q in 4:
 			var b := B[i * 4 + q]; var w := W[i * 4 + q]
-			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24) or b >= 33: arm += w
+			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24) or (b >= 33 and b < 61): arm += w
 			elif b == 5 or b == 6: head += w
 		var p := P[i]; var x := absf(p.x); var g := smoothstep(0.05, 0.185, x) * smoothstep(1.16, 1.40, p.y) * (1.0 - head); var k := maxf(minf(arm, 1.0), g)
 		if k <= 0.0: continue

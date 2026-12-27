@@ -19,7 +19,7 @@ const ALL := 1 | 2 | 4 | 8 | 16 | 32
 var grip_short := Basis(); var grip_long := Basis(); var grip_fist := Basis(); var grip_tube := Basis(); var palm := Vector3.ZERO; var palm_l := Vector3.ZERO; var fist_l := Basis(); var kinds := {}; var throws := []; var rockets := []; var picks: Array[Dictionary] = []; var _t := 0.0; var ring: ShaderMaterial; var hurt := {}
 func _ready() -> void:
 	Rig.setup(); var s := Rig.skeleton(false); s.name = "Skel"; var root := Node3D.new(); root.add_child(s); add_child(root); var ap := AnimationPlayer.new(); ap.add_animation_library("", Rig.lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; root.add_child(ap); ap.root_node = NodePath("..")
-	ap.play("aimp"); ap.seek(ap.current_animation_length * 0.5, true); grip_short = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); ap.play("raimp"); ap.seek(ap.current_animation_length * 0.5, true); grip_long = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); ap.play("tubep"); ap.seek(ap.current_animation_length * 0.5, true); grip_tube = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); root.queue_free()
+	ap.play("aimp"); ap.seek(ap.current_animation_length * 0.5, true); grip_short = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); ap.play("raimp"); ap.seek(ap.current_animation_length * 0.5, true); grip_long = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); ap.play("tubep"); ap.seek(ap.current_animation_length * 0.5, true); grip_tube = s.get_bone_global_pose(19).basis.orthonormalized().inverse(); _small(s, ap); root.queue_free()
 	var P: Array = Rig.skel.m; var v := func(i: int) -> Vector3: return Vector3(P[i][0], P[i][1], P[i][2])
 	for side in 2:
 		var h: Vector3 = v.call(19 if side == 0 else 10); var i1: Vector3 = v.call(21 if side == 0 else 12); var g1: Vector3 = v.call(23 if side == 0 else 14); var f := ((i1 + g1) * 0.5 - h).normalized(); var up := (i1 - g1); up = (up - f * up.dot(f)).normalized(); var n := up.cross(f) if side == 0 else f.cross(up)       # n = out of the palm
@@ -27,6 +27,28 @@ func _ready() -> void:
 		if side == 0: grip_fist = b; palm = f * 0.080 + n * 0.026
 		else: fist_l = b; palm_l = f * 0.080 + n * 0.026
 	ring = ShaderMaterial.new(); ring.shader = load("res://shaders/ring.gdshader")
+# ------------------------------------------------------------------ small things in people's hands
+## What somebody does -> [the thing, which hand, how it lies in that hand]. Measured once in the pose itself: a telephone lies along the cheek, a cup stands upright, an umbrella rises over the head
+var small := {}
+func _small(s: Skeleton3D, ap: AnimationPlayer) -> void:
+	var P: Array = Rig.skel.m; var h := Vector3(P[19][0], P[19][1], P[19][2]); var i1 := Vector3(P[21][0], P[21][1], P[21][2]); var g1 := Vector3(P[23][0], P[23][1], P[23][2]); var f := ((i1 + g1) * 0.5 - h).normalized(); var u := i1 - g1; u = (u - f * u.dot(f)).normalized(); var n := u.cross(f); var hollow := f * 0.080 + n * 0.030
+	for q in [["phone", "phone", "l", "phone", 1.4, Vector3(0.05, 0.85, -0.50), Vector3(1, 0, 0.12), Vector3(0.098, -0.030, 0.040)], ["m_idle-talkingphone", "phone", "r", "m_idle-talkingphone", 0.5, Vector3(-0.05, 0.85, -0.50), Vector3(-1, 0, 0.12), Vector3(-0.098, -0.030, 0.040)], ["text", "phone", "r", "text", 1.5, Vector3(0, 0.46, 0.885), Vector3(0.04, -0.885, 0.46), Vector3(0.015, -0.274, 0.224)], ["smoke", "cigarette", "r", "smoke", 2.8, Vector3(0.1, 0.98, 0.12), Vector3(0.10, -0.12, 0.98), Vector3(0.007, -0.043, 0.214)], ["drink", "cup", "r", "drink", 0.27, Vector3.UP, Vector3.BACK, Vector3.INF], ["brolly", "brolly", "r", "drink", 0.27, Vector3(0.10, 0.80, -0.28), Vector3.BACK, Vector3.INF]]:
+		if ap.has_animation(q[3]): ap.play(q[3]); ap.seek(q[4], true)
+		elif Moves.core and Moves.id.has(q[3]):
+			var k_: int = Moves.core.add(false); Moves.core.play(k_, Moves.id[q[3]], 0.0, 1.0, true); Moves.core.seek(k_, q[4])
+			for i in 3: Moves.core.step(k_, 0.001, s)
+			Moves.core.drop(k_)
+		else: small[q[0]] = small.phone; continue
+		var b := s.get_bone_global_pose(19 if q[2] == "r" else 10); var Y: Vector3 = q[5].normalized(); var X := Y.cross(q[6]).normalized(); var at: Vector3 = b * hollow if q[7] == Vector3.INF else s.get_bone_global_pose(5).origin + q[7]; small[q[0]] = [q[1], q[2], b.affine_inverse() * Transform3D(Basis(X, Y, X.cross(Y)), at), {"phone": "cup", "m_idle-talkingphone": "cup", "drink": "cup", "brolly": "wheel"}.get(q[0], "")]
+	small["sit_phone"] = small.phone
+## Puts a small thing into somebody's hand; free the returned node to take it away again
+func give(r: Rig, what: String) -> BoneAttachment3D:
+	var S: Array = small[what.get_slice("_", 0) if what.begins_with("brolly") else what]; var o := Node3D.new(); o.transform = S[2]; var n: String = what if what.begins_with("brolly") else S[0]
+	for l in 2 if n.begins_with("brolly") else 1:                       # an umbrella seen from further away is a simpler one
+		var m := raw(n, l); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.add_child(m)
+		if n.begins_with("brolly") and l == 0: m.visibility_range_end = 9.0
+		if n.begins_with("brolly") and l == 1: m.visibility_range_begin = 9.0
+	r.grasp = [S[3] if S[1] == "l" else "", S[3] if S[1] == "r" else ""]; return r.hold(o, S[1])
 # ------------------------------------------------------------------ models
 func mesh_of(n: String) -> PropKind:
 	if not kinds.has(n): kinds[n] = load("res://art/arms/%s.res" % n)

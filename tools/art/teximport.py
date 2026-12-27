@@ -31,7 +31,7 @@ process/size_limit=0
 detect_3d/compress_to=0
 '''
 # name: (mode 0 lossless / 2 vram, high quality, mips, fix alpha border)
-S = dict(clouds=(0, 0, 1, 0), rooms=(2, 1, 1, 0), signs=(2, 1, 1, 0), marks=(2, 1, 1, 0), chainlink=(2, 1, 1, 0), noise=(2, 1, 1, 0), lamp=(2, 1, 1, 0), sat=(2, 0, 1, 0), map=(2, 1, 1, 0), grass=(2, 0, 0, 0), leaf_a=(2, 1, 1, 0), leaf_b=(2, 1, 1, 0), tree_a=(2, 1, 1, 0), tree_b=(2, 1, 1, 0), shore=(0, 0, 0, 0), street_env=(2, 1, 1, 0), street_envn=(2, 1, 1, 0), fx=(2, 1, 1, 0), fxd=(2, 1, 1, 0), drift=(2, 1, 1, 0), lamp2=(2, 1, 1, 0), sat2=(2, 0, 1, 0), map2=(2, 1, 1, 0), grass2=(2, 0, 0, 0), shore2=(0, 0, 0, 0), grime=(2, 1, 1, 0), goods=(2, 1, 1, 0))
+S = dict(clouds=(0, 0, 1, 0), rooms=(2, 1, 1, 0), signs=(2, 1, 1, 0), marks=(2, 1, 1, 0), chainlink=(2, 1, 1, 0), noise=(2, 1, 1, 0), lamp=(2, 1, 1, 0), sat=(2, 0, 1, 0), tall=(2, 0, 1, 0), tall2=(2, 0, 1, 0), map=(2, 1, 1, 0), grass=(2, 1, 0, 0), leaf_a=(2, 1, 1, 0), leaf_b=(2, 1, 1, 0), tree_a=(2, 1, 1, 0), tree_b=(2, 1, 1, 0), shore=(0, 0, 0, 0), street_env=(2, 1, 1, 0), street_envn=(2, 1, 1, 0), fx=(2, 1, 1, 0), fxd=(2, 1, 1, 0), drift=(2, 1, 1, 0), lamp2=(2, 1, 1, 0), sat2=(2, 0, 1, 0), map2=(2, 1, 1, 0), grass2=(2, 1, 0, 0), shore2=(0, 0, 0, 0), grime=(2, 1, 1, 0), goods=(2, 1, 1, 0))
 b = lambda v: 'true' if v else 'false'
 def hero():
     """sheets of the leading characters (art/hero): the best packing, fine weaves as an array of eight"""

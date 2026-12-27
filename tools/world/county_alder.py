@@ -48,7 +48,7 @@ for b in AB:
 print('Aldermoor: lots', len(AL), round(time.time() - t0, 1), 's', flush=True)
 AN = lambda r, a: ap(r, a)
 for l in AL: l.setdefault('shop', l['kind'].endswith('_shop'))
-assign([l for l in AL if l['shop']], [('weapons', 'Bulwark Supply', 'shop41', AN(186, 60), 5.3), ('clothes', 'Thread Theory', 'shop43', AN(186, 195), 5.3), ('food', 'Kettle & Crumb', 'shop20', AN(110, 180), 5.3), ('food', 'Saffron House', 'shop17', AN(186, 110), 5.3), ('food', 'Slab Pizza', 'shop31', AN(186, 330), 5.3), ('clinic', 'Northlight Clinic', 'shop26', AN(250, 91), 5.3), ('pharmacy', 'Tidewell Pharmacy', 'shop04', AN(186, 170), 5.3), ('bank', 'Ledger Bank', 'shop13', AN(140, 134), 5.3), ('station', 'Aldermoor Police Station', 'shop45', AN(250, 180), 5.3), ('home', 'Blue Door Lodgings', 'shop18', AN(186, 290), 5.3)])
+assign([l for l in AL if l['shop']], [('weapons', 'Bulwark Supply', 'shop41', AN(186, 60), 5.3), ('clothes', 'Thread Theory', 'shop43', AN(186, 195), 5.3), ('food', 'Kettle & Crumb', 'shop20', AN(110, 180), 5.3), ('food', 'Saffron House', 'shop17', AN(186, 110), 5.3), ('food', 'Slab Pizza', 'shop31', AN(186, 330), 5.3), ('clinic', 'Northlight Clinic', 'shop26', AN(250, 91), 5.3), ('pharmacy', 'Tidewell Pharmacy', 'shop04', AN(186, 170), 5.3), ('bank', 'Ledger Bank', 'shop13', AN(140, 134), 5.3), ('station', 'Aldermoor Police Station', 'shop57', AN(250, 180), 5.3), ('home', 'Blue Door Lodgings', 'shop18', AN(186, 290), 5.3)])
 for b in AB:
     if b['dist'] == 'oldcity': build_lots(b, LOTS2[id(b)], ahouse, b['r'])
 print('Aldermoor: houses', round(time.time() - t0, 1), 's', flush=True)

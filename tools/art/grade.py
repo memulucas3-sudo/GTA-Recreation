@@ -10,15 +10,16 @@ def rgb(h, s, v):
     return np.stack([np.choose(i, [v, q, p, p, t, v]), np.choose(i, [t, v, v, q, p, p]), np.choose(i, [p, p, t, v, v, q])], -1)
 def bump(h, c, w): d = np.abs((h - c + 0.5) % 1 - 0.5); return np.clip(1 - d / w, 0, 1) ** 1.0
 def grade(c, night=0.0):
+    w = np.clip(c / 0.34, 0, 1); c = np.clip(c + 0.05 * (c - 0.5) * w * w * (3 - 2 * w), 0, 1)          # the contrast the engine used to add, without cutting off what is dark
     h, s, v = hsv(c)
     g = bump(h, 0.30, 0.17); h = h - 0.040 * g; s = s * (1 - 0.34 * g); v = v * (1 - 0.06 * g)                    # greens: towards olive, less neon
     r = bump(h, 0.01, 0.07); s = s * (1 - 0.16 * r)                                                               # reds and oranges: painted, not plastic
     b = bump(h, 0.58, 0.12); s = s * (1 - 0.10 * b)
     s = np.clip(s, 0, 1); c = rgb(h % 1, s, v); L = (c * [0.2126, 0.7152, 0.0722]).sum(-1, keepdims=True)
     # shoulder and toe on brightness, colour carried along
-    x = L; y = x + 0.185 * (x - 0.40) * 4 * x * (1 - x) ; y = np.where(y > 0.86, 0.86 + (y - 0.86) * 0.86, y); y = y * 0.985 + 0.010; c = c * np.divide(y, np.maximum(x, 1e-4)) if True else c; c = np.where(x < 1e-4, y, c)
+    x = np.maximum(L, 1e-4); y = x + np.where(x < 0.40, 0.095, 0.185) * (x - 0.40) * 4 * x * (1 - x); y = np.where(y > 0.86, 0.86 + (y - 0.86) * 0.86, y) * 0.985; c = c * y / x + 0.010 * (1 - x); y = y + 0.010          # black is lifted by adding, never by a factor: that turned dark blue cloth electric
     sh = np.clip(1 - y / 0.42, 0, 1) ** 1.3; hi = np.clip((y - 0.45) / 0.55, 0, 1) ** 1.2
-    c = c + sh * np.array([-0.010, 0.004, 0.014]) + hi * np.array([0.012, 0.005, -0.016])
+    c = c + sh * np.minimum(1, y / 0.10) * np.array([-0.010, 0.004, 0.014]) + hi * np.array([0.012, 0.005, -0.016])
     L = (c * [0.2126, 0.7152, 0.0722]).sum(-1, keepdims=True); return np.clip(L + (c - L) * 0.92, 0, 1)
 if __name__ == '__main__':
     a = np.linspace(0, 1, N); B, G, R = np.meshgrid(a, a, a, indexing='ij'); t = grade(np.stack([R, G, B], -1)); np.concatenate([(t * 255 + 0.5).astype(np.uint8), np.full(t.shape[:3] + (1,), 255, np.uint8)], -1).tofile(OUT + 'grade.bin'); print('grade', t.min(), t.max())

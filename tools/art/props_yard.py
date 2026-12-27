@@ -36,6 +36,13 @@ def barrier():                                                # moulded concrete
 @reg
 def bollard(): M = Mesh(); M.lathe([(0.17, 0), (0.17, 0.04), (0.13, 0.07), (0.12, 0.8), (0.14, 0.82), (0.14, 0.87), (0.1, 0.93), (0, 0.97)], 14, mat=Mat('#d9a51c', 0.5, 0, 'paintworn'), caps=False); [M.lathe([(0.124, z), (0.123, z + 0.12)], 14, mat=BLACK, caps=False) for z in (0.3, 0.56)]; return Prop(M, 'fix', 300, 'metal', 80, cyl=[0.14, 0.95])
 @reg
+def bollard_old():
+    """Cast iron, for squares older than cars: a stepped foot, a fluted shaft, a collar and a flattened ball"""
+    M = Mesh(); c = Mat('#1f2624', 0.42, 0, 'paintworn'); g = Mat('#8f7440', 0.45, 1, 'smooth')
+    M.lathe([(0.155, 0), (0.155, 0.05), (0.135, 0.075), (0.135, 0.11), (0.105, 0.15)], 12, mat=c, caps=False); M.lathe([(0.105, 0.15), (0.092, 0.22), (0.078, 0.66), (0.098, 0.70), (0.098, 0.735), (0.072, 0.76), (0.060, 0.79)], 12, mat=c, caps=False)
+    [M.box((0.088 * cos(a) - 0.008, 0.088 * sin(a) - 0.008, 0.22), (0.088 * cos(a) + 0.008, 0.088 * sin(a) + 0.008, 0.62), 0, c) for a in np.linspace(0, 2 * pi, 8, endpoint=False)]; M.lathe([(0.101, 0.708), (0.101, 0.728)], 12, mat=g, caps=False); M.lathe([(0.060, 0.79), (0.085, 0.815), (0.094, 0.85), (0.085, 0.885), (0.055, 0.912), (0.018, 0.925), (0.018, 0.945), (0, 0.95)], 12, mat=c, caps=False)
+    return Prop(M, 'fix', 300, 'metal', 75, cyl=[0.13, 0.95])
+@reg
 def bollards():
     M = Mesh(); c = Mat('#23302b', 0.45, 0, 'paintworn')
     for x in (-1.1, 0.0, 1.1): M.lathe([(0.11, 0), (0.11, 0.05), (0.07, 0.09), (0.055, 0.7), (0.08, 0.73), (0.08, 0.78), (0.05, 0.82), (0.075, 0.88), (0.05, 0.96), (0, 0.98)], 10, at=(x, 0, 0), mat=c, caps=False)

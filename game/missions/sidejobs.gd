@@ -28,7 +28,7 @@ func restore(d: Dictionary) -> void:
 func board() -> Array:
 	var L := []; var busy: bool = st.on_job(); var P: Player = st.P
 	if tow_day != Game.sky.day or tows.is_empty(): _new_tows()
-	for q in tows: L.append({n = "Breakdown: " + Vehicle.LABEL[q.kind], t = "%s, %s. %d m" % [q.what, Nav.AREA[Nav.district(q.at[0])], int(P.global_position.distance_to(q.at[0]))], r = UI.money(q.pay), ic = "hook", call = start.bind("tow", q), off = busy})
+	for q in tows: L.append({n = "Breakdown: " + Vehicle.LABEL[q.kind], t = "%s, %s. %d m" % [q.what, Nav.area(q.at[0]), int(P.global_position.distance_to(q.at[0]))], r = UI.money(q.pay), ic = "hook", call = start.bind("tow", q), off = busy})
 	L.append({n = "Parcel run", t = "Four drops against the clock", r = "about " + UI.money(380), ic = "parcel", call = start.bind("parcel"), off = busy})
 	L.append({n = "Taxi work", t = "Get into any taxi and stop", r = "by the fare", ic = "taxi", call = func(): Game.hud.toast("Sit in a taxi and press the use button", "taxi"), off = busy})
 	for R in RACES:

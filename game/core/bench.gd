@@ -114,6 +114,7 @@ func run(which := [], second := true) -> String:
 			if stop: break
 			i += 1; _say("Performance test %d of %d   what costs what: %s" % [i, N + VIEWS.size(), V[0]]); var L := await parts(V); lines.append("What costs what, %s (graphics ms / whole picture ms / draws / triangles)" % V[0]); for r in L: lines.append("   %-24s %5.1f  %5.1f   %4d  %5dk" % [r[0], r[1], r[2], r[3], r[4] / 1000])
 	lines.append("memory: pictures and shapes %d MB, game %d MB, highest %d MB" % [int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0), int(OS.get_static_memory_usage() / 1048576.0), int(OS.get_static_memory_peak_usage() / 1048576.0)])
+	lines.append("drawing programs built: ahead of time %d, in the middle of a picture %d" % [int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH) + RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW))])
 	if stop: lines.append("(ended early)")
 	Engine.max_fps = cap; P.input.locked = false; Game.hud.show = true; Game.law.enabled = true; P.visible = true; P.god = false; P.cs.disabled = false; P.state = Player.FOOT; Game.cam.cine = false; Game.sky.fixed = false; Game.pace.process_mode = Node.PROCESS_MODE_INHERIT; if lab: lab.text = ""
 	var t := "\n".join(lines); finished.emit(t); return t

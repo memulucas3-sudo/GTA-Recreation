@@ -64,6 +64,15 @@ static func _sew(names: Array, faces: bool) -> Array:
 	var waist: Array = []      # and how wide it is there, for 24 directions (tools/art/under.py)
 	for n in names:
 		if float(part(n).meta.get("cover", 99.0)) < cover: cover = part(n).meta.cover; waist = part(n).meta.get("waist", [])
+	var hang := 99.0           # a long coat: the trousers stay, a little slimmer, down to its hem, because it opens when its wearer walks
+	for n in names:
+		if part(n).meta.has("skirt") and part(n).meta.kind == "top": hang = part(n).meta.skirt[1]
+	var gown := 99.0           # hem of a skirt or dress: bare legs end a hand's breadth above it, so that no thigh comes through the cloth
+	for n in names:
+		if part(n).meta.has("skirt"): gown = minf(gown, part(n).meta.skirt[1])
+	var mouth: Array = []      # and where the shoe ends (tools/art/shoes.py): centre of the ankle and 24 heights around it
+	for n in names:
+		if part(n).meta.has("mouth"): mouth = part(n).meta.mouth
 	var belt: Array = []       # upper edge of trousers or skirt, 24 heights and 24 widths: a shirt that is tucked in goes inside
 	for n in names:
 		if part(n).meta.has("rim"): belt = part(n).meta.rim
@@ -114,6 +123,22 @@ static func _sew(names: Array, faces: bool) -> Array:
 							var t := (atan2(flat.x, flat.y) + PI) / TAU * 24.0 - 0.5; var b := posmod(floori(t), 24); var c := (b + 1) % 24; var u := t - floorf(t); var lim := minf(lerpf(waist[b], waist[c], u), maxf(waist[b], waist[c])); var r := flat.length()
 							if float(waist[b]) > 0.02 and float(waist[c]) > 0.02 and r > lim: flat *= lerpf(1.0, lim / r, k)
 						pv[i].x = flat.x; pv[i].z = flat.y + 0.012
+				if p.meta.kind == "bottom" and hang < 9.0:
+					var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate()
+					for i in pv.size():
+						if pv[i].y > hang - 0.01: pv[i] -= nv[i] * 0.013 * smoothstep(hang - 0.01, hang + 0.05, pv[i].y)
+				var bare: bool = n.begins_with("legs"); var shod := PackedFloat32Array()
+				if bare and mouth.size() >= 26:
+					var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate(); shod.resize(pv.size())
+					for i in pv.size():
+						if pv[i].y > 0.30: continue
+						var t := (atan2(absf(pv[i].x) - float(mouth[0]), pv[i].z - float(mouth[1])) + PI) / TAU * 24.0 - 0.5; var b := posmod(floori(t), 24); var e := lerpf(mouth[2 + b], mouth[2 + (b + 1) % 24], t - floorf(t)) - pv[i].y
+						if mouth.size() > 26 and b > 7 and b < 15: e = maxf(e, Vector2(absf(pv[i].x) - float(mouth[0]), pv[i].z - float(mouth[1])).length() - lerpf(mouth[26 + b], mouth[27 + b], t - floorf(t)))
+						if e > 0.0: shod[i] = e; pv[i] -= nv[i] * 0.007 * smoothstep(-0.001, 0.010, e)
+				if bare and gown < 9.0:
+					var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate()
+					for i in pv.size():
+						if pv[i].y > gown - 0.03: pv[i] -= nv[i] * 0.012 * smoothstep(gown - 0.03, gown + 0.03, pv[i].y)
 				var tucked := PackedByteArray()
 				if p.meta.has("tuck") and belt.size() == 48 and sf == "body":          # and a tucked shirt into the waistband: drawn in from 7 cm above it, and what is out of sight in there is left out
 					pv = pv.duplicate(); tucked.resize(pv.size())
@@ -142,6 +167,12 @@ static func _sew(names: Array, faces: bool) -> Array:
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 					for i in range(0, ix.size(), 3):
 						if minf(pv[ix[i]].y, minf(pv[ix[i + 1]].y, pv[ix[i + 2]].y)) < cuff + 0.02: I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
+				elif bare:
+					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+					for i in range(0, ix.size(), 3):
+						if minf(pv[ix[i]].y, minf(pv[ix[i + 1]].y, pv[ix[i + 2]].y)) > gown + 0.045: continue
+						if shod.size() and minf(shod[ix[i]], minf(shod[ix[i + 1]], shod[ix[i + 2]])) > 0.016: continue
+						I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
 				elif tucked.size():
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 					for i in range(0, ix.size(), 3):
@@ -179,4 +210,5 @@ static func _sew(names: Array, faces: bool) -> Array:
 					if T.size() == V.size() * 4: b[Mesh.ARRAY_TANGENT] = T
 			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf]); m.surface_set_name(m.get_surface_count() - 1, sf)
 		out.append(m)
+	if names.any(func(q): return part(q).meta.has("skirt")): out[0].set_meta("skirt", true)          # cloth that hangs: Rig.drape moves it
 	return out

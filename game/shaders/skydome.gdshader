@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, fog_disabled, shadows_disabled, ambient_light_disabled;
 // Hand-tuned atmosphere: gradient, sun and moon, drifting cloud sheets, stars. Drawn on a dome that follows the camera.
-uniform vec3 sun_dir = vec3(0.3, 0.6, 0.2); uniform vec3 moon_dir = vec3(-0.3, 0.5, 0.2); uniform vec3 zenith : source_color; uniform vec3 horizon : source_color; uniform vec3 sun_col : source_color; uniform vec3 cloud_lit : source_color; uniform vec3 cloud_dark : source_color; uniform float cover = 0.45; uniform float stars = 0.0; uniform float clouds_t = 0.0; uniform float flash = 0.0;
+uniform vec3 sun_dir = vec3(0.3, 0.6, 0.2); uniform vec3 moon_dir = vec3(-0.3, 0.5, 0.2); uniform vec3 zenith : source_color; uniform vec3 horizon : source_color; uniform vec3 sun_col : source_color; uniform vec3 cloud_lit : source_color; uniform vec3 cloud_dark : source_color; uniform float cover = 0.45; uniform float stars = 0.0; uniform float clouds_t = 0.0; uniform float flash = 0.0; uniform float haze = 0.0;
 uniform sampler2D clouds : filter_linear_mipmap, repeat_enable;      // tools/art/clouds.py: grey = mass, alpha = wisps for the edges
 varying vec3 dir;
 void vertex() { dir = normalize(VERTEX); POSITION = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX * vec4(VERTEX, 1.0); POSITION.z = POSITION.w * 0.000001; }
@@ -19,5 +19,5 @@ void fragment() {
 		float th = 0.86 - cover * (0.70 + 0.16 * cover); a = smoothstep(th - 0.02, th + 0.20, n) * smoothstep(0.015, 0.20, d.y); float lit = clamp(0.72 + (n - m) * 1.9 - smoothstep(th + 0.12, th + 0.62, n) * 0.42, 0.0, 1.0);
 		vec3 cc = mix(cloud_dark, cloud_lit, lit) + sun_col * pow(sd, 10.0) * 0.5 * (1.0 - a * 0.7); cc = mix(cc, c, 0.35 * (1.0 - smoothstep(0.05, 0.5, d.y))); c = mix(c + sun_col * disk * 9.0 + st + mo, cc, a * 0.94);
 	} else c += sun_col * disk * 9.0 * step(0.0, d.y);
-	c = mix(c, horizon * 0.82, smoothstep(0.0, -0.25, d.y)); ALBEDO = c + vec3(0.5, 0.55, 0.7) * flash * (0.3 + a);
+	c = mix(c, horizon * 0.82, smoothstep(0.0, -0.25, d.y)); c = mix(c, horizon, haze * exp(-h * mix(9.0, 1.6, haze))); ALBEDO = c + vec3(0.5, 0.55, 0.7) * flash * (0.3 + a);
 }

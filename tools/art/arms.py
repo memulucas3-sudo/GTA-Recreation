@@ -112,6 +112,23 @@ def phone():
 @arm()
 def cup():
     M = Mesh(); M.lathe([(0.028, -0.055), (0.038, 0.050)], 16, mat=Mat('#e6dfcf', 0.8, 0, 'smooth')); M.lathe([(0.0330, -0.022), (0.0362, 0.022)], 16, mat=Mat('#8a6440', 0.9, 0, 'smooth'), caps=False); M.lathe([(0.0400, 0.048), (0.0405, 0.054), (0.0370, 0.058), (0.0360, 0.064), (0.0, 0.064)], 16, mat=Mat('#26221e', 0.5, 0, 'plastic')); return M
+def umbrella(col, band=None):
+    """Open umbrella: origin in the fist, the stick upwards. Eight panels hang in shallow bows between the ribs"""
+    M = Mesh(); out = Mat(col, 0.78, 0, 'smooth', var=0.05); inn = Mat(col, 0.92, 0, 'smooth'); inn.col = np.asarray(inn.col) * 0.42; st = Mat('#77797a', 0.35, 1, 'smooth'); h = Mat('#3a2417', 0.45, 0, 'grain'); R, H, T, NR, NT = 0.545, 0.215, 0.80, 5, 32
+    def at(i, j):                                             # ring i of NR, step j of NT round the crown
+        u = i / NR; a = 2 * pi * j / NT; c = abs(sin(4 * a)) ** 0.8; r = R * sin(u * 1.18) / sin(1.18) * (1 - 0.075 * u * u * c); z = T - H * (1 - cos(u * 1.18)) / (1 - cos(1.18)) - 0.022 * u * (1 - u) * 4 * c * 0.5 + 0.012 * u ** 3 * c; return (r * cos(a), r * sin(a), z)
+    for k, m, d in ((0, out, 0.0), (1, inn, -0.0025)):
+        V = [(0, 0, T + d)] + [(x, y, z + d) for i in range(1, NR + 1) for j in range(NT) for x, y, z in [at(i, j)]]; q = lambda i, j: 1 + (i - 1) * NT + j % NT; F = [(0, q(1, j), q(1, j + 1)) for j in range(NT)] + [(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1)) for i in range(1, NR) for j in range(NT)]; M.add(V, F if k == 0 else [f[::-1] for f in F], True, m)
+    for k in range(8): a = 2 * pi * k / 8; P = [(0.94 * x, 0.94 * y, z - 0.006) for x, y, z in (at(i, 4 * k) for i in (1, 3, 5))]; M.tube([(0, 0, T - 0.012), *P], 0.0016, 4, mat=st, caps=False); m_ = at(3, 4 * k); M.tube([(0.006 * cos(a), 0.006 * sin(a), T - 0.27), (m_[0] * 0.98, m_[1] * 0.98, m_[2] - 0.008)], 0.0014, 4, mat=st, caps=False); e_ = at(5, 4 * k); M.sphere(0.004, 5, (e_[0], e_[1], e_[2] - 0.002), mat=st)
+    M.cyl(0.0052, T + 0.055, 8, (0, 0, 0.02), 'z', mat=st); M.cyl(0.010, 0.05, 8, (0, 0, T - 0.30), 'z', mat=Mat('#1c1d1f', 0.5, 0, 'plastic')); M.tube([(0, 0, 0.075), (0, 0, -0.07), (0, -0.004, -0.10), (0, -0.018, -0.125), (0, -0.040, -0.132), (0, -0.060, -0.120), (0, -0.068, -0.098)], 0.0112, 10, mat=h); return M
+@arm()
+def brolly(): return umbrella('#17191c')
+@arm()
+def brolly_r(): return umbrella('#6e1f24')
+@arm()
+def brolly_b(): return umbrella('#22344d')
+@arm()
+def brolly_g(): return umbrella('#5c6350')
 @arm()
 def cigarette(): M = Mesh(); M.cyl(0.0038, 0.052, 8, (0, 0, 0.0), 'y', mat=Mat('#e8e4da', 0.9, 0, 'smooth')); M.cyl(0.0039, 0.022, 8, (0, 0.052, 0), 'y', mat=Mat('#b9813f', 0.9, 0, 'smooth')); M.cyl(0.0036, 0.003, 8, (0, -0.003, 0), 'y', mat=Mat('#ff6a20', 0.9, 0, 'smooth', 0.9)); return M
 @arm()

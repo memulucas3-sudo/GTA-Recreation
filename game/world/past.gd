@@ -34,11 +34,11 @@ func died(R: Rooms.Room, p: Ped) -> void:
 	if R.kind == "flat": return
 	var q := rec(R.i); var h := now(); var boss := p == R.keeper; q.t = h; q.torn = false; q.erase("seen")
 	if boss: q.dead = true
-	var m := h + FRESH if R.sig == 45 else morning(h, 2 if boss else 1); q.till = maxf(float(q.get("till", 0.0)), m if m - h > FRESH + 3.0 or R.sig == 45 else m + 24.0); R.wants = 0
+	var m := h + FRESH if R.sig in [45, 57] else morning(h, 2 if boss else 1); q.till = maxf(float(q.get("till", 0.0)), m if m - h > FRESH + 3.0 or R.sig in [45, 57] else m + 24.0); R.wants = 0
 	if R.poi.size() and Game.econ and Game.econ.own.has(R.poi.name): Game.hud.toast(R.poi.name + " stays closed for now", "cross")
 ## The one you play has robbed or beaten the keeper
 func wronged(R: Rooms.Room) -> void:
-	if R.sig == 45 or R.kind == "flat": return
+	if R.sig in [45, 57] or R.kind == "flat": return
 	var q := rec(R.i); q.hurt = now(); q.wear = clothes()
 static func clothes() -> int: var l: Dictionary = Game.player.rig.look; return hash([l.parts, l.col])
 func knows(R: Rooms.Room) -> bool: return has(R.i, "hurt") and now() - float(of[R.i].hurt) < GRUDGE and int(of[R.i].get("wear", 0)) == clothes()

@@ -291,7 +291,11 @@ func _cutto(sp: Node3D, li: Node3D, i: int, n: int, _s: String) -> void:
 		else: pos = to + (h.position - to) * 0.82
 	var g := ground(pos, 0.5).y; pos.y = maxf(pos.y, g + 0.4); cut.pos = pos; cut.to = to; cut.fov = fv; cut.mv = x * 0.035 + d * (-0.02 if kind != 0 else 0.03); Game.cam.fov = fv; Game.cam.look_at_from_position(pos, to)
 	for q in _cast(): (q.rig as Rig).visible = (head(q).distance_to(pos) > 0.42)
-func _drift(dt: float) -> void: if cut.has("pos"): cut.pos += cut.mv * dt; Game.cam.look_at_from_position(cut.pos, cut.to)
+func _drift(dt: float) -> void: if cut.has("pos"): cut.pos += cut.mv * dt; Game.cam.look_at_from_position(cut.pos, cut.to); lamp(cut.to, cut.pos)
+## A soft lamp beside the lens, as on a film set: at night a face has to be readable. By day it stays off
+func lamp(face: Vector3, lens: Vector3, k := 0.5, side := 1.0) -> void:
+	var n: float = clampf(float(Game.sky.lit) * 1.1, 0.0, 1.0) * k; if n < 0.02 or Game.fx == null: return
+	var d := lens - face; d.y = 0.0; d = d.normalized(); Game.fx.light(face + d * 1.5 + d.cross(Vector3.UP) * 1.2 * side + Vector3(0, 0.5, 0), Color(1.0, 0.86, 0.68), n, 4.4, 0.2)
 func shot(pos: Vector3, to: Vector3, fv := 50.0, mv := Vector3.ZERO) -> void: cut.pos = pos; cut.to = to; cut.mv = mv; Game.cam.fov = fv; Game.cam.look_at_from_position(pos, to)
 func _input(e: InputEvent) -> void:
 	if not in_scene or (H.screens and H.screens.open_): return

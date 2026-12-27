@@ -108,7 +108,7 @@ static func light(clock: float, offset: float, axis: int) -> int: var t := fmod(
 static func light_t(clock: float, offset: float, axis: int) -> float: return fmod(clock + offset + axis * 20.0, 40.0)
 ## Same borders as the city plan in tools/world/layout.py; "" is open country
 static func district(p: Vector3) -> String:
-	if p.x > 1150.0 or p.z < -640.0 or p.x < -1120.0: return ""
+	if p.x > 1150.0 or p.z < -640.0 or p.x < -1120.0: return _beyond(p)
 	if p.x < -640.0 and p.z > -120.0: return "port"
 	if p.x < -540.0 and p.z <= -120.0: return "industrial"
 	if p.z > 560.0: return "beach"
@@ -116,4 +116,21 @@ static func district(p: Vector3) -> String:
 	if p.x > -345.0 and p.x < 345.0 and p.z > -335.0 and p.z < 215.0: return "downtown"
 	if p.x < -250.0 and p.z > 40.0: return "oldquay"
 	return "northside" if p.z < -335.0 else "midtown"
-const AREA := {"port": "Marl Docks", "industrial": "Foundry Reach", "beach": "The Strand", "suburb": "Fairlie Heights", "downtown": "Crownpoint", "oldquay": "Old Quay", "northside": "Northside", "midtown": "Midtown", "": "Maren County"}
+## The towns out in the county
+static func _beyond(p: Vector3) -> String:
+	if p.z < -2609.0 and p.x > 98.0 and p.x < 823.0:                      # Aldermoor: rings round the minster
+		var d := Vector2(p.x - 480.0, p.z + 2960.0); if Vector2(d.x / 98.0, d.y / 74.0).length_squared() < 1.0: return "close"
+		var r := d.length(); return "oldcity" if r < 318.0 else ("villas" if r < 380.0 else "")
+	if p.x > 2805.0 and p.x < 3770.0 and p.z > -2436.0 and p.z < -1684.0: return "casino" if absf(p.x - 3290.0 - (p.z + 2048.0) * 0.0766) < 120.0 else ("wells" if p.x < 3150.0 and p.z > -2290.0 else "ranch")
+	if p.x > 2719.0 and p.x < 3071.0 and p.z > 292.0 and p.z < 572.0: return "mainst" if p.z > 498.0 else "village"
+	return "strip" if p.x > 2056.0 and p.x < 2544.0 and p.z > -480.0 and p.z < -322.0 else ""
+const AREA := {"port": "Marl Docks", "industrial": "Foundry Reach", "beach": "The Strand", "suburb": "Fairlie Heights", "downtown": "Crownpoint", "oldquay": "Old Quay", "northside": "Northside", "midtown": "Midtown", "": "Maren County",
+	"close": "Minster Close", "oldcity": "Aldermoor", "villas": "Aldermoor Gates", "casino": "Ember Boulevard", "wells": "Cinder Wells", "ranch": "Dry Creek Heights", "mainst": "Merrin Quay", "village": "Merrin Cove", "strip": "Nine Mile"}
+## 1 in the middle of the dry basin, 0 where the land is green; the shaders use the same edge
+static func desert(p: Vector3) -> float: return (1.0 - smoothstep(1050.0, 1560.0, Vector2(p.x - 3310.0, p.z + 2060.0).length())) * smoothstep(2180.0, 2680.0, p.x)
+## Names of the open country: middle, reach east-west and north-south; the first that holds a place gives it its name
+const LAND := [["Harrow Cross", 2330, -2740, 330, 250], ["Kestrel Field", 840, -2360, 380, 130], ["Fell Mountains", 3300, -3520, 900, 640], ["Cinder Basin", 3330, -2050, 900, 760], ["North Strand", 1500, -4300, 1700, 330], ["The Headland", 3700, 60, 480, 760], ["Tolland Shore", 2100, 480, 1000, 460], ["High Moor", 2150, -1250, 760, 760], ["Beacon Hills", 300, -1650, 1500, 760], ["Calder Point", 1390, 930, 260, 260], ["The Vale", 900, -3200, 2100, 860]]
+static func area(p: Vector3) -> String:
+	var d := district(p); if d != "": return AREA[d]
+	for q: Array in LAND: if Vector2((p.x - q[1]) / q[3], (p.z - q[2]) / q[4]).length_squared() < 1.0: return q[0]
+	return AREA[""]

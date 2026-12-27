@@ -88,10 +88,10 @@ func _map(_d) -> void:
 	var info := PanelContainer.new(); info.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); info.offset_left = m.x + 4; info.offset_top = -150 - m.w; info.offset_bottom = -m.w - 4; info.offset_right = 420; info.visible = false; root.add_child(info); var lb := VBoxContainer.new(); info.add_child(lb)
 	mv.on_pick = func(w: Vector2, b: Dictionary):
 		for c in lb.get_children(): c.queue_free()
-		info.visible = true; var p := Vector3(w.x, Game.world.height(w.x, w.y), w.y); var d := P.global_position.distance_to(p); lb.add_child(UI.label(b.l if b.size() and b.l else Nav.AREA[Nav.district(p)], 25, UI.SALT, UI.bold)); lb.add_child(UI.label("%d m away" % int(d), 19, UI.DIM, UI.med)); lb.add_child(UI.btn("Set waypoint", func(): hud.waypoint(p); info.visible = false; clr.visible = true, "pin"))
+		info.visible = true; var p := Vector3(w.x, Game.world.height(w.x, w.y), w.y); var d := P.global_position.distance_to(p); lb.add_child(UI.label(b.l if b.size() and b.l else Nav.area(p), 25, UI.SALT, UI.bold)); lb.add_child(UI.label("%d m away" % int(d), 19, UI.DIM, UI.med)); lb.add_child(UI.btn("Set waypoint", func(): hud.waypoint(p); info.visible = false; clr.visible = true, "pin"))
 # ------------------------------------------------------------------ pause
 func _pause(_d) -> void:
-	var v := panel(400, "Saltline", "%s, day %d, %02d:%02d" % [Nav.AREA[Nav.district(P.global_position)], Game.sky.day, int(Game.sky.hour), int(fmod(Game.sky.hour, 1.0) * 60)], -1)
+	var v := panel(400, "Saltline", "%s, day %d, %02d:%02d" % [Nav.area(P.global_position), Game.sky.day, int(Game.sky.hour), int(fmod(Game.sky.hour, 1.0) * 60)], -1)
 	v.add_child(UI.btn("Resume", close, "right")); v.add_child(UI.btn("Map", func(): show_("map"), "map")); v.add_child(UI.btn("Phone", func(): show_("phone"), "phone")); v.add_child(UI.btn("Record", func(): show_("record"), "chart")); v.add_child(UI.btn("Save", func(): show_("save"), "save")); v.add_child(UI.btn("Load", func(): show_("load"), "reload")); v.add_child(UI.btn("Settings", func(): show_("settings"), "gear"))
 	if Game.story and Game.story.has_method("can_quit") and Game.story.can_quit(): v.add_child(UI.btn("Abandon job", func(): close(); Game.story.quit_job(), "cross"))
 	v.add_child(UI.btn("Main menu", func(): show_("sure", ["Leave the game?", "Anything since your last save is lost.", "Main menu", func(): Store.boot = ""; Store.again()]), "house"))
@@ -150,10 +150,18 @@ func _settings(_d) -> void:
 		var h := HBoxContainer.new(); var l := UI.label(label, 22); l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(l); var me_ := []; var b := UI.btn(names[int(S[key])], func(): S[key] = (int(S[key]) + 1) % names.size(); me_[0].text = names[int(S[key])]; Store.apply(), "", 42); me_.append(b); b.custom_minimum_size.x = 260; h.add_child(b); c.add_child(h)
 	var slide := func(label: String, key: String, lo: float, hi: float):
 		var h := HBoxContainer.new(); var l := UI.label(label, 22); l.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(l); var s := HSlider.new(); s.min_value = lo; s.max_value = hi; s.step = (hi - lo) / 20.0; s.value = float(S[key]); s.custom_minimum_size = Vector2(260, 40); s.value_changed.connect(func(x): S[key] = x; Store.apply()); h.add_child(s); c.add_child(h)
-	head.call("Graphics"); pick_.call("Quality", "quality", ["Low", "Medium", "High", "Ultra"]); slide.call("Brightness", "bright", 0.7, 1.7); slide.call("Sharpness (resolution)", "scale", 0.5, 1.0); pick_.call("Adjust sharpness by itself", "auto", ["Off", "On"]); slide.call("Traffic and crowds", "crowd", 0.4, 1.5); pick_.call("Frame rate limit", "fps", ["30", "60", "Unlimited"]); pick_.call("Show frame rate", "showfps", ["Off", "On"])
+	head.call("Graphics"); pick_.call("Quality", "quality", ["Low", "Medium", "High", "Ultra"]); slide.call("Brightness", "bright", 0.7, 1.7); slide.call("Sharpness (resolution)", "scale", 0.5, 1.0); pick_.call("Adjust sharpness by itself", "auto", ["Off", "On"]); slide.call("Traffic and crowds", "crowd", 0.4, 1.5); pick_.call("Frame rate limit", "fps", ["30", "60", "Unlimited"]); pick_.call("Show frame rate", "showfps", ["Off", "On"]); c.add_child(UI.btn("Performance test", func(): show_("bench"), "chart"))
 	head.call("Sound"); slide.call("Effects", "sfx", 0, 1); slide.call("Radio", "music", 0, 1); slide.call("Voices", "voice", 0, 1); pick_.call("Subtitles", "subs", ["Off", "On", "Large"])
 	head.call("Controls"); slide.call("Camera speed", "sens", 0.3, 2.5); pick_.call("Invert up and down", "invert", ["Off", "On"]); pick_.call("Steering", "steer", ["Stick", "Buttons", "Tilt"]); slide.call("Button size", "btn", 0.75, 1.4); slide.call("Button visibility", "btna", 0.2, 1.0); pick_.call("Left-handed layout", "lefty", ["Off", "On"]); pick_.call("Aim assist", "assist", ["Off", "On"]); pick_.call("Vibration", "haptic", ["Off", "On"]); pick_.call("Camera shake", "shake", ["Off", "On"])
 	head.call("Game"); pick_.call("Difficulty", "hard", ["Easy", "Normal", "Hard"]); pick_.call("Blood", "blood", ["Off", "Normal", "Heavy"]); c.add_child(UI.btn("Credits", func(): show_("credits"), "heart"))
+## The built-in performance test: rides through the towns, then a report to copy and send
+func _bench(_d) -> void:
+	var v := panel(860, "Performance test", "", 0, "chart"); var old := FileAccess.get_file_as_string("user://performance.txt") if FileAccess.file_exists("user://performance.txt") else ""; var job: bool = Game.story != null and Game.story.has_method("on_job") and Game.story.on_job()
+	para(v, "Rides through the towns and the country by day and by night and measures every picture. It takes about four minutes. Three fingers on the screen end it early. Afterwards your game goes on where you left it.")
+	if job: para(v, "Finish your job first.")
+	else: v.add_child(UI.btn("Start the test", func(): close(); Game.main.measure(), "right"))
+	if old == "": return
+	v.add_child(UI.btn("Copy the last report", func(): DisplayServer.clipboard_set(old); hud.toast("Report copied", "check"), "save")); para(scroll(v, minf(hud.H - 350, 330)), old, 15, UI.SALT)
 func _save(_d) -> void: _slots(true)
 func _load(_d) -> void: _slots(false)
 func _slots(w: bool) -> void:

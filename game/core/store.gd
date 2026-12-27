@@ -1,6 +1,6 @@
 class_name Store
 ## Settings and saved games, kept in user://
-static var set_ := {quality = 2, scale = 0.85, bright = 1.0, auto = 0, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1, blood = 1}; static var boot := ""; static var pending := {}; static var kept: Array[Resource] = []
+static var set_ := {quality = 2, scale = 0.85, bright = 1.0, auto = 0, crowd = 1.0, fps = 1, showfps = 0, sfx = 0.9, music = 0.7, voice = 1.0, subs = 1, sens = 1.0, invert = 0, steer = 0, btn = 1.0, btna = 0.8, lefty = 0, assist = 1, haptic = 1, shake = 1, hard = 1, blood = 1}; static var boot := ""; static var report := ""; static var pending := {}; static var kept: Array[Resource] = []
 static func read() -> void:
 	if FileAccess.file_exists("user://settings.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
@@ -30,7 +30,7 @@ static func newest() -> int:
 static func save(i: int) -> bool:
 	var P: Player = Game.player; if P == null or P.state == Player.DEADS: return false
 	var p := P.global_position; var S: SkyRig = Game.sky; var g := {}; for k in P.guns: g[k] = P.guns[k]
-	var d := {v = 1, head = {who = P.who, line = "Day %d, %02d:%02d   %s" % [S.day, int(S.hour), int(fmod(S.hour, 1.0) * 60), Nav.AREA[Nav.district(p)]], cash = UI.money(Game.econ.cash + Game.econ.bank)}, who = P.who, pos = [p.x, p.y, p.z], yaw = P.yaw, hp = P.hp, armor = P.armor, guns = g, gun = P.gun, stats = P.stats, hour = S.hour, day = S.day, rain = S.rain_target, econ = Game.econ.save(), story = Game.story.save() if Game.story and Game.story.has_method("save") else {},
+	var d := {v = 1, head = {who = P.who, line = "Day %d, %02d:%02d   %s" % [S.day, int(S.hour), int(fmod(S.hour, 1.0) * 60), Nav.area(p)], cash = UI.money(Game.econ.cash + Game.econ.bank)}, who = P.who, pos = [p.x, p.y, p.z], yaw = P.yaw, hp = P.hp, armor = P.armor, guns = g, gun = P.gun, stats = P.stats, hour = S.hour, day = S.day, rain = S.rain_target, sky = Game.weather.save(), econ = Game.econ.save(), story = Game.story.save() if Game.story and Game.story.has_method("save") else {},
 		town = Marshalls.raw_to_base64(var_to_bytes([Game.rooms.save() if Game.rooms else {}, Game.crowd.save()]))}
 	var f := FileAccess.open(path(i), FileAccess.WRITE); if f == null: return false
 	f.store_string(JSON.stringify(d)); return true
@@ -44,7 +44,7 @@ static func again() -> void:
 ## Put a loaded game back together (called by main once the world stands)
 static func restore() -> void:
 	var d := pending; pending = {}; if d.is_empty(): return
-	var P: Player = Game.player; P.who = d.who; Game.sky.hour = d.hour; Game.sky.day = int(d.day); Game.sky.rain_target = float(d.get("rain", 0.0)); Game.econ.restore(d.econ); P.dress(Game.hud.screens.shops.current_look()); P.guns = {}
+	var P: Player = Game.player; P.who = d.who; Game.sky.hour = d.hour; Game.sky.day = int(d.day); Game.weather.restore(d.get("sky")); Game.econ.restore(d.econ); P.dress(Game.hud.screens.shops.current_look()); P.guns = {}
 	for k in d.guns: P.guns[k] = {ammo = int(d.guns[k].ammo), mag = int(d.guns[k].mag)}
 	if not P.guns.has("fist"): P.guns["fist"] = {ammo = 0, mag = 0}
 	P.gun = "fist"; Game.hud.screens.shops.fitness(); P.hp = maxf(d.hp, 20.0); P.armor = d.armor; P.stats.merge(d.stats, true); if Game.story and Game.story.has_method("restore"): Game.story.restore(d.get("story", {}))

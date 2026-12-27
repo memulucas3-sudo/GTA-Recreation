@@ -22,7 +22,7 @@ class Room:
 	func has(p: Vector3, grow := 0.0) -> bool: var l := at(p); return l.y > 0.30 - grow and l.y < 7.8 + grow and l.x > 0.12 - grow and l.x < 4.88 + grow and l.z > -0.7 and l.z < h
 	func zone(p: Vector3) -> bool: var l := at(p); return l.y > -1.38 and l.y < 7.9 and l.x > 0.0 and l.x < 5.0 and l.z > -0.9 and l.z < h            # with the strip in front of the door
 	func title() -> String: return poi.get("name", Rooms.NAMES[sig] if sig >= 0 and sig < Rooms.NAMES.size() else "")
-const NAMES := ["The Gull & Anchor", "Ropewalk Records", "Maren Deli", "Copperline Coffee", "Tidewell Pharmacy", "Brandt Motors", "Osei's Kitchen", "Night Heron", "Fathom Gym", "Lantern Laundry", "Sable & Finch", "Hook Line Bait", "Pilot Pawn", "Ledger Bank", "Cormorant Cinema", "Orrery Books", "Quill Print Co.", "Saffron House", "Blue Door Hostel", "Strand Arcade", "Kettle & Crumb", "Volt Electronics", "Juniper Florist", "Harbour Hardware", "Mariner's Rest", "Halyard Insurance", "Northlight Clinic", "Redline Tyres", "Kiln Street Boxing", "Moth & Flame", "Perch Burger", "Slab Pizza", "Noodle Pier", "Cinder BBQ", "Drift Surf Shop", "Salt Scoop", "Paper Lantern", "Key & Lock", "Gannet News", "Dockside Loans", "Beacon Stop 24h", "Bulwark Supply", "Quick Coat", "Thread Theory", "Calloway Tow & Salvage", "Port Maren Police", "St. Aldwyn Hospital", "Pell Maritime"]
+const NAMES := ["The Gull & Anchor", "Ropewalk Records", "Maren Deli", "Copperline Coffee", "Tidewell Pharmacy", "Brandt Motors", "Osei's Kitchen", "Night Heron", "Fathom Gym", "Lantern Laundry", "Sable & Finch", "Hook Line Bait", "Pilot Pawn", "Ledger Bank", "Cormorant Cinema", "Orrery Books", "Quill Print Co.", "Saffron House", "Blue Door Hostel", "Strand Arcade", "Kettle & Crumb", "Volt Electronics", "Juniper Florist", "Harbour Hardware", "Mariner's Rest", "Halyard Insurance", "Northlight Clinic", "Redline Tyres", "Kiln Street Boxing", "Moth & Flame", "Perch Burger", "Slab Pizza", "Noodle Pier", "Cinder BBQ", "Drift Surf Shop", "Salt Scoop", "Paper Lantern", "Key & Lock", "Gannet News", "Dockside Loans", "Beacon Stop 24h", "Bulwark Supply", "Quick Coat", "Thread Theory", "Calloway Tow & Salvage", "Port Maren Police", "St. Aldwyn Hospital", "Pell Maritime", "The Drover's Rest", "Harrow Stores", "Nine Mile Diner", "Roadhouse 9", "Nine Mile Motel", "The Lobster Pot", "Merrin Fish Bar", "Cove Chandlery", "Vale Farm Supply", "County Police", "Long Haul Truck Stop", "Kestrel Field"]
 signal entered(R: Room)
 var rows: Array = []; var grid := {}; var hole_at := PackedInt32Array(); var live := {}; var here: Room; var reach := 32.0; var close := 12.5; var most := 14; var people := 8; var enabled := true
 var res_ := {}; var nets := {}; var past := Past.new(); var robbed := {}; var todo: Array = []; var _t := 0.0; var _ft := 1.0; var _vt := 9.0
@@ -209,6 +209,17 @@ func way(R: Room, a: Vector3, b: Vector3) -> PackedVector3Array:
 		out.append(R.spot(P[j].x, P[j].y)); i = j
 	if out.is_empty() or Vector2(v.x, v.y).distance_to(P[-1]) < 0.45: out.append(b)
 	return out
+## A door of the neighbourhood that somebody can step out of, best one ahead of the camera: [behind the door, the pavement in front, which way he looks]
+func exit_near(c: Vector3, r0: float, r1: float, look: Vector3) -> Array:
+	var best := []; var bs := 1e9
+	for t in 9:
+		var a := randf() * TAU; var d := lerpf(r0, r1, randf()); var L: Array = grid.get(Vector2i(floori((c.x + sin(a) * d) / 24.0), floori((c.z + cos(a) * d) / 24.0)), []); if L.is_empty(): continue
+		var i: int = L[randi() % L.size()]; if past.of.has(i) and (past.shut(i) or past.bare(i)): continue
+		var s: Array = rows[i]; var b := Basis(Vector3.UP, float(s[3])); var w: Array = WAY[int(s[5])]; var x := (float(w[0]) + float(w[1])) * 0.1 * float(s[4]); var o := Vector3(s[0], s[1], s[2]); var q := o + b * Vector3(x, 0, 1.3); var l := q.distance_to(c)
+		if l < r0 or l > r1 or KIND[int(s[6])] == "flat": continue
+		var sc := l * (1.0 if look.dot((q - c) / l) > 0.25 else 1.9) + randf() * 14.0
+		if sc < bs: bs = sc; best = [o + b * Vector3(x, 0.02, -0.95), q, float(s[3])]
+	return best
 ## From anywhere to anywhere, through as many shop doors as it takes
 func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var A: Room = null; var B: Room = null
@@ -249,7 +260,7 @@ func _forget(R: Room, p: Ped) -> void:
 	R.stay.erase(p); for k in R.used.keys(): if R.used[k] == p: R.used.erase(k)
 	if R.keeper == p: R.keeper = null
 func _keeper(R: Room) -> void:
-	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()), -1, "keeper")
+	var q: Array = R.K.meta.keeper; var cop := R.sig == 45 or R.sig == 57; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()), -1, "keeper")
 	if R.poi.get("name", "") == "Osei's Kitchen" and Game.story: lk = Game.story.look_of("mama")
 	lk.face = true; if not PeopleLib.ready_(lk.parts, true): return                         # still being dressed; asked again in a moment
 	R.staffed = true; var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)

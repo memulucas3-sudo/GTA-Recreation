@@ -153,7 +153,7 @@ def phone_arm(c, side='l'):
     """Phone at the ear on top of any clip"""
     d = c.copy()
     for i in range(c.T):
-        p = Pose.at(c, i); Q = p.Q(); h = BI['head']; sx = 1 if side == 'l' else -1; H = p.G[h]; ear = Q[h] + H @ np.array([sx * 0.128, 0.028, 0.045]); p.arm(side, ear + H @ np.array([sx * 0.018, -0.105, 0.035]), (0.7, -1, 0.35), H @ np.array([-sx * 0.10, 0.97, -0.10]), H @ np.array([sx * 0.30, 0.1, 1.0]), dict(index1=22, index2=30, grip1=30, grip2=38, thumb=10)); d.G[i] = p.G
+        p = Pose.at(c, i); Q = p.Q(); h = BI['head']; sx = 1 if side == 'l' else -1; H = p.G[h]; ear = Q[h] + H @ np.array([sx * 0.128, 0.028, 0.045]); p.arm(side, ear + H @ np.array([sx * 0.018, -0.105, 0.035]), (0.7, -1, 0.35), H @ np.array([-sx * 0.08, 0.97, -0.16]), H @ np.array([sx * 0.25, -0.12, -1.0]), dict(index1=22, index2=30, grip1=30, grip2=38, thumb=10)); d.G[i] = p.G
     return d
 @anim
 def phone(): return phone_arm(add_rot(level(still(retarget('18_08', 0.5, 8.5), 3.0, 7.0, 0, 8.0), 1), {'head': (6, 0, -5)}))
@@ -512,7 +512,7 @@ def give():
     b = Pose.at(idle(), 0); q = b.copy(); q.body(chest=ry(10) @ rx(6), head=rx(6)); q.arm('r', q.Q()[BI['uarm_r']] + [0.12, -0.24, 0.42], (0.7, -0.9, -0.2), (0.15, 0.1, 1), (0.95, 0.2, 0), dict(RELAX, thumb=16)); return keys([(0, b), (0.32, q), (0.95, q), (1.30, b)])
 @anim
 def smoke():
-    b = Pose.at(idle_c(), 0); b.body(head=np.eye(3)); Q = b.Q(); m = Q[BI['head']] + [-0.02, -0.03, 0.115]; lo = b.copy().arm('r', Q[BI['uarm_r']] + [0.02, -0.34, 0.32], (0.7, -0.9, -0.3), (0.3, 0.5, 0.8), (0.4, 0.8, -0.2), RELAX); hi = b.copy().arm('r', m + [-0.085, -0.115, 0.055], (0.7, -1, 0.2), (0.62, 0.75, -0.2), (0.3, 0.2, -0.9), dict(RELAX, index1=10, index2=14)); return (lambda c: (setattr(c, 'loop', True), c)[1])(keys([(0, lo), (1.8, lo), (2.4, hi), (3.4, hi), (4.0, lo), (5.6, lo)]))
+    b = Pose.at(idle_c(), 0); b.body(head=np.eye(3)); Q = b.Q(); m = Q[BI['head']] + [-0.02, -0.03, 0.115]; lo = b.copy().arm('r', Q[BI['uarm_r']] + [0.02, -0.34, 0.32], (0.7, -0.9, -0.3), (0.3, 0.5, 0.8), (0.4, 0.8, -0.2), RELAX); hi = b.copy().arm('r', m + [-0.085, -0.094, 0.068], (0.7, -1, 0.2), (0.62, 0.75, -0.2), (0.3, 0.2, -0.9), dict(RELAX, index1=10, index2=14)); return (lambda c: (setattr(c, 'loop', True), c)[1])(keys([(0, lo), (1.8, lo), (2.4, hi), (3.4, hi), (4.0, lo), (5.6, lo)]))
 @anim
 def drag(): return shot('16_05', 0.62, 1.0, 1.0, False)
 del R_['drag'], R_['vault']; ORDER = [n for n in ORDER if n in R_]

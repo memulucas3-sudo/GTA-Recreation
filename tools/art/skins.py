@@ -9,18 +9,26 @@ def hand_sheet(sex):
     if not os.path.exists(f):
         O = O + [HN.neck_piece(B, HH.parts(V)[3])]; M = HH.link(O); goal = lin(np.array([int(k['skin'][i:i + 2], 16) for i in (1, 3, 5)]) / 255.0); C = HN.paint_hand(V, k, M, F, [M], goal); A, Bm = HH.sheet_of(C); np.savez_compressed(f, A=A.astype('f4'), B=Bm.astype('f4'), goal=goal)
     d = np.load(f); return B, F, k, hand, d['A'], d['B'], d['goal']
+STRAP = 0.112            # metres from the middle: there the skin of the neck ends and that of the arm begins (women)
 def limbs(sex, B):
     """arm with shoulder, leg down to the instep: left side"""
     V = B.V; f = BG['body']; T = np.array([BT[t].mean(0) for _, t in f]); P = np.array([V[q].mean(0) for q, _ in f]); X1 = np.array([np.abs(V[q][:, 0]).max() for q, _ in f]); X0 = np.array([V[q][:, 0].min() for q, _ in f]); bone = np.array([WT[q].mean(0) for q, _ in f]).argmax(1); j = joints(sex); L = X0 > 1e-5; chest = set(HH.parts(V)[3]); c = np.array([i in chest for i in range(len(f))])
     arm = L & (T[:, 0] > 0.44) & (T[:, 0] < 0.77) & (T[:, 1] > 0.655) & ~c & ((P[:, 1] > j['neck'][1] - 0.32) | (T[:, 0] > 0.60)) & (X1 > 0.10); own = arm.copy()
     if not sex:          # bare shoulders: two rows of the chest as well, a hair's breadth deeper. Head and arm are thinned out separately and would show slits along their common edge
-        for _ in range(2):
-            on = {q for i in np.flatnonzero(arm) for q in f[i][0]}; arm = arm | np.array([L[i] and i in chest and any(q in on for q in f[i][0]) for i in range(len(f))])
+        arm = arm | (L & c & (P[:, 0] > STRAP - 0.007))          # they meet under the strap of whatever leaves the shoulder bare
     def au(t):          # the forearm is far too thin on the photograph: spread out to its true width
         u, v = t[:, 0], t[:, 1]; g = 1 + 1.45 * sm(0.60, 0.70, u) + 0.35 * sm(0.70, 0.75, u); c_ = np.interp(u, [0.44, 0.60, 0.75], [0.81, 0.815, 0.826]); return np.column_stack([u * 1.0 + 0.16 * sm(0.64, 0.75, u) * 0, 1 - (c_ + (v - c_) * g)])
     leg = L & np.isin(bone, (25, 26)) & (T[:, 1] > 0.128) & (P[:, 1] < Y(sex, 0.80 if sex else 0.905)) & (T[:, 0] > 0.36); foot = L & (T[:, 0] < 0.36) & (T[:, 1] < 0.17) & (T[:, 1] > 0.05) & ((bone == 27) | (bone == 26)); flat = lambda t: np.column_stack([t[:, 0], 1 - t[:, 1]])
     A_ = B.piece(np.flatnonzero(arm), au, ARM_); deep = ~np.isin(A_.v, B.piece(np.flatnonzero(own), au, ARM_).v); A_.P = np.where(deep[:, None], A_.P - A_.nor * 0.0011, A_.P)
     return A_, B.piece(np.flatnonzero(leg), flat, LEG_), B.piece(np.flatnonzero(foot), flat, FOOT_)
+def meet(col, p, a, b, near=0.004, reach=0.055):
+    """two patches of skin with a common edge: each takes over half of the difference, fading out away from the edge"""
+    X = p.reshape(-1, 3); C = col.reshape(-1, 3).copy(); I, J = np.flatnonzero(a), np.flatnonzero(b); I = I[cKDTree(X[J]).query(X[I], distance_upper_bound=near)[0] < near]; J = J[cKDTree(X[I]).query(X[J], distance_upper_bound=near)[0] < near]
+    if len(I) < 50 or len(J) < 50: print('   no common edge', len(I), len(J)); return col
+    tI, tJ = cKDTree(X[I]), cKDTree(X[J]); lI, lJ = np.log(np.maximum(C[I], 0.05)), np.log(np.maximum(C[J], 0.05)); print('   edge', len(I), len(J), 'difference', np.exp(lJ.mean(0) - lI.mean(0)).round(3))
+    for z, sg in ((a, 0.5), (b, -0.5)):
+        K = np.flatnonzero(z); d, i = tI.query(X[K], k=60, distance_upper_bound=reach * 2); ok = np.isfinite(d[:, 0]) & (d[:, 0] < reach * 2); K, d, i = K[ok], d[ok], np.minimum(i[ok], len(I) - 1); j = tJ.query(X[K], k=60)[1]; r = lJ[j].mean(1) - lI[i].mean(1); g = np.exp(-(d[:, :1] / reach) ** 2 * 2.0); C[K] *= np.exp(sg * r * g)
+    return C.reshape(col.shape).astype(col.dtype)
 def skin(sex):
     B, F, k, hand, HA, HB, goal = hand_sheet(sex); arm, leg, foot = limbs(sex, B); hand.U = hand.U / 1024.0; hand.tag[:] = HAND_; x = 'm' if sex else 'f'; s = Wear('hands_' + x, sex, SKIN); [s.add(m, None, 'jersey', dens=d) for m, d in ((hand, 1.75), (arm, 1.0), (leg, 0.86), (foot, 0.75))]; s.lay(0.72); p, n = s.p, s.b.n; j = joints(sex)
     # base texture places for the photographs
@@ -49,9 +57,10 @@ def skin(sex):
     h1 = s.on(0); hs = HA.shape[0]; hc = lin(bil(HA, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., :3]) / goal; col = np.where(h1[..., None], hc, col)
     # one tone from the hand to the arm: the palm keeps its light, the back of the wrist meets the forearm
     wr = np.linalg.norm(q - F.wr, axis=-1); a0 = np.median(col[h1 & s.own & (wr < 0.058)], 0); a1 = np.median(col[s.on(1) & s.own & (wr < 0.058)], 0); f0 = np.median(col[s.on(1) & s.own], 0); g = np.exp(-(wr / 0.16) ** 2)[..., None]; col = np.where(h1[..., None], col * (1 + (np.sqrt(a1 / a0) - 1) * np.exp(-(wr / 0.05) ** 2)[..., None]), np.where(s.on(1)[..., None], col * (1 + (np.sqrt(a0 / a1) - 1) * g), col))
+    col = meet(col, p, s.on(2) & s.own, s.on(3) & s.own)          # the foot meets the leg in one tone
     for z, t_ in ((h1, 'hand'), (s.on(1), 'arm'), (s.on(2), 'leg'), (s.on(3), 'foot')): print('  ', t_, 'tone', np.median(col[z & s.own], 0).round(3), 'bad', int((~np.isfinite(col[z])).sum()), 'wrist', int((z & s.own & (wr < 0.058)).sum()), 'least', float(wr[z & s.own].min().round(4)))
     col = np.nan_to_num(col, nan=1.0)
-    s.col = col; s.tint = np.ones((Z2, Z2), 'f4'); gy, gx = np.gradient(gaussian_filter(add, 0.5)); gx, gy = gx / s.D, gy / s.D; ro = np.where(h1, bil(HB, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., 3], 0.60 + 0.05 * th(60, 61) + 0.04 * cell); ao = np.where(h1, bil(HB, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., 2], 1.0)
+    s.col = col; s.tint = np.ones((Z2, Z2), 'f4'); gy, gx = np.gradient(gaussian_filter(add, 0.5)); gx, gy = gx / s.D, gy / s.D; ro = np.where(h1, bil(HB, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., 3], 0.66 + 0.05 * th(60, 61) + 0.04 * cell); ao = np.where(h1, bil(HB, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., 2], 1.0)
     old = Mesh(hand.P, hand.F, hand.T, hand.U, hand.W, hand.tag); new = Mesh(hand.P, hand.F, hand.T, s.J.U[:len(hand.U)], hand.W, hand.tag); nm = HB[..., :3].copy(); nm[..., 1] = 1 - nm[..., 1]; nm[..., 2] = np.sqrt(np.clip(1 - (nm[..., 0] * 2 - 1) ** 2 - (nm[..., 1] * 2 - 1) ** 2, 0.05, 1)) * 0.5 + 0.5; rn, _, _ = bring_normal(old, new, (Z2, Z2), nm, grow=10); bh = Bake(new, Z2, grow=10); nx, ny = local(rn, bh); z = np.maximum((rn * bh.n).sum(-1), 0.25); gx = np.where(h1, -nx / z, gx); gy = np.where(h1, -ny / z, gy)
     l = np.sqrt(1 + gx ** 2 + gy ** 2); thin = np.where(h1, bil(HA, s.uv[..., 0] * hs, s.uv[..., 1] * hs)[..., 3], 0.32); A = np.dstack([srgb(np.clip(col * REP, 0.0012, 1)), np.clip(thin, 0.30, 1)]); Bm = np.dstack([0.5 - 0.5 * gx / l, 0.5 - 0.5 * gy / l, np.clip(ao, 0, 1), np.clip(ro, 0.2, 1)]); from scipy.ndimage import distance_transform_edt as edt; iy, ix = edt(~(s.own | s.b.cov), return_indices=True)[1]; A, Bm = np.clip(A[iy, ix], 0, 1), np.clip(Bm[iy, ix], 0, 1)
     # parts: the same skin, cut to what the clothes leave bare

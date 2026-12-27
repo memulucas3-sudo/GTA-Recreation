@@ -131,12 +131,18 @@ func cry(who, kind: String, gap := 0.5) -> float:
 	for q in vox: if q.who == who and q.story and q.live(): return 0.0
 	if cried.size() > 60: cried.clear()
 	cried[id] = now; return voice("%s_%s_%d" % [who.who if who is Player else Lines.cries(who.look), kind, randi() % int(CRIES[kind])], who, false, true)
-var grass: Image; const PIER := Rect2(-152, 700, 32, 225)
+var grass: Image; var grass2: Image; const PIER := Rect2(-152, 700, 32, 225)
 ## What is underfoot: pavement, grass or earth, wood
 func surface(p: Vector3) -> String:
 	if PIER.has_point(Vector2(p.x, p.z)) and p.y > 2.0: return "wood"
 	if grass == null: var t: Texture2D = load("res://art/tex/grass.png"); grass = t.get_image(); grass.decompress() if grass.is_compressed() else OK
 	if Game.world and p.y > Game.world.height(p.x, p.z) + 0.8: return "step"
+	if County.outside(p.x, p.z):
+		var C: County = Game.world.county if Game.world else null; if C == null: return "grass"
+		var k := clampi(roundi((p.z - County.Z0) / County.S), 0, County.N - 1) * County.N + clampi(roundi((p.x - County.X0) / County.S), 0, County.N - 1)
+		if C.dry[k] > 3 and C.low[k] < 8: return "grass"            # ploughed land, sand
+		if grass2 == null: var t2: Texture2D = load("res://art/tex/grass2.png"); grass2 = t2.get_image(); grass2.decompress() if grass2.is_compressed() else OK; grass2.convert(Image.FORMAT_R8)
+		return "grass" if grass2.get_pixel(clampi(int((p.x - County.X0) / 6144.0 * grass2.get_width()), 0, grass2.get_width() - 1), clampi(int((p.z - County.Z0) / 6144.0 * grass2.get_height()), 0, grass2.get_height() - 1)).r > 0.12 or p.y < 1.6 else "step"
 	var c := grass.get_pixel(clampi(int((p.x + 1536.0) / 3072.0 * grass.get_width()), 0, grass.get_width() - 1), clampi(int((p.z + 1536.0) / 3072.0 * grass.get_height()), 0, grass.get_height() - 1)); return "grass" if c.r > 0.25 or p.y < 1.6 else "step"          # red = how thick the grass stands (green only marks the town, blue the kind)
 # ------------------------------------------------------------------ engines
 class Eng:
@@ -247,9 +253,9 @@ func _flat(n: String, db: float) -> void:
 func _places(dt: float) -> void:
 	env_t -= dt; var P: Player = Game.player; var p := P.global_position if P and not Game.cam.cine else _ear(); var sky: SkyRig = Game.sky
 	if env_t <= 0.0 and Game.nav:
-		env_t = 0.6; var d := Nav.district(p); var day := 1.0 - sky.night; var hour := sky.hour; var town: float = {"downtown": 1.0, "midtown": 1.0, "northside": 0.9, "oldquay": 0.8, "beach": 0.75, "industrial": 0.6, "suburb": 0.42, "port": 0.4, "": 0.08}.get(d, 0.5); var sh := _shore(p); var busy := day * (0.5 + 0.5 * smoothstep(7.0, 9.5, hour) * (1.0 - smoothstep(19.0, 22.5, hour))); var gr := 1.0 if surface(p) == "grass" else 0.0
+		env_t = 0.6; var d := Nav.district(p); var day := 1.0 - sky.night; var hour := sky.hour; var town: float = {"downtown": 1.0, "midtown": 1.0, "northside": 0.9, "oldquay": 0.8, "beach": 0.75, "industrial": 0.6, "suburb": 0.42, "port": 0.4, "": 0.08, "close": 0.28, "oldcity": 0.62, "villas": 0.24, "casino": 0.95, "wells": 0.46, "ranch": 0.28, "mainst": 0.32, "village": 0.16, "strip": 0.26}.get(d, 0.5); var sh := _shore(p); var busy := day * (0.5 + 0.5 * smoothstep(7.0, 9.5, hour) * (1.0 - smoothstep(19.0, 22.5, hour))); var gr := 1.0 if surface(p) == "grass" else 0.0
 		var ppl := 0; for q in Game.crowd.peds: if q.global_position.distance_squared_to(p) < 900.0: ppl += 1
-		env = {"city": town * (0.45 + 0.55 * day), "park": day * maxf(1.0 if d == "" else (0.75 if d == "suburb" else 0.12), gr * 0.8) * (1.0 - clampf(sky.rain * 1.4, 0, 1)), "night": sky.night * (1.0 if d in ["", "suburb"] else 0.15 + gr * 0.5) * (1.0 - clampf(sky.rain * 2.0, 0, 1)), "sea": 1.0 - smoothstep(8.0, 190.0, sh), "port": 1.0 if d == "port" else (0.75 if d == "industrial" else 0.0), "rain": clampf(sky.rain * 1.3, 0.0, 1.0) * (0.3 if P and P.seated() and P.car and P.car.kind != "bike" else 1.0), "rainroof": clampf(sky.rain * 1.3, 0.0, 1.0) * (1.0 if inside > 0.5 or P and P.seated() and P.car and P.car.kind != "bike" else 0.0), "crowd": busy * clampf((ppl - 4) / 9.0, 0.0, 1.0)}
+		env = {"city": town * (0.45 + 0.55 * day), "park": day * maxf(1.0 if d == "" else (0.75 if d in ["suburb", "villas", "village", "close"] else 0.12), gr * 0.8) * (1.0 - 0.75 * Nav.desert(p)) * (1.0 - clampf(sky.rain * 1.4, 0, 1)), "night": sky.night * (1.0 if d in ["", "suburb", "villas", "village", "ranch", "strip"] else 0.15 + gr * 0.5) * (1.0 - clampf(sky.rain * 2.0, 0, 1)), "sea": 1.0 - smoothstep(8.0, 190.0, sh), "port": 1.0 if d == "port" else (0.75 if d == "industrial" else 0.0), "rain": clampf(sky.rain * 1.3, 0.0, 1.0) * (0.3 if P and P.seated() and P.car and P.car.kind != "bike" else 1.0), "rainroof": clampf(sky.rain * 1.3, 0.0, 1.0) * (1.0 if inside > 0.5 or P and P.seated() and P.car and P.car.kind != "bike" else 0.0), "crowd": busy * clampf((ppl - 4) / 9.0, 0.0, 1.0)}
 		var up := Game.ray(p + Vector3(0, 1.2, 0), p + Vector3(0, 11.0, 0), 1); inside = 1.0 if up.size() else 0.0; var wi := AudioServer.get_bus_index("World"); if AudioServer.is_bus_effect_enabled(wi, 0) != (inside > 0.5): AudioServer.set_bus_effect_enabled(wi, 0, inside > 0.5)
 	var sp := P.vel().length() if P else 0.0; env["wind"] = clampf(maxf((p.y - 45.0) / 110.0, (sp - 13.0) / 34.0 if P and P.seated() else (sp - 12.0) / 20.0), 0.0, 1.0)
 	for n in beds:

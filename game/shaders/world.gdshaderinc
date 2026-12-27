@@ -19,7 +19,7 @@ const float WORLD = 3072.0; const float COUNTY = 6144.0; const vec2 CORNER = vec
 bool home(vec2 p) { return max(abs(p.x), abs(p.y)) < 1536.0; }                 // Port Maren has its own, finer pictures
 vec2 county_uv(vec2 p) { return (p + CORNER) / COUNTY; }
 vec4 lamp_map(vec2 p, float lod) { if (home(p)) return textureLod(g_lamp, p / WORLD + 0.5, lod); return textureLod(g_lamp2, county_uv(p), max(lod - 1.0, 0.0)); }
-const vec3 IRON = vec3(1.04, 0.70, 0.47);          // the colour the basin's sand and rock have from sun and iron
+const vec3 IRON = vec3(1.02, 0.82, 0.66);          // the colour the basin's sand and rock have from sun and iron
 // how dry the land is: the basin round Cinder Wells (same shape as in tools/world/layout.py)
 float desert(vec2 p) { return (1.0 - smoothstep(1050.0, 1560.0, length(p - vec2(3310.0, -2060.0)))) * smoothstep(2180.0, 2680.0, p.x); }
 // What reaches a surface that lies in the shade, by the way it faces (n = normal in the world)

@@ -20,21 +20,51 @@ func _boot() -> void:
 	if Store.boot == "" and stage == 0 and not Game.main.get_meta("test", false): title()
 	else: Store.boot = ""
 # ------------------------------------------------------------------ title screen and a new game
-const FLY := [[Vector3(-206, 11, 838), Vector3(-178, 9, 868), Vector3(-138, 6.5, 906), 19.35], [Vector3(-606, 9.4, 85.7), Vector3(-585, 9.7, 85.2), Vector3(-596, 10.7, 48), 17.6], [Vector3(330, 118, -330), Vector3(250, 104, -270), Vector3(120, 60, 60), 18.7], [Vector3(-1010, 24, 235), Vector3(-1030, 16, 200), Vector3(-1072, 14, 120), 20.4], [Vector3(-470, 9, 262), Vector3(-448, 8.4, 244), Vector3(-456, 18, 215), 18.2]]
+const FLY := [[Vector3(330, 118, -330), Vector3(250, 104, -270), Vector3(120, 60, 60)], [Vector3(-1010, 24, 235), Vector3(-1030, 16, 200), Vector3(-1072, 14, 120)], [Vector3(-606, 9.4, 85.7), Vector3(-585, 9.7, 85.2), Vector3(-596, 10.7, 48)]]
+## What the title screen shows: a place, the way its people face (0 = south, 90 = east), hour, weather, who stands there [name, to the left, ahead, turned by, clip],
+## and the camera: from, to, looking at first, looking at last (left, up, ahead of the place), opening angle. The menu covers the left third of the picture.
+const SHOW := [
+	{p = Vector3(-597.0, 7.5, 55.5), h = 0.0, hour = 19.7, sky = "fair", fov = 38.0, cast = [["jude", 0.0, 0.0, 4.0, "idle"], ["wren", 1.10, -0.45, -20.0, "hear_b"]], cam = [Vector3(-1.6, 1.52, 7.0), Vector3(-0.3, 1.42, 5.4), Vector3(-1.9, 1.85, 0.0), Vector3(-1.5, 1.62, 0.0)]},
+	{p = Vector3(-470.0, 4.0, 262.0), h = 270.0, hour = 20.7, sky = "rain", fov = 50.0, cast = [["jude", 0.0, 0.0, 0.0, "idle"]], car = ["taxi", 0.35, 6.6, 180.0], cam = [Vector3(0.15, 1.62, -4.9), Vector3(0.05, 1.50, -3.9), Vector3(1.05, 1.62, 0.4), Vector3(0.88, 1.56, 0.4)], key = 0.18},
+	{p = Vector3(3283.0, 43.0, -1990.0), h = 20.0, hour = 21.4, sky = "clear", fov = 44.0, cast = [["wren", 0.0, 0.0, 14.0, "idle"]], cam = [Vector3(2.0, 1.25, 4.4), Vector3(1.3, 1.35, 3.3), Vector3(-1.5, 2.25, 0.0), Vector3(-1.2, 1.95, 0.0)]},
+	{p = Vector3(512.0, 37.0, -2872.0), h = 45.0, hour = 8.7, sky = "fair", fov = 42.0, cast = [["jude", 0.0, 0.0, 16.0, "idle"], ["wren", 1.05, 0.25, -30.0, "hear"]], cam = [Vector3(1.4, 1.45, 5.4), Vector3(0.7, 1.42, 4.2), Vector3(-1.5, 2.10, 0.0), Vector3(-1.2, 1.85, 0.0)]}]
+var show_from := 0; var shown := 0
+## Loads the surroundings of a place bit by bit while the curtain is down, so that the menu never stalls
+func _travel(p: Vector3) -> void:
+	var w: CityWorld = Game.world; var t := 0.0; P.warp(Vector3(p.x, w.height(p.x, p.z) + 0.1, p.z), 0.0); P.state = Player.SCENE
+	while t < 8.0 and menu and (t < 0.6 or w.wish.size() + w.pending.size() > 0 or not w.has_ground(p)): await get_tree().process_frame; t += get_process_delta_time()
 func title() -> void:
-	menu = true; P.state = Player.SCENE; P.visible = false; P.input.locked = true; Game.law.enabled = false; Game.cam.cine = true; H.fade(1.0, 0.0); H.screens.show_("title"); var i := 0
+	menu = true; P.state = Player.SCENE; P.visible = false; P.input.locked = true; Game.law.enabled = false; H.fade(1.0, 0.0); H.screens.show_("title"); Game.cam.cine = true; var i := show_from
 	if Game.audio and Game.audio.has_method("theme"): Game.audio.theme(true)
 	while menu:
-		var f: Array = FLY[i % FLY.size()]; i += 1; Game.sky.hour = f[3]; Game.sky._sky_t = 0.0; Game.sky.rain_target = 0.0; await Game.main.place(f[0], 0.0); P.state = Player.SCENE; if not menu: return
-		H.fade(0.0, 1.4); var t := 0.0
-		var dark := false
-		while t < 11.0 and menu:
-			var k := t / 11.0; Game.cam.fov = 52.0; Game.cam.look_at_from_position((f[0] as Vector3).lerp(f[1], k), f[2]); await get_tree().process_frame; t += get_process_delta_time()
-			if t > 9.9 and not dark: dark = true; H.fade(1.0, 1.0)
-func leave_title() -> void: menu = false; P.visible = true; Game.law.enabled = true; H.screens.close(); if Game.audio and Game.audio.has_method("theme"): Game.audio.theme(false)
+		var f: Dictionary = SHOW[i % SHOW.size()]; i += 1; var c: Array = f.cam; var a := deg_to_rad(float(f.h)); var b := Basis(Vector3(cos(a), 0, -sin(a)), Vector3.UP, Vector3(sin(a), 0, cos(a))); var back: Vector3 = c[0] - c[2]
+		_strike(); Game.sky.hour = f.hour; Game.sky._sky_t = 0.0; Game.weather.held = true; Game.weather.turn(f.sky, 1e9, true); var there: Vector3 = (f.p as Vector3) + b * (c[0] + Vector3(back.x, 0, back.z).normalized() * 3.0); await _travel(there); if not menu: return
+		await Game.main.place(there, 0.0); P.state = Player.SCENE; if not menu: return
+		var o := ground(f.p, 3.0); var t := 0.0
+		for q: Array in f.cast:                                                    # clothes and faces are sewn beside the game; the curtain stays down until they fit
+			while not PeopleLib.ready_(look_of(q[0]).parts, true) and t < 6.0: await get_tree().process_frame; t += get_process_delta_time()
+			if not menu: return
+			var m := put(q[0], o + b * Vector3(q[1], 0.0, q[2]), a + deg_to_rad(float(q[3])), q[4]); _clear_around(m.global_position)
+		if f.has("car"): var w := car(f.car[0], o + b * Vector3(f.car[1], 0.0, f.car[2]), a + deg_to_rad(float(f.car[3])), null); w.lights = true; w.engine = true; w.freeze = true; prop_car = w
+		t = 0.0
+		while t < 1.2 and menu: Game.cam.fov = f.fov; Game.cam.look_at_from_position(o + b * c[0], o + b * c[2]); await get_tree().process_frame; t += get_process_delta_time()
+		if not menu: return
+		H.fade(0.0, 1.4); shown += 1; t = 0.0; var dark := false
+		while t < 13.0 and menu:
+			var k := t / 13.0; Game.cam.fov = f.fov; Game.cam.look_at_from_position(o + b * (c[0] as Vector3).lerp(c[1], k), o + b * (c[2] as Vector3).lerp(c[3], k)); lamp(o + Vector3(0, 1.6, 0), Game.cam.global_position, f.get("key", 0.55), f.get("side", 1.0)); await get_tree().process_frame; t += get_process_delta_time()
+			if t > 11.9 and not dark: dark = true; H.fade(1.0, 1.0)
+## Takes the people and the car of a title scene off again
+var prop_car: Vehicle
+func _strike() -> void:
+	for n in ["jude", "wren"]: gone(n)
+	if prop_car and is_instance_valid(prop_car): cars.erase(prop_car); prop_car.freeze = false; prop_car.lights = false; prop_car.owner_tag = ""; Game.traffic.give(prop_car)
+	prop_car = null
+func leave_title() -> void:
+	menu = false; _strike()
+	Game.weather.held = false; P.visible = true; Game.law.enabled = true; H.screens.close(); if Game.audio and Game.audio.has_method("theme"): Game.audio.theme(false)
 func new_game(who_: String) -> void:
-	leave_title(); P.who = who_; P.dress(H.screens.shops.current_look()); Game.sky.hour = 17.4; Game.sky.day = 1; Game.sky.rain_target = 0.0; intro_on = true; H.fade(1.0, 0.2); H.letterbox(true); P.state = Player.SCENE; P.input.locked = true; Game.cam.cine = true; in_scene = true; skip_all = false; cut = {}
-	var L: Array = script_["intro"]; var V := [FLY[2], FLY[3], FLY[1]]
+	leave_title(); P.who = who_; P.dress(H.screens.shops.current_look()); Game.sky.hour = 17.4; Game.sky.day = 1; Game.weather.held = false; Game.weather.turn("fair", 460.0, true); intro_on = true; H.fade(1.0, 0.2); H.letterbox(true); P.state = Player.SCENE; P.input.locked = true; Game.cam.cine = true; in_scene = true; skip_all = false; cut = {}
+	var L: Array = script_["intro"]; var V := FLY
 	for i in 3:
 		if skip_all: break
 		await Game.main.place(V[i][0], 0.0); P.state = Player.SCENE; P.visible = false; H.fade(0.0, 0.8); var q := line("intro", i); var T := utter(q); var t := 0.0; skip = false; if i == 1: H.big("SALTLINE", "Port Maren", 4.0)

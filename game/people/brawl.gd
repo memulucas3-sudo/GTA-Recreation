@@ -27,9 +27,12 @@ static func warp(c: String, l: float) -> float:
 ## Step d of `a`, kept from ending inside `b`: two people who hit each other stand about an arm's length apart
 static func room(a: Node3D, b: Node3D, d: Vector3, c := "") -> Vector3:
 	if b == null or not is_instance_valid(b) or lying(b) or absf(a.global_position.y - b.global_position.y) > 1.2: return d
-	var gap := 0.52 if c == "knee" else 0.68; var v := a.global_position + d - b.global_position; v.y = 0.0; var l := v.length()
-	if l >= gap: return d
-	var y: float = a.get("yaw"); return d + (v / l if l > 0.03 else -Vector3(sin(y), 0, cos(y))) * minf(gap - l, 0.045)
+	var gap := 0.52 if c == "knee" else 0.70; var v := a.global_position + d - b.global_position; v.y = 0.0; var l := v.length(); var need := gap - l
+	if l < 1.3:                                                    # whoever doubles over brings his head forward: skulls never meet
+		var ra: Rig = a.rig; var rb: Rig = b.rig; var h := ra.bone("head").origin + d - rb.bone("head").origin
+		if absf(h.y) < 0.42: h.y = 0.0; need = maxf(need, (0.26 if c == "knee" else 0.40) - h.length())
+	if need <= 0.0: return d
+	var y: float = a.get("yaw"); return d + (v / l if l > 0.03 else -Vector3(sin(y), 0, cos(y))) * minf(need, 0.045)
 ## Which way the blow travels, for somebody who faces f
 static func dir(c: String, f: Vector3) -> Vector3:
 	var s: int = BLOW[c][2]; var l := Vector3(f.z, 0, -f.x)                      # his left

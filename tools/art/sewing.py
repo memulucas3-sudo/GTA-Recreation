@@ -288,15 +288,16 @@ class Wear:
         out = []; nb = defaultdict(set); ch = {}
         for t, tt, g in zip(m.F, m.T, m.tag):
             for a, b in ((0, 1), (1, 2), (2, 0)): nb[t[a]].add(t[b]); nb[t[b]].add(t[a]); ch[(t[a], t[b])] = (tt[a], tt[b], g // 100)
+        allp = np.vstack([J.P[l] for l in loops(m.F) if len(l) >= 5] or [np.zeros((1, 3))])
         for l in loops(m.F):
             if len(l) < 5: continue
             on = set(l); P0 = J.P[l]; N0 = N[l]; n = len(l)
             if np.linalg.norm(np.ptp(P0, axis=0)) < 0.05 or s.L[ch.get((l[0], l[1]), (0, 0, 0))[2]].get('nolining'): continue
-            tan = nz(np.roll(P0, -1, 0) - np.roll(P0, 1, 0) + 1e-9); ind = nz(np.cross(N0, tan)); d = np.array([np.mean([J.P[q] - J.P[v] for q in nb[v] if q not in on] or [np.zeros(3)], 0) for v in l]); ind = ind * np.sign((ind * d).sum() or 1.0); ax = nz(ind.mean(0)); ind = nz(ind * 0.6 + ax * (0.4 if np.linalg.norm(ind.mean(0)) > 0.5 else 0.0)); P1 = P0 + ind * deep; i1 = tree.query(P1)[1]; P1 = at[i1] - an[i1] * 0.0045; Pm = P0 + ind * deep * 0.4; i2 = tree.query(Pm)[1]; Pm = at[i2] - an[i2] * 0.0030; P, U, W, C, G, K = [], [], [], [], [], []
+            tan = nz(np.roll(P0, -1, 0) - np.roll(P0, 1, 0) + 1e-9); ind = nz(np.cross(N0, tan)); d = np.array([np.mean([J.P[q] - J.P[v] for q in nb[v] if q not in on] or [np.zeros(3)], 0) for v in l]); ind = ind * np.sign((ind * d).sum() or 1.0); ax = nz(ind.mean(0)); ind = nz(ind * 0.6 + ax * (0.4 if np.linalg.norm(ind.mean(0)) > 0.5 else 0.0)); df = allp[None] - P0[:, None]; dl = np.linalg.norm(df, axis=-1); ahead = (df * ind[:, None]).sum(-1) > 0.75 * dl; wd = np.where(ahead & (dl > 0.008), dl, 9.0).min(1); dp = np.minimum(deep, 0.42 * wd)[:, None]; dk = 0.60 - 0.46 * dp[:, 0] / deep; P1 = P0 + ind * dp; i1 = tree.query(P1)[1]; P1 = at[i1] - an[i1] * 0.0045; Pm = P0 + ind * dp * 0.4; i2 = tree.query(Pm)[1]; Pm = at[i2] - an[i2] * 0.0030; P, U, W, C, G, K = [], [], [], [], [], []
             for i in range(n):
                 j = (i + 1) % n; c = ch.get((l[i], l[j]))
                 if c is None: continue
-                o = len(P); q0, q1 = J.U[c[0]], J.U[c[1]]; P += [P0[i], P0[j], Pm[j], Pm[i], P1[j], P1[i]]; U += [q0, q1] * 1 + [q1, q0] * 2; W += [J.W[l[i]], J.W[l[j]], J.W[l[j]], J.W[l[i]], J.W[l[j]], J.W[l[i]]]; C += [(0.86, 0.86, 0.86, 0.60)] * 2 + [(0.80, 0.80, 0.80, 0.34)] * 2 + [(0.74, 0.74, 0.74, 0.14)] * 2; G += [(o, o + 2, o + 1), (o, o + 3, o + 2), (o + 3, o + 4, o + 2), (o + 3, o + 5, o + 4)]; K += [c[2]] * 6
+                o = len(P); q0, q1 = J.U[c[0]], J.U[c[1]]; P += [P0[i], P0[j], Pm[j], Pm[i], P1[j], P1[i]]; U += [q0, q1] * 1 + [q1, q0] * 2; W += [J.W[l[i]], J.W[l[j]], J.W[l[j]], J.W[l[i]], J.W[l[j]], J.W[l[i]]]; C += [(0.86, 0.86, 0.86, 0.60)] * 2 + [(0.80, 0.80, 0.80, 0.34)] * 2 + [(0.74, 0.74, 0.74, dk[j]), (0.74, 0.74, 0.74, dk[i])]; G += [(o, o + 2, o + 1), (o, o + 3, o + 2), (o + 3, o + 4, o + 2), (o + 3, o + 5, o + 4)]; K += [c[2]] * 6
             if not G: continue
             P = np.array(P); G = np.array(G); K = np.array(K); fn = np.cross(P[G[:, 1]] - P[G[:, 0]], P[G[:, 2]] - P[G[:, 0]]); M = np.zeros_like(P); [np.add.at(M, G[:, z], fn) for z in range(3)]; r = rows(P, nz(M + 1e-12), np.array(U), 0, CLOTH, np.array(W), G, np.array(C, float)); r['V'] = np.column_stack([sl[K], kf[K]]); r['lin'] = 1; out.append(r)
         return out

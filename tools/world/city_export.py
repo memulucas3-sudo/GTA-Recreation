@@ -2,6 +2,7 @@
 import struct, shutil, detail
 BW = os.path.join(ROOT, 'build', 'world'); OUTD = os.path.join(BW, 'cells' if not PART else 'cells_part'); shutil.rmtree(OUTD, ignore_errors=True); os.makedirs(OUTD); MAPD = os.path.join(BW, 'maps' if not PART else 'maps_part'); os.makedirs(MAPD, exist_ok=True)
 JO, IO = int(-HALF - Z0) // int(HSTEP), int(HALF - X0) // int(HSTEP)      # the old square of Port Maren: rows JO.., columns ..IO of the height grid; there the land is a file of 3 m squares, beyond it the game builds it from a 6 m grid (see county.gd)
+BUILD[:] = [(g_, B) for p, B in BUILD for g_ in geoms(p)]          # a house cut in two by a road or a yard counts as two
 def oldcell(ci, cj): return 0 <= ci < 16 and 0 <= cj < 16
 GR = 3.0                                                     # country roads follow the 3 m terrain grid exactly
 ground(rural if WIN is None else rural.intersection(WIN), 'asphalt_old', 0.05, lanes=True); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
@@ -24,7 +25,10 @@ if OLDT:                                                     # roads and fields 
     for F, _, _ in FIELDS: HT[within(F.buffer(-0.5)) & ~OUT_] -= 0.12; HT[within(F.buffer(-3.2)) & ~OUT_] -= 0.18
 HT[(GX >= -1060) & (GX < -1057) & (GZ > -600) & (GZ < 652)] = -5.2        # the ground behind the wall is covered by the quay itself
 HT = LY.coarse(HT); DE_ = desert_at(GX.ravel(), GZ.ravel()).reshape(GX.shape); gy_, gx_ = np.gradient(HF, HSTEP); SL = np.hypot(gx_, gy_); TN = np.stack([-gx_, np.ones_like(gx_), -gy_], -1); TN /= np.linalg.norm(TN, axis=-1, keepdims=True); nA = NZ.fbm(GX / 110, GZ / 110, 4); nB = NZ.fbm(GX / 28 + 7, GZ / 28, 3); d_sea = ndi.distance_transform_edt(HF > 0) * HSTEP
-rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230) | ((GX < -870) & (GZ < 470)))); sand_ = smooth(6.6, 4.8, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.maximum(np.clip(sand_, 0, 1), np.where(OUT_, smooth(5.0, 3.2, HF + 0.7 * nB), 0) + DE_ * (0.72 + 0.5 * nA)); rock_ = np.maximum(rock_, np.where(OUT_, smooth(0.50, 0.85, SL + 0.22 * nB), 0)); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(DE_ * 1.2 + smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
+rock_ = smooth(0.62, 1.02, SL + 0.22 * nB); rock_ = np.maximum(rock_, smooth(2.2, 0.4, HF) * ((GZ < -600) | (GX > 1230) | ((GX < -870) & (GZ < 470)))); sand_ = smooth(6.6, 4.8, HF + 0.7 * nB) * ((GZ > 600) & (GX < 1260)) + smooth(0.4, -1.0, HF); sand_ = np.maximum(np.clip(sand_, 0, 1), np.where(OUT_, smooth(5.0, 3.2, HF + 0.7 * nB), 0) + DE_ * (0.72 + 0.5 * nA)); rock_ = np.maximum(rock_, np.where(OUT_, smooth(0.50, 0.85, SL + 0.22 * nB), 0)); sand_ = np.clip(sand_, 0, 1) * (1 - rock_); dry_ = np.clip(DE_ * 1.2 + smooth(-0.02, 0.34, nA + 0.35 * nB) + smooth(150, 330, HF) * 0.7, 0, 1) * (1 - rock_) * (1 - sand_); DRYB = np.where(DE_ > 0.02, 0.22 + 0.78 * np.clip(DE_, 0, 1), 0.0)
+if LAND.get('col') is not None:                              # what county_land.py has sown: bare earth takes the place of the sand, and 'dry' (0.02 ... 0.2) tells which way the furrows run
+    cu_ = LAND['cult'] & (HF > 5.7) & (DE_ < 0.2); sand_ = np.where(cu_, LAND['soil'] * (1 - rock_), np.where((DE_ < 0.25) & (HF > 7), 0, sand_)); dry_ = np.where(DE_ > 0.3, dry_, np.where(np.isfinite(LAND['dry']), np.nan_to_num(LAND['dry']), dry_) * (1 - rock_) * (1 - sand_)); DRYB = np.where(cu_ | (LAND['ang'] > 0) & (DE_ < 0.02), 0.02 + 0.18 * LAND['ang'], DRYB)
+W4 = np.clip(np.stack([1 - rock_ - sand_ - dry_, dry_, rock_, sand_], -1), 0, 1); W4 /= W4.sum(-1, keepdims=True)
 class TerrainSurf(Surf): pass
 q_in = inz[:-1, :-1] & inz[1:, :-1] & inz[:-1, 1:] & inz[1:, 1:]
 def grid_mesh(j0, i0, n, st, HH, mask=None):
@@ -75,9 +79,14 @@ del SEEN; print('steps closed', nst[0], round(nst[1]), 'm ', round(time.time() -
 import indoors
 L_all = list(lights) + [l for c in [*cells.values(), SHIPO] for l in c.lights]; np.save(os.path.join(BW, 'lights.npy' if not PART else 'lights_part.npy'), np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'))
 import lampmap, pickle          # houses and junctions are kept, so that the light can be painted anew without building the towns again: python3 lampmap.py
-HOUSES = [(np.array(p.exterior.coords)[:, :2].astype('f4'), float(B.get('top', B.get('y0', 0) + 7)), float(B.get('y0', 0))) for p, B in BUILD]; JUNCT = [tuple(nodes[n_]) for n_ in nodes if len(deg.get(n_, ())) >= 3 and (n_ in ONODE or LY.town_at(*nodes[n_]))]
-if not PART: pickle.dump((HOUSES, JUNCT), open(os.path.join(BW, 'houses.pkl'), 'wb'))
-GA = [np.asarray(Image.open(os.path.join(ROOT, 'build', 'ground', f'A{i:02d}.png')).convert('RGB').resize((8, 8), Image.BOX)).reshape(-1, 3).mean(0) / 255 for i in range(16)]; DESRT = np.array([1.04, 0.70, 0.47]) ** (1 / 2.2)      # IRON of world.gdshaderinc, here on sRGB values: what the sun and the iron do to sand and rock in the basin
+HPLAN = [(np.array(p.exterior.coords)[:, :2].astype('f4'), float(B.get('top', B.get('y0', 0) + 7)), float(B.get('y0', 0))) for p, B in BUILD]; JUNCT = [tuple(nodes[n_]) for n_ in nodes if len(deg.get(n_, ())) >= 3 and (n_ in ONODE or LY.town_at(*nodes[n_]))]
+if not PART: pickle.dump((HPLAN, JUNCT), open(os.path.join(BW, 'houses.pkl'), 'wb')); import tallmap; tallmap.both(HPLAN, os.path.join(BW, 'maps', ''))
+GA = [np.asarray(Image.open(os.path.join(ROOT, 'build', 'ground', f'A{i:02d}.png')).convert('RGB').resize((8, 8), Image.BOX)).reshape(-1, 3).mean(0) / 255 for i in range(16)]; DESRT = np.ones((256, 3)); DESRT[7] = DESRT[10] = np.array([1.02, 0.82, 0.66]) ** (1 / 2.2); DESRT[8] = np.array([1.72, 1.50, 1.34]) ** (1 / 2.2); DESRT[9] = np.array([0.97, 0.86, 0.88]) ** (1 / 2.2)      # IRON of world.gdshaderinc, here on sRGB values: what the sun and the iron do to sand and rock in the basin
+def patch_(T2, de_):
+    """fields and woods on the drawn map: every parcel a little lighter or darker than its neighbour, woods a calm green"""
+    c = np.dstack([T2(np.asarray(LAND['col'], 'f4')[..., q]) for q in range(3)]); l = c @ np.array([0.3, 0.55, 0.15]); m = np.median(l); cu = np.clip(T2(np.asarray(LAND['cult'], 'f4')), 0, 1)[..., None]; wo = np.clip(ndi.gaussian_filter(T2(np.asarray(LAND['wood'], 'f4')), 1.5), 0, 1)[..., None]
+    k = np.clip((l / max(m, 1e-4)), 0.45, 2.2)[..., None] ** 0.42; warm = np.clip(c[..., 0:1] / np.maximum(c[..., 1:2], 1e-3) - 0.75, -0.3, 0.6); f = k * (1 + warm * np.array([0.42, 0.10, -0.30])); f = 1 + (f - 1) * (0.35 + 0.65 * cu) * (1 - 0.6 * de_)
+    return f * (1 - wo) + np.array([0.70, 0.84, 0.78]) * wo
 def pictures(x0, z0, span, tag):
     S = 2048; PX_ = S / span; f2 = lambda x, z, k=1: ((x - x0) * PX_ * k, (z - z0) * PX_ * k); q1 = PX_ * 1.5; old_ = tag == ''
     def rast(polys, k=1, mode='L'):
@@ -85,7 +94,7 @@ def pictures(x0, z0, span, tag):
         for g, v in polys:
             for q in geoms(g): d.polygon([f2(*p, k) for p in q.exterior.coords], fill=v); [d.polygon([f2(*p, k) for p in h.coords], fill=0) for h in q.interiors]
         return np.asarray(im)
-    al = lampmap.pools(np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'), HOUSES, JUNCT, x0, z0, span, S)
+    al = lampmap.pools(np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'), HPLAN, JUNCT, x0, z0, span, S)
     S1 = int(round(span / 3)); im = Image.new('F', (S1, S1), 0); d = ImageDraw.Draw(im); g1 = lambda x, z: ((x - x0) / 3.0, (z - z0) / 3.0); jo, io = int(round((z0 - Z0) / 3)), int(round((x0 - X0) / 3))
     for p, B in BUILD: d.polygon([g1(*q) for q in p.exterior.coords], fill=float(B.get('top', B.get('y0', 0) + 7)))
     bt = np.asarray(im); h1 = np.maximum(HF[jo:jo + S1, io:io + S1], 0.0).astype('f4'); topo = np.maximum(bt, h1); svf = np.zeros_like(h1); nd = 12
@@ -105,25 +114,30 @@ def pictures(x0, z0, span, tag):
                 i, j = (int(v_) for v_ in f2(p[0], p[2])); R_ = 2.6 * p[4] * PX_ * (0.8 if 'pine' in k_ or 'spruce' in k_ or 'cypress' in k_ else 1.25); q = 6
                 if q <= i < S - q and q <= j < S - q: tr_[j - q:j + q + 1, i - q:i + q + 1] = np.maximum(tr_[j - q:j + q + 1, i - q:i + q + 1], np.clip(1.25 - md / R_, 0, 1))
     svf *= 1 - 0.35 * ndi.gaussian_filter(tr_, 1.2 * q1); lamp = np.dstack([np.clip(al / lampmap.TOP, 0, 1) ** 0.5, svf]); Image.fromarray((lamp * 255 + 0.5).astype('uint8'), 'RGBA').save(MAPD + f'/lamp{tag}.png'); print('lamp map', tag or 1, round(time.time() - t0, 1), 's', len(L_all), 'lights', flush=True)
-    u2 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + jo, 0, HRES - 1); u1 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + io, 0, HRES - 1); MG = np.meshgrid(u2, u1, indexing='ij'); T2 = lambda F: ndi.map_coordinates(F, MG, order=1); W2 = np.dstack([T2(W4[..., q]) for q in range(4)]); de_ = T2(DE_)[..., None]; sat = sum(W2[..., q, None] * GA[l] * (1 if q < 2 else 1 - de_ + de_ * DESRT) for q, l in enumerate((6, 7, 10, 9)))
+    u2 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + jo, 0, HRES - 1); u1 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + io, 0, HRES - 1); MG = np.meshgrid(u2, u1, indexing='ij'); T2 = lambda F: ndi.map_coordinates(F, MG, order=1); W2 = np.dstack([T2(W4[..., q]) for q in range(4)]); de_ = T2(DE_)[..., None]; sat = sum(W2[..., q, None] * GA[l] * (1 if q < 2 else 1 - de_ + de_ * DESRT[l]) for q, l in enumerate((6, 7, 10, 9)))
+    if LAND.get('col') is not None: al_ = T2(LAND['alp'])[..., None]; sat = sat * (1 - al_) + np.dstack([T2(LAND['col'][..., q]) for q in range(3)]) * al_
     lay_im = Image.new('L', (S * 2, S * 2), 255); d = ImageDraw.Draw(lay_im)
     for (ci, cj), c in cells.items():
         a = None if old_ and not oldcell(ci, cj) else c.ground.arrays()
         if a is None: continue
         P, I_, L_, up = a['P'], a['I'], a['V'][:, 0], a['N'][:, 1]
-        for t in I_[up[I_[:, 0]] > 0.5]: d.polygon([f2(P[q, 0], P[q, 2], 2) for q in t], fill=int(L_[t[0]]) % 16)
-    Ls = np.asarray(lay_im); lut = np.array(GA + [np.zeros(3)] * 240); cc = lut[Ls]; m2 = (Ls < 255).astype('f4')[..., None]; box = lambda A: (A[::2, ::2] + A[1::2, ::2] + A[::2, 1::2] + A[1::2, 1::2]) / 4; cc, m2 = box(cc * np.where(np.isin(Ls, (7, 8, 9, 10))[..., None], 1 - np.repeat(np.repeat(de_, 2, 0), 2, 1) * (1 - DESRT), 1.0) * m2), box(m2); sat = sat * (1 - m2) + cc; nz2 = NZ.fbm(*[g / 9 / q1 for g in np.meshgrid(np.arange(S), np.arange(S))], 3); sat *= (1 + 0.10 * nz2)[..., None]; sat = sat * (1 - tr_[..., None] * 0.9) + tr_[..., None] * 0.9 * np.array([0.17, 0.235, 0.115]) * (1 + 0.25 * nz2[..., None]); hp = T2(HF); sat = np.where((hp < 0.2)[..., None], sat * np.array([0.55, 0.68, 0.7]), sat); Image.fromarray((np.clip(sat, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + f'/sat{tag}.png')
-    gm = rast([(g_ if old_ else g_.buffer(-1.4), int(255 * k)) for g_, k in LAWN]); tg = np.clip(W2[..., 0] + 0.75 * W2[..., 1], 0, 1) * (hp > 2.6) * (1 - 0.75 * de_[..., 0]); zm = rast([(zone, 255)]) > 0; rm = rast([(RS.buffer(0.8 if old_ else 1.6), 255)] + [(F.buffer(1), 255) for F, k, _ in FIELDS if k != 'orchard']) > 0; dens = np.where(zm, gm / 255.0, np.where(rm, 0, tg)); dens = np.where(rast([(sg.Point(v_[0], v_[1]).buffer({'farm': 14, 'quarry': 50, 'light': 6, 'lookout': 16}[k]), 255) for k, v_ in PADS.items()] + [(q, 255) for q in BARE]) > 0, dens * 0.12, dens); solidm = rast([(p, 255) for p, _ in BUILD]) > 0; dens[solidm] = 0; kind_ = np.where(zm, 0.0, np.clip(W2[..., 1] + 0.25, 0, 1)); Image.fromarray((np.dstack([dens, zm * 1.0, kind_]) * 255).astype('uint8')).save(MAPD + f'/grass{tag}.png')
+        rim_ = (L_[I_[:, 0]] < 16) & (a['C'][I_][:, :, 3].min(1) < 0.996)      # borders of bare earth: there the land shows its own colour
+        for t in I_[(up[I_[:, 0]] > 0.5) & ~rim_]: d.polygon([f2(P[q, 0], P[q, 2], 2) for q in t], fill=int(L_[t[0]]) % 16)
+    Ls = np.asarray(lay_im); lut = np.array(GA + [np.zeros(3)] * 240); cc = lut[Ls]; m2 = (Ls < 255).astype('f4')[..., None]; box = lambda A: (A[::2, ::2] + A[1::2, ::2] + A[::2, 1::2] + A[1::2, 1::2]) / 4; cc, m2 = box(cc * np.where(np.isin(Ls, (7, 8, 9, 10))[..., None], 1 - np.repeat(np.repeat(de_, 2, 0), 2, 1) * (1 - DESRT[Ls]), 1.0) * m2), box(m2); sat = sat * (1 - m2) + cc; nz2 = NZ.fbm(*[g / 9 / q1 for g in np.meshgrid(np.arange(S), np.arange(S))], 3); sat *= (1 + 0.07 * nz2)[..., None]; sat = sat * (1 - tr_[..., None] * 0.9) + tr_[..., None] * 0.9 * np.array([0.17, 0.235, 0.115]) * (1 + 0.25 * nz2[..., None]); hp = T2(HF); sat = np.where((hp < 0.2)[..., None], sat * np.array([0.55, 0.68, 0.7]), sat); Image.fromarray((np.clip(sat, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + f'/sat{tag}.png')
+    gm = rast([(g_ if old_ else g_.buffer(-1.4), int(255 * k)) for g_, k in LAWN]); tg = np.clip(W2[..., 0] + 0.75 * W2[..., 1], 0, 1) * (hp > 2.6) * (1 - 0.75 * de_[..., 0]); zm = rast([(zone, 255)]) > 0; rm = rast([(RS.buffer(0.9), 255)] + [(F.buffer(1), 255) for F, k, _ in FIELDS if k != 'orchard'], 4).reshape(S, 4, S, 4).max((1, 3)) > 0; dens = np.where(zm, gm / 255.0, np.where(rm, 0, tg)); dens = np.where(rast([(sg.Point(v_[0], v_[1]).buffer({'farm': 14, 'quarry': 50, 'light': 6, 'lookout': 16}[k]), 255) for k, v_ in PADS.items()] + [(q, 255) for q in BARE]) > 0, dens * 0.12, dens); solidm = rast([(p, 255) for p, _ in BUILD]) > 0; dens[solidm] = 0; kind_ = np.where(zm, 0.0, np.clip(W2[..., 1] + 0.25, 0, 1)); low_ = zm * 1.0
+    if LAND.get('col') is not None: ne_ = lambda A: A[np.clip(MG[0] + 0.5, 0, HRES - 1).astype(int), np.clip(MG[1] + 0.5, 0, HRES - 1).astype(int)]; cu_ = ne_(LAND['cult']) & ~zm & ~rm; dens = np.where(cu_, np.nan_to_num(ne_(LAND['dens'])) * (dens > 0.05), dens * np.where(zm, 1, 1 - 0.6 * ne_(LAND['wood']))); low_ = np.where(cu_, ne_(LAND['short']), low_); kind_ = np.where(cu_, np.nan_to_num(ne_(LAND['dry'])), kind_)
+    near_ = ndi.distance_transform_edt(dens < 0.06, return_distances=False, return_indices=True); low_, kind_ = low_[tuple(near_)], kind_[tuple(near_)]      # where nothing grows the other two channels follow the nearest grass: the packer (blocks of 4 x 4) can then keep 'nothing' and 'something' apart
+    Image.fromarray((np.dstack([dens, low_, kind_]) * 255).astype('uint8')).save(MAPD + f'/grass{tag}.png')
     # stylised map for the phone and minimap
     K = 2; im = Image.new('RGB', (S * K, S * K), (52, 78, 92)); d = ImageDraw.Draw(im); pg = lambda g, col: [(d.polygon([f2(*p, K) for p in q.exterior.coords], fill=col)) for q in geoms(g)]; GRN, HSE = ('suburb', 'villas', 'village', 'close', 'ranch'), ('house',)
-    land_px = np.asarray(Image.fromarray(((hp > 0.0) * 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)) > 127; base = np.asarray(im).copy(); sh_ = np.clip(1 + 0.55 * (T2(gx_) + T2(gy_)), 0.72, 1.25); hil = (np.array([98, 108, 86]) * (1 - de_) + np.array([134, 112, 82]) * de_) * sh_[..., None]; hil = np.asarray(Image.fromarray(np.clip(hil, 0, 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)); base[land_px] = hil[land_px]; im = Image.fromarray(base); d = ImageDraw.Draw(im); pg(zone, (74, 76, 78))
-    if OLDT: pg(land.intersection(sg.box(-560, 700, 1280, 1100)).difference(zone), (150, 138, 108))
+    land_px = np.asarray(Image.fromarray(((hp > 0.0) * 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)) > 127; base = np.asarray(im).copy(); sh_ = np.clip(1 + 0.55 * (T2(gx_) + T2(gy_)), 0.72, 1.25); hil = (np.array([98, 108, 86]) * (1 - de_) + np.array([134, 112, 82]) * de_) * sh_[..., None]; hil = hil * patch_(T2, de_) if LAND.get('col') is not None else hil; hil = np.asarray(Image.fromarray(np.clip(hil, 0, 255).astype('uint8')).resize((S * K, S * K), Image.BICUBIC)); base[land_px] = hil[land_px]; im = Image.fromarray(base); d = ImageDraw.Draw(im); pg(zone, (74, 76, 78))
     for g in geoms(R) + geoms(RS): d.polygon([f2(*p, K) for p in g.exterior.coords], fill=(196, 194, 186)); [d.polygon([f2(*p, K) for p in h.coords], fill=(92, 93, 92)) for h in g.interiors]
-    if not old_:                                             # the fields between country roads are holes in the road net, not town
-        for g in geoms(RS):
-            for h in g.interiors:
-                m_ = Image.new('L', (S * K, S * K), 0); ImageDraw.Draw(m_).polygon([f2(*p, K) for p in h.coords], fill=255); im.paste(Image.fromarray(base), (0, 0), m_)
-        d = ImageDraw.Draw(im); pg(zone, (74, 76, 78)); [d.polygon([f2(*p, K) for p in g.exterior.coords], fill=(196, 194, 186)) for g in geoms(R)]; [d.line([f2(*p, K) for p in e['pts']], fill=(196, 194, 186), width=max(int(e['hw'] * 2 * PX_ * K), 3)) for e in edges if e['rural']]
+    # the land between country roads is a hole in the road net, not town
+    for g in geoms(RS):
+        for h in g.interiors:
+            m_ = Image.new('L', (S * K, S * K), 0); ImageDraw.Draw(m_).polygon([f2(*p, K) for p in h.coords], fill=255); im.paste(Image.fromarray(base), (0, 0), m_)
+    d = ImageDraw.Draw(im); pg(zone, (74, 76, 78)); [d.polygon([f2(*p, K) for p in g.exterior.coords], fill=(196, 194, 186)) for g in geoms(R)]; [d.line([f2(*p, K) for p in e['pts']], fill=(196, 194, 186), width=max(int(e['hw'] * 2 * PX_ * K), 3)) for e in edges if e['rural']]
+    if OLDT: pg(land.intersection(sg.box(-560, 700, 1280, 1100)).difference(zone), (150, 138, 108))
     [pg(b['poly'], (92, 93, 92) if b['dist'] not in GRN else (94, 102, 86)) for b in blocks]; [pg(q, (84, 108, 78)) for q, _ in LAWN if q.area > 250]
     if OLDT: pg(parkP, (78, 112, 74)); pg(pond, (60, 92, 108)); [d.line([f2(*q, K) for q in p_], fill=(150, 146, 130), width=max(int(3 * PX_ * K), 1)) for p_ in paths]
     [pg(p, (124, 122, 116) if B['main'] not in HSE else (120, 112, 102)) for p, B in BUILD]
@@ -136,7 +150,11 @@ if COUNTY: pictures(X0, Z0, SPAN, '2')
 HF[JO:, :IO + 1].astype('<f4').tofile(MAPD + '/height.f32'); HT[JO:, :IO + 1].astype('<f4').tofile(MAPD + '/height_t.f32')
 # the land outside the old square: heights every 6 m, how far it lies below the pavements inside a town, what it is made of
 HF[::2, ::2].astype('<f4').tofile(MAPD + '/county_h.f32'); np.clip((HF - HT)[::2, ::2] * 100 + 0.5, 0, 255).astype('u1').tofile(MAPD + '/county_low.u8'); W6 = W4[::2, ::2] * 255; (W6 + 0.5).astype('u1').tofile(MAPD + '/county_w.u8')
-(np.clip(DE_[::2, ::2], 0, 1) * 255 + 0.5).astype('u1').tofile(MAPD + '/county_dry.u8'); Image.fromarray((np.clip((HF[::2, ::2][:1024, :1024] + 6) / 8, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + '/shore2.png')
+(np.clip(DRYB[::2, ::2], 0, 1) * 255 + 0.5).astype('u1').tofile(MAPD + '/county_dry.u8'); HSH = HF.copy()
+if True:                                                     # in front of a harbour wall the water is deep at once: without this the sea shader takes the slope of the height field for a beach and paints surf ten metres wide
+    xs_, zs_ = np.meshgrid(X0 + np.arange(HRES) * HSTEP, Z0 + np.arange(HRES) * HSTEP); low_ = HF < 9.0; inl_ = np.ones(HF.shape, bool); shapely.prepare(land); inl_[low_] = shapely.contains_xy(land, xs_[low_], zs_[low_]); twn_ = zone.buffer(8); shapely.prepare(twn_); nearw_ = ndi.binary_dilation(~inl_, iterations=3) & inl_; wal_ = np.zeros(HF.shape, bool); wal_[nearw_] = shapely.contains_xy(twn_, xs_[nearw_], zs_[nearw_])
+    d_, ij_ = ndi.distance_transform_edt(~inl_, return_indices=True); q_ = ~inl_ & (d_ < 34) & wal_[tuple(ij_)] & (ndi.maximum_filter(HF, 5)[tuple(ij_)] > 1.8); HSH[q_] = np.minimum(HSH[q_], -5.0); print('water in front of harbour walls', int(q_.sum() * HSTEP * HSTEP), 'm2', flush=True)
+Image.fromarray((np.clip((HSH[::2, ::2][:1024, :1024] + 6) / 8, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + '/shore2.png'); o_ = int(round((-1536 - Z0) / HSTEP)); Image.fromarray((np.clip((HSH[o_:o_ + 1024, :1024] + 6) / 8, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + '/shore.png')
 import occlude; _ov, _oi = occlude.build(list(cells.values()), HF, X0, Z0, HSTEP); _ov.tofile(MAPD + '/occ_v.f32'); _oi.tofile(MAPD + '/occ_i.i32')
 _ld = [[int(HF[j * 64:j * 64 + 65, i * 64:i * 64 + 65].max() > -5.0) for i in range(NC)] for j in range(NC)]; np.array(_ld, 'u1').tofile(MAPD + '/county_land.u8')
 # ------------------------------------------------------------ traffic lanes
@@ -229,6 +247,7 @@ if COUNTY and YARDW:                                          # ways through squ
         for q in (ids[0], ids[-1]):
             d_, i_ = K0_.query(np.array(PN[q])[[0, 2]])
             if d_ < 9.0: PE.append((q, int(i_), 0, 0))
+if not len(PN): PN.append((X0 + 5.0, 0.0, Z0 + 5.0)); PN.append((X0 + 5.0, 0.0, Z0 + 9.0)); PE.append((0, 1, 0, 0))      # (a test window without a single pavement)
 KT = cKDTree(np.array(PN)[:, [0, 2]])
 for n, L_ in deg.items():
     if len(L_) < 3 or not isinstance(n, tuple): continue
@@ -270,7 +289,7 @@ for k, at in _bl.items():
 PE = [q for k, q in enumerate(PE) if k not in _drop] + _new; print('pavements: points moved out of houses', _in, 'blocked', len(_bl), 'led round', _round, 'dropped', len(_bl) - _round, flush=True)
 print('graphs: lanes', len(LANES), 'turns', len(TURN), 'dead', nosink, 'walk nodes', len(PN), 'walk edges', len(PE), flush=True)
 def b64(a, t): import base64; return base64.b64encode(np.asarray(a, t).tobytes()).decode()
-lane_pts = np.vstack([l['p'] for l in LANES]); lo_ = np.r_[0, np.cumsum([len(l['p']) for l in LANES])]; turn_pts = np.vstack(TURN); to_ = np.r_[0, np.cumsum([len(t) for t in TURN])]; nx_ = [(k, *t) for k, l in enumerate(LANES) for t in l.get('next', [])]; no_ = np.zeros(len(LANES) + 1, int)
+lane_pts = np.vstack([l['p'] for l in LANES] or [np.zeros((0, 3))]); lo_ = np.r_[0, np.cumsum([len(l['p']) for l in LANES])]; turn_pts = np.vstack(TURN or [np.zeros((0, 3))]); to_ = np.r_[0, np.cumsum([len(t) for t in TURN])]; nx_ = [(k, *t) for k, l in enumerate(LANES) for t in l.get('next', [])]; no_ = np.zeros(len(LANES) + 1, int)
 for t in nx_: no_[t[0] + 1] += 1
 CLS = ['blvd', 'ave', 'st', 'lane', 'rural', 'hwy', 'ramp', 'trunk']; names = sorted({e['name'] for e in edges}); json.dump(dict(lane_pts=b64(lane_pts, '<f4'), lane_off=b64(lo_, '<i4'), lane_info=b64([(l['e'], l['ln'], l['nl'], nid_[l['to']], nid_[l['frm']], CLS.index(l['cls']), names.index(E[l['e']]['name']), int(l['v'] * 10)) for l in LANES], '<i4'), next_off=b64(np.cumsum(no_), '<i4'), next=b64([(t[1], t[2], t[3]) for t in nx_], '<i4'), turn_pts=b64(turn_pts, '<f4'), turn_off=b64(to_, '<i4'), node=b64([(*nodes[n], sig.get(n, -1.0)) for n in nodes], '<f4'), names=names, walk=b64(PN, '<f4'), walk_e=b64(PE, '<f4')), open(MAPD + '/graph.json', 'w'))
 _pp = np.array([(p[0], p[2]) for c in cells.values() for k_, l in c.props.items() if not k_.startswith(('litter', 'weed', 'leaf', 'paper', 'cone')) for p in l]); _pt = cKDTree(_pp); _n0 = len(PARK)

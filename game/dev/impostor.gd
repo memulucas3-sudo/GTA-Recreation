@@ -4,7 +4,7 @@ const T := ["tree_plane", "tree_maple", "tree_birch", "tree_oak", "tree_pine", "
 func _ready() -> void:
 	var out := ProjectSettings.globalize_path("res://").path_join("../build/imp/"); DirAccess.make_dir_recursive_absolute(out); var vp := SubViewport.new(); vp.size = Vector2i(512, 512); vp.transparent_bg = true; vp.own_world_3d = true; vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp); var cam := Camera3D.new(); cam.projection = Camera3D.PROJECTION_ORTHOGONAL; vp.add_child(cam); var mi := MeshInstance3D.new(); vp.add_child(mi); var info := {}
 	var sh: Shader = load("res://shaders/bake_plant.gdshader"); var ms := []
-	for lf in [true, false]: var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("leaf", lf); m.set_shader_parameter("la", load("res://art/tex/leaf_a.png")); m.set_shader_parameter("lb", load("res://art/tex/leaf_b.png")); m.set_shader_parameter("ba", load("res://art/tex/bark_a.png")); ms.append(m)
+	for lf in [true, false]: var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("leaf", lf); m.set_shader_parameter("la", load("res://art/tex/leaf_a.res")); m.set_shader_parameter("lb", load("res://art/tex/leaf_b.png")); m.set_shader_parameter("ba", load("res://art/tex/bark_a.png")); ms.append(m)
 	for k in T:
 		var p: PropKind = load("res://art/props/%s.res" % k); mi.mesh = p.lods[0]; var lo: Array = p.meta.lo; var hi: Array = p.meta.hi; var r := 0.0
 		for v in [Vector2(lo[0], lo[2]), Vector2(hi[0], hi[2]), Vector2(lo[0], hi[2]), Vector2(hi[0], lo[2])]: r = maxf(r, v.length() * 0.86)

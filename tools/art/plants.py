@@ -17,13 +17,18 @@ class Plant:
         """Leaf card growing from `base` along `up`; normals bulge away from `center`."""
         u0, v0, u1, v1, pw, ph = LF[cell]
         if sub: u0, v0, u1, v1 = u0 + (u1 - u0) * sub[0], v0 + (v1 - v0) * sub[1], u0 + (u1 - u0) * sub[2], v0 + (v1 - v0) * sub[3]
-        e = 0.004; u0 += e; u1 -= e; v0 += e; v1 -= e; H = size; W = (size * pw / ph if w is None else w); up = nrm_(up); n = np.asarray(nrm, float); n = nrm_(n - up * (n @ up)); rt = np.cross(up, n)
+        e = 0.004; u0 += e; u1 -= e; v0 += e; v1 -= e; H = size; W = (size * pw / ph if w is None else w); n0 = np.asarray(nrm, float); low = getattr(s, 'low', None)
         if flip if flip is not None else s.r.random() < 0.5: u0, u1 = u1, u0
-        pp, nn, uu, cc = [], [], [], []
-        for i in range(seg + 1):
-            t = i / seg
-            for j in range(cols + 1):
-                q = j / cols - 0.5; d = bend * size * (4 * t * (1 - t) * 0.5 - t * t * 0.9) - (abs(q) * 0.25 * size * bend * 4 if cols > 1 else 0); p = base + up * H * t + rt * W * q + n * d; o = nrm_(p - center) if center is not None else n; pp.append(p); nn.append(nrm_(o * soft + n * (1 - soft) + (0, 0.12, 0))); uu.append((u0 + (u1 - u0) * (q + 0.5), v1 + (v0 - v1) * t)); cc.append((*tint, min(1, ao * (0.8 + 0.2 * t)))) 
+        for turn in range(14):          # a bough that would hang into the way of people under the crown is lifted (s.low: how far up a tree is kept clear)
+            up = nrm_(up); n = nrm_(n0 - up * (n0 @ up)); rt = np.cross(up, n); pp, nn, uu, cc = [], [], [], []
+            for i in range(seg + 1):
+                t = i / seg
+                for j in range(cols + 1):
+                    q = j / cols - 0.5; d = bend * size * (4 * t * (1 - t) * 0.5 - t * t * 0.9) - (abs(q) * 0.25 * size * bend * 4 if cols > 1 else 0); p = base + up * H * t + rt * W * q + n * d; o = nrm_(p - center) if center is not None else n; pp.append(p); nn.append(nrm_(o * soft + n * (1 - soft) + (0, 0.12, 0))); uu.append((u0 + (u1 - u0) * (q + 0.5), v1 + (v0 - v1) * t)); cc.append((*tint, min(1, ao * (0.8 + 0.2 * t))))
+            hang = 0.0 if low is None else low - min(q[1] for q in pp)
+            if hang <= 0: break
+            up = up + np.array([0, 0.28, 0])
+        if hang > 0: pp = [q + np.array([0, hang, 0]) for q in pp]
         c1 = cols + 1; I = [f for i in range(seg) for j in range(cols) for f in ((i * c1 + j, i * c1 + j + 1, (i + 1) * c1 + j), (i * c1 + j + 1, (i + 1) * c1 + j + 1, (i + 1) * c1 + j))]; V = np.array([(fl * (0.25 + 0.75 * i / seg), season) for i in range(seg + 1) for _ in range(c1)]); s.add(k, np.array(pp), np.array(nn), np.array(uu), V, np.array(cc), I)
     def kit(s, k, M): A = arrays(M); s.add(k, A['P'], A['N'], A['U'], A['V'], A['C'], A['I'])
     def out(s, name, **meta):
@@ -36,7 +41,7 @@ class Plant:
 def tint(r, v=0.12, warm=0.0): a = 1 + v * r.normal(0, 1); return np.clip(np.array([a * (1 + warm * r.random()), a, a * (1 - 0.3 * v * r.random())]) * 0.8, 0.3, 1)
 def broadleaf(seed, cell, layer, H, r0, base, R_, shape, prim, elev, card, shell, season=0.0, lean=0.0, barkt=(1, 1, 1), bend=0.2, sec=2):
     """shape(t) = crown radius share at crown height share t."""
-    p = Plant(seed); r = p.r; ctr = np.array([0, base + (H - base) * 0.45, 0]); n = 9; ph = r.random(4) * 6; tr = np.array([(lean * t * t + 0.10 * r0 * 9 * sin(t * 5 + ph[0]) * t, (H * 0.9) * t, 0.10 * r0 * 9 * cos(t * 4.3 + ph[1]) * t) for t in np.linspace(0, 1, n)]); rad = r0 * (1 - 0.86 * np.linspace(0, 1, n) ** 0.9); rad[0] *= 1.45; p.tube('bark@0', tr, rad, 9, layer, barkt, flare=0.22); p.tube('bark@1', tr[[0, 3, 6, 8]], rad[[0, 3, 6, 8]], 5, layer, barkt); spots = []
+    p = Plant(seed); p.low = max(base * 0.86, 2.45) if base > 2 else base * 0.8; r = p.r; ctr = np.array([0, base + (H - base) * 0.45, 0]); n = 9; ph = r.random(4) * 6; tr = np.array([(lean * t * t + 0.10 * r0 * 9 * sin(t * 5 + ph[0]) * t, (H * 0.9) * t, 0.10 * r0 * 9 * cos(t * 4.3 + ph[1]) * t) for t in np.linspace(0, 1, n)]); rad = r0 * (1 - 0.86 * np.linspace(0, 1, n) ** 0.9); rad[0] *= 1.45; p.tube('bark@0', tr, rad, 9, layer, barkt, flare=0.22); p.tube('bark@1', tr[[0, 3, 6, 8]], rad[[0, 3, 6, 8]], 5, layer, barkt); spots = []
     at = lambda y: np.array([np.interp(y, tr[:, 1], tr[:, k]) for k in range(3)])
     for i in range(prim):
         t = (i + 0.4) / prim; y = base * 0.92 + (H * 0.9 - base) * t; b = at(y); a = i * GA + r.normal(0, 0.25); el = elev(t) + r.normal(0, 0.08); ln = R_ * shape(min(1, t + 0.12)) * 0.86 * r.uniform(0.85, 1.1); d = np.array([cos(a), 0, sin(a)]); q = np.linspace(0, 1, 5); P = b + np.outer(q * ln, d) + np.column_stack([0 * q, ln * (np.tan(el) * q + 0.22 * q * q), 0 * q]); rb = np.interp(y, tr[:, 1], rad) * 0.55; p.tube('bark@0', P, rb * (1 - 0.8 * q), 5, layer, barkt, (0.7, 0.85)); i % 2 == 0 and p.tube('bark@1', P[[0, 2, 4]], rb * np.array([1, 0.6, 0.2]), 3, layer, barkt, (0.7, 0.85)); spots += [(P[k], nrm_(P[k] - P[k - 1]), k / 4) for k in (2, 3, 4)]
@@ -125,16 +130,34 @@ def hedge():                                                  # two metres of cl
     p = Plant(21); r = p.r; prof = [(0.27, 0.0), (0.33, 0.32), (0.34, 0.86), (0.28, 1.05), (0.12, 1.13), (-0.12, 1.13), (-0.28, 1.05), (-0.34, 0.86), (-0.33, 0.32), (-0.27, 0.0)]; v = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(prof), axis=0).T))]; u0, v0, u1, v1, _, _ = LF['dense']; e = 0.004; u0 += e; u1 -= e; v0 += e; v1 -= e
     for lv, cols in ((0, 4), (1, 2)):
         for c in range(cols):
-            x0, x1 = -1 + 2 * c / cols, -1 + 2 * (c + 1) / cols; su = (c % 2) * 0.5 if cols == 4 else 0; w = 0.5 if cols == 4 else 1.0
+            x0, x1 = -1.05 + 2.1 * c / cols, -1.05 + 2.1 * (c + 1) / cols; su = (c % 2) * 0.5 if cols == 4 else 0; w = 0.5 if cols == 4 else 1.0
             pf = list(range(len(prof))) if lv == 0 else [0, 2, 4, 5, 7, 9]
             for a, b in zip(pf, pf[1:]):
                 P = []; N = []; U = []; vv = v[a] % 1.0; dv = v[b] - v[a]; vv = vv if vv + dv <= 1 else 1 - dv
                 for j, (z, y) in ((0, prof[a]), (1, prof[b])):
                     for i, x in ((0, x0), (1, x1)): b_ = 0.025 * sin(x * 7 + y * 9) if lv == 0 and 0 < j + a < 9 else 0; P.append((x, y + b_ * 0.5, z + np.sign(z) * b_)); N.append(nrm_((0, max(0, y - 0.7) * 1.6, z * 2))); U.append((u0 + (u1 - u0) * (su + w * i), v1 - (v1 - v0) * (vv + dv * j)))
-                ao = [0.45 + 0.55 * min(1, q[1] / 0.7) for q in P]; p.add(f'leaf@{lv}', P, N, U, (0.06, 0.0), np.column_stack([np.full((4, 3), 0.8), ao]), [(0, 1, 2), (1, 3, 2)] if True else [])
-        for s_ in (-1, 1): Q = [(s_ * 1.0, y, z) for z, y in prof]; m = len(Q); p.add(f'leaf@{lv}', Q, [(s_, 0.2, 0)] * m, [(u0 + (u1 - u0) * (0.5 + z), v1 - (v1 - v0) * min(y, 1)) for z, y in prof], (0.06, 0), [(0.8, 0.8, 0.8, 0.5 + 0.5 * min(1, y)) for z, y in prof], [(0, i, i + 1) for i in range(1, m - 1)])
-    for i in range(16): x = -0.95 + 1.9 * (i + 0.5) / 16; s_ = 1 if i % 2 else -1; p.card('leaf@0', 'shrub', np.array([x, 0.92 + 0.08 * r.random(), s_ * 0.2]), (0.25 * r.normal(), 1, s_ * 0.35), (0.3 * r.normal(), 0.4, s_), 0.36, np.array([x, 0.5, 0]), tint(r, 0.1) * 0.95, 0.95, 0.1, 0.4, 0, 1, sub=(0, 0, 1, 0.75))
+                ao = [0.45 + 0.55 * min(1, q[1] / 0.7) for q in P]; p.add(f'leaf@{lv}', P, N, U, (0.06, 0.0), np.column_stack([np.full((4, 3), 0.9), ao]), [(0, 1, 2), (1, 3, 2)] if True else [])
+        for s_ in (-1, 1): Q = [(s_ * 1.05, y, z) for z, y in prof]; m = len(Q); p.add(f'leaf@{lv}', Q, [nrm_((0.12 * s_, 0.25 + max(0, y - 0.6), z * 2)) for z, y in prof], [(u0 + (u1 - u0) * (0.5 + z), v1 - (v1 - v0) * min(y, 1)) for z, y in prof], (0.06, 0), [(0.9, 0.9, 0.9, 0.5 + 0.5 * min(1, y)) for z, y in prof], [(0, i, i + 1) for i in range(1, m - 1)])
+    for i in range(16): x = -0.95 + 1.9 * (i + 0.5) / 16; s_ = 1 if i % 2 else -1; p.card('leaf@0', 'shrub', np.array([x, 0.92 + 0.08 * r.random(), s_ * 0.2]), (0.25 * r.normal(), 1, s_ * 0.35), (0.3 * r.normal(), 0.4, s_), 0.36, np.array([x, 0.5, 0]), tint(r, 0.1) * 0.86, 0.95, 0.1, 0.4, 0, 1, sub=(0, 0, 1, 0.75))
     return p.out('hedge', phys='hedge', box=[[0, 0.55, 0, 1.0, 0.55, 0.3]], dist=95)
+@tree
+def hedgerow():                                               # four metres of an old field hedge along x: thick, uneven, never quite cut
+    p = Plant(41); r = p.r; prof = [(0.34, 0.0), (0.50, 0.38), (0.55, 0.85), (0.47, 1.28), (0.26, 1.55), (0.0, 1.62), (-0.26, 1.55), (-0.47, 1.28), (-0.55, 0.85), (-0.50, 0.38), (-0.34, 0.0)]; v = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(prof), axis=0).T))]; u0, v0, u1, v1, _, _ = LF['dense']; e = 0.004; u0 += e; u1 -= e; v0 += e; v1 -= e
+    X = np.linspace(-2, 2, 9); D = r.normal(0, 0.075, (9, len(prof))); T_ = r.normal(0, 0.11, 9); D[[0, -1]] = 0; T_[[0, -1]] = 0
+    def at(i, k): z, y = prof[k]; w = y / 1.62; o = nrm_((0, max(0, y - 0.7) * 1.5, z * 1.8 + 1e-6)); return np.array([X[i], y * (1 + T_[i] * w), z]) + o * D[i, k] * (0 < k < len(prof) - 1), o
+    for lv, ci, pf in ((0, list(range(9)), list(range(len(prof)))), (1, [0, 2, 4, 6, 8], [0, 2, 4, 6, 8, 10])):
+        for c, (i, j) in enumerate(zip(ci, ci[1:])):
+            su = (c % 2) * 0.5 if lv == 0 else 0; w = 0.5 if lv == 0 else 1.0
+            for a, b in zip(pf, pf[1:]):
+                P, N, U, C = [], [], [], []; vv = v[a] % 1.0; dv = v[b] - v[a]; vv = vv if vv + dv <= 1 else 1 - dv
+                for q, k in ((0, a), (1, b)):
+                    for h, m in ((0, i), (1, j)): x, o = at(m, k); P.append(x); N.append(o); U.append((u0 + (u1 - u0) * (su + w * h), v1 - (v1 - v0) * (vv + dv * q))); C.append((0.86, 0.92, 0.80, 0.34 + 0.66 * min(1, x[1] / 1.0)))
+                p.add(f'leaf@{lv}', P, N, U, (0.08, 0.0), C, [(0, 1, 2), (1, 3, 2)])
+        for s_ in (-1, 1): Q = [(s_ * 2.0, y, z) for z, y in prof]; m = len(Q); p.add(f'leaf@{lv}', Q, [nrm_((0.12 * s_, 0.25 + max(0, y - 0.7), z * 1.8)) for z, y in prof], [(u0 + (u1 - u0) * (0.5 + z * 0.8), v1 - (v1 - v0) * min(y / 1.7, 1)) for z, y in prof], (0.06, 0), [(0.86, 0.92, 0.80, 0.4 + 0.6 * min(1, y))  for z, y in prof], [(0, i, i + 1) for i in range(1, m - 1)])
+    for lv, n, sz in ((0, 46, 1.0), (1, 9, 1.75)):          # shoots that break the outline
+        for i in range(n):
+            x = -1.9 + 3.8 * ((i * 0.618034) % 1.0); th = r.uniform(-1.25, 1.25); d = np.array([0, cos(th), sin(th)]); b = np.array([x, 0.80 + 0.55 * cos(th), 0.38 * sin(th)]); up = nrm_(d + (r.normal(0, 0.45), 0.35, r.normal(0, 0.25))); p.card(f'leaf@{lv}', ['shrub', 'shrub', 'oak', 'birch'][i % 4], b, up, nrm_(r.standard_normal(3) * 0.5 + d), 0.62 * sz ** 0.6 * r.uniform(0.75, 1.25), np.array([x, 0.6, 0]), tint(r, 0.12) * 0.84, 0.80 + 0.2 * r.random(), 0.12, 0.7, 0.1, 2 if lv == 0 else 1)
+    return p.out('hedgerow', phys='hedge', box=[[0, 0.80, 0, 2.0, 0.80, 0.42]], dist=190)
 @tree
 def flowers(): p = Plant(22); tuft(p, 'flowers', 9, 0.56, 0.38, 0.35, w=0.34); return p.out('flowers', dist=55)
 @tree
@@ -148,7 +171,8 @@ def dune(): p = Plant(26); tuft(p, 'dune', 11, 0.85, 0.42, 0.55, w=0.6); return 
 @tree
 def fern():
     p = Plant(27); r = p.r
-    for k, n, s_ in (('leaf@0', 7, 1.0), ('leaf@1', 3, 1.2)): [p.card(k, 'fern', np.array([0, 0.0, 0]), (cos(a) * 0.95, 0.62, sin(a) * 0.95), (-cos(a) * 0.55, 0.9, -sin(a) * 0.55), 0.9 * s_ * r.uniform(0.8, 1.1), np.array([0, -0.3, 0]), tint(r, 0.1), 0.9, -0.42, 0.7, 0.1, 3) for a in np.arange(n) * 2 * pi / n + 0.3]
+    for k, L in (('leaf@0', ((0.2, 0.10, 0.0), (1.25, -0.14, 0.02), (2.3, 0.12, -0.02), (0.75, 0.85, -0.16), (2.9, 0.80, -0.16), (4.9, 0.85, -0.16))), ('leaf@1', ((0.2, 0.10, 0.0), (1.8, 0.75, -0.15)))):      # whole plants from the side, crossing, and some laid back for the look from above
+        for a, le, o in L: d = np.array([cos(a), 0, sin(a)]); p.card(k, 'fern', d * o * 2.0, (d[0] * le, 1.0, d[2] * le), (-d[0], 0.25 + le, -d[2]), 0.66 * r.uniform(0.92, 1.08), np.array([0, -0.4, 0]), tint(r, 0.1), 0.95, 0.10 if le < 0.5 else -0.18, 0.5, 0.1, 2, sub=(0, 0.34, 1, 1), w=0.98)
     return p.out('fern', dist=55)
 def rows(name, cell, h, w, nx, nz_, sx, sz, dist, lean=0.08):
     p = Plant(hash(name) % 97); r = p.r

@@ -35,6 +35,26 @@ func _run() -> void:
 				if a.size() > 1: held.erase(a[1])
 				else: held.clear()
 			"press": main.input.press(a[1])
+			"frames":                                               # wait for a number of drawn pictures (the title screen starts the clock anew with every scene)
+				for fr_ in int(a[1]): await get_tree().process_frame
+			"real":                                                 # wait in real time: the helper threads (clothes, streets) get the time they have on a phone
+				var t1_ := Time.get_ticks_msec() + int(float(a[1]) * 1000.0)
+				while Time.get_ticks_msec() < t1_: await get_tree().process_frame; OS.delay_msec(12)
+			"seek":                                                 # camera right in front of the nearest passer-by who holds or does that: seek brolly|phone|smoke|drink|text [side degrees] [distance] [height]
+				var best_: Ped = null; var bd_ := 1e9
+				for p_ in Game.crowd.peds:
+					if is_instance_valid(p_) and p_.visible and (p_.thing.contains(a[1]) or p_.act.contains(a[1]) or p_.rig.clip.contains(a[1])) and p_.room < 0 and p_.global_position.distance_to(pl.global_position) < bd_: best_ = p_; bd_ = p_.global_position.distance_to(pl.global_position)
+				if best_ == null: print("seek: nobody with ", a[1])
+				else:
+					var an_: float = best_.yaw + deg_to_rad(float(a[2]) if a.size() > 2 else 25.0); var ds_ := float(a[3]) if a.size() > 3 else 2.4; var hh_ := float(a[4]) if a.size() > 4 else 1.45; print("seek ", a[1], " ", best_.thing, " ", best_.act, " ", best_.rig.clip, " state ", best_.state, " at ", best_.global_position.snappedf(0.1), " d ", snappedf(bd_, 0.1))
+					var vc_: FollowCam = main.cam; vc_.cine = true; vc_.fov = 42.0; vc_.global_position = best_.global_position + Vector3(sin(an_) * ds_, hh_, cos(an_) * ds_); vc_.look_at(best_.global_position + Vector3(0, hh_ - 0.12, 0))
+			"crowdview":                                            # how alive the street looks: people within 15, 30, 45, 80 m, and those really seen from the camera within 60 m
+				var c_ := [0, 0, 0, 0]; var seen_ := 0; var eye_: Vector3 = Game.cam_pos()
+				for p: Ped in Game.crowd.peds:
+					var d_ := p.global_position.distance_to(pl.global_position)
+					for i_ in 4: if d_ < [15.0, 30.0, 45.0, 80.0][i_]: c_[i_] += 1
+					if d_ < 60.0 and Game.crowd._seen(p.global_position) and not Game.crowd._hidden(p.global_position, eye_): seen_ += 1
+				print("CROWD t %.0f  15 m %d  30 m %d  45 m %d  80 m %d  all %d   seen %d   cars %d" % [Game.time, c_[0], c_[1], c_[2], c_[3], Game.crowd.peds.size(), seen_, Game.traffic.cars.size()])
 			"who":                                                  # the nearest people: how far, what they do, how fast
 				var L: Array = Game.crowd.peds.duplicate(); L.sort_custom(func(x, y): return x.global_position.distance_to(pl.global_position) < y.global_position.distance_to(pl.global_position)); var o := ""
 				for p: Ped in L.slice(0, int(a[1]) if a.size() > 1 else 6): var q := p.global_position - pl.global_position; o += "\n   (%.1f %.1f %.1f) state %d act '%s' v %.2f gait %.2f clip %s up %s vis %s" % [q.x, q.y, q.z, p.state, p.act, p.vel.length(), p.gait, p.rig.clip, p.rig.mod.clip if p.rig.mod else "-", p.visible]
@@ -278,6 +298,11 @@ func _run() -> void:
 					if a[1] == "on": var e := AudioEffectRecord.new(); AudioServer.add_bus_effect(i, e); await get_tree().process_frame; e.set_recording_active(true); rec[b] = e
 					elif rec.has(b): var w: AudioStreamWAV = rec[b].get_recording(); if w: w.save_to_wav(out + "%s_%s.wav" % [a[2], b])
 			"screen": Game.hud.screens.show_(a[1])
+			"till":                                 # till <expression>: draws pictures until it is true (800 at most)
+				var te_ := Expression.new(); te_.parse(" ".join(a.slice(1)), ["pl", "Game", "main"])
+				for tq_ in 800:
+					if te_.execute([pl, Game, main], self): break
+					await get_tree().process_frame
 			"until":                                # until a goal text appears: until <text> [limit]
 				var lim: float = Game.time + 60.0; var tx := " ".join(a.slice(1))
 				while Game.time < lim and not Game.hud.objective.contains(tx): await get_tree().process_frame

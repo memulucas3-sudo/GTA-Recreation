@@ -34,6 +34,16 @@ static func arm_tex(n: String) -> AtlasTexture: var a := AtlasTexture.new(); a.a
 static func icon(ci: CanvasItem, n: String, c: Vector2, s: float, col := SALT, ang := 0.0) -> void:
 	if ang == 0.0: ci.draw_texture_rect_region(sheet, Rect2(c - Vector2.ONE * s * 0.5, Vector2.ONE * s), cell(n), col); return
 	ci.draw_set_transform(c, ang); ci.draw_texture_rect_region(sheet, Rect2(-Vector2.ONE * s * 0.5, Vector2.ONE * s), cell(n), col); ci.draw_set_transform(Vector2.ZERO)
+## Plain forms out of the icon sheet. Rectangles of one and the same picture reach the graphics chip as one stroke, polygons and lines one by one
+static func disc(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void: ci.draw_texture_rect_region(sheet, Rect2(c - Vector2(r, r) * 1.02, Vector2(r, r) * 2.04), Rect2(0, Icons.FORMS, 192, 192), col)
+static func ring(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void: ci.draw_texture_rect_region(sheet, Rect2(c - Vector2(r, r) * 1.02, Vector2(r, r) * 2.04), Rect2(192, Icons.FORMS, 192, 192), col)
+static func fill(ci: CanvasItem, r: Rect2, col: Color) -> void: ci.draw_texture_rect_region(sheet, r, Rect2(400, Icons.FORMS + 16, 64, 64), col)
+static func north(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void: ci.draw_texture_rect_region(sheet, Rect2(c - Vector2.ONE * s * 0.5, Vector2.ONE * s), Rect2(576, Icons.FORMS, 96, 96), col)
+static func line(ci: CanvasItem, a: Vector2, b: Vector2, w: float, col: Color) -> void:
+	var d := b - a; ci.draw_set_transform(a, d.angle()); ci.draw_texture_rect_region(sheet, Rect2(0, -w * 0.6, d.length(), w * 1.2), Rect2(496, Icons.FORMS + 0.5, 64, 7), col); ci.draw_set_transform(Vector2.ZERO)
+## A disc (n = 0) or ring (n = 1) drawn out in height by `tall` above and below its middle
+static func stadium(ci: CanvasItem, c: Vector2, r: float, tall: float, n: int, col: Color) -> void:
+	var R := r * 1.02; var x := 192.0 * n; var y := float(Icons.FORMS); ci.draw_texture_rect_region(sheet, Rect2(c.x - R, c.y - tall - R, R * 2, R), Rect2(x, y, 192, 96), col); ci.draw_texture_rect_region(sheet, Rect2(c.x - R, c.y - tall, R * 2, tall * 2), Rect2(x, y + 95.5, 192, 1), col); ci.draw_texture_rect_region(sheet, Rect2(c.x - R, c.y + tall, R * 2, R), Rect2(x, y + 96, 192, 96), col)
 ## align: 0 left, 1 centre, 2 right of `at` (which lies on the baseline)
 static func text(ci: CanvasItem, at: Vector2, s: String, size := 20, col := SALT, align := 0, f: Font = null, shade := 0.7) -> float:
 	var fo := f if f else semi; var w := fo.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x; var p := at - Vector2(w * 0.5 * align, 0)

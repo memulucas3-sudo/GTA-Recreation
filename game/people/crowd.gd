@@ -54,23 +54,48 @@ func _populate() -> void:
 		var p := peds[i]
 		if p.keep or p.room >= 0: continue
 		var d := p.global_position.distance_to(center); var lim := 92.0 + center_v.length()
-		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (p.state == Ped.DEAD and d > 80.0 and not _seen(p.global_position)): remove(p)
+		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (d > 46.0 and p.state == Ped.WALK and p.act == "" and randf() < 0.015 and _behind(p.global_position)) or (p.state == Ped.DEAD and d > 80.0 and not _seen(p.global_position)): remove(p)
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
 	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
-	if world.sky and world.sky.rain > 0.3: tod *= 0.6
+	if world.sky and world.sky.rain > 0.3: tod *= 0.85
 	var n := int(target * density * tod * float(BUSY.get(dist, 0.5))); var have := 0
 	for p in peds: if not p.keep and p.room < 0 and p.state != Ped.DEAD: have += 1
 	if have < n + 9 and _hangers(h): return
 	if have >= n: return
-	var fast := center_v.length() > 8.0; var ids := nav.walks_in(center + center_v * 1.6, 24.0 if not fast else 45.0, 82.0)
+	var fast := center_v.length() > 8.0; var first := Game.time <= 3.0; var ids := nav.walks_in(center + center_v * 1.6, 45.0 if fast else 9.0, 82.0)
 	if ids.is_empty(): return
-	for t in 3:
-		var i := ids[randi() % ids.size()]; var q := nav.g.walk[i]; var i2 := ids[randi() % ids.size()]
-		if not fast and randf() < 0.7 and nav.g.walk[i2].distance_squared_to(center) < q.distance_squared_to(center): i = i2; q = nav.g.walk[i]          # rather near than far: the street around the player is the one that must live
-		if q.distance_to(center) < 70.0 and _seen(q) and Game.time > 3.0: continue
-		if not world.has_ground(q): continue
-		_scene_at(i, q, dist, h)
+	var look: Vector3 = -Game.cam.global_basis.z if Game.cam else Vector3.ZERO; look.y = 0.0; look = look.normalized(); var eye: Vector3 = Game.cam_pos(); var open := h > 7.5 and h < 21.5
+	for t in 6 if first else 3:
+		if not fast and open and Game.rooms and randf() < (0.15 if first else 0.40):
+			if _from_door(dist, look): if peds.size() >= n: return
+			continue
+		var i := -1; var bs := 1e9
+		for k in 7:                                    # rather near than far, rather ahead than behind: the street the player looks along is the one that must live
+			var j := ids[randi() % ids.size()]; var q := nav.g.walk[j]; var d := q.distance_to(center); var ahead := look.dot((q - center) / maxf(d, 0.1)); var sc := randf() if fast else absf(d - 24.0) * (1.0 if ahead > 0.35 else 1.8) + randf() * 26.0
+			if sc >= bs or not first and d < 75.0 and not _hidden(q, eye) or not world.has_ground(q) or _taken(q): continue
+			bs = sc; i = j
+		if i < 0: continue
+		_scene_at(i, nav.g.walk[i], dist, h)
 		if peds.size() >= n: return
+## Out of the camera's sight: beside or behind it, or a house stands in between. There somebody can turn up without anybody seeing it happen
+func _hidden(q: Vector3, eye: Vector3) -> bool:
+	if not _seen(q): return true
+	var a := Game.ray(eye, q + Vector3(0, 1.75, 0), 1); return a.size() > 0 and Game.ray(eye, q + Vector3(0, 0.9, 0), 1).size() > 0
+func _taken(q: Vector3) -> bool:
+	for p in peds: if p.global_position.distance_squared_to(q) < 7.0: return true
+	return false
+## Somebody who has done his shopping steps out of a door of the neighbourhood and walks on
+func _from_door(dist: String, look: Vector3) -> bool:
+	var e: Array = Game.rooms.exit_near(center, 13.0, 58.0, look); if e.is_empty() or _taken(e[0]) or not world.has_ground(e[0]): return false
+	var i := nav.near_walk(e[1]); if i < 0 or nav.g.walk[i].distance_to(e[1]) > 9.0: return false
+	var lk := fresh(dist); if lk.is_empty(): return false
+	var p := spawn(lk, e[0]); p.yaw = e[2]; p.want = p.yaw; p.rotation.y = p.yaw; p.off = randf_range(-0.9, 0.9); p.act = "phone" if randf() < 0.12 else ""; p.path = PackedVector3Array([e[1]]); p.pi = 0; p.snug = true; p.gait = randf_range(1.05, 1.3); p.state = Ped.GOTO; p.stuck = 0.0
+	p.on_done = func() -> void: p.snug = false; p.start_walk(i)
+	return true
+## Far behind one's back nobody is missed: those walkers come back in further ahead
+func _behind(q: Vector3) -> bool:
+	if Game.cam == null: return false
+	var f: Vector3 = -Game.cam.global_basis.z; var d := q - center; f.y = 0.0; d.y = 0.0; return f.normalized().dot(d.normalized()) < -0.25
 ## Places with a life of their own away from the pavements: centre, radius, how many people, who
 const HANG := [[Vector3(-456.9, 6.3, 223.5), 21.0, 7, "oldquay"], [Vector3(209, 10.4, -65), 34.0, 6, "midtown"], [Vector3(188, 10.4, -30), 22.0, 4, "beach"], [Vector3(232, 10.4, -98), 22.0, 4, "suburb"], [Vector3(-136, 3.9, 775), 9.0, 5, "beach"], [Vector3(-136, 3.9, 815), 9.0, 4, "beach"], [Vector3(-136, 3.9, 860), 9.0, 4, "beach"], [Vector3(-136, 3.9, 902), 11.0, 5, "beach"],
 	[Vector3(487, 10.8, -10), 15.0, 4, "port"], [Vector3(470, 10.8, -50), 12.0, 3, "port"], [Vector3(-1015, 3.4, 90), 16.0, 4, "port"], [Vector3(-1015, 3.4, -60), 16.0, 3, "port"], [Vector3(-930, 3.4, -210), 18.0, 3, "port"], [Vector3(-985, 3.4, 345), 14.0, 3, "port"], [Vector3(699, 10.2, 137.7), 7.0, 2, "suburb"], [Vector3(-575, 16.5, -455), 7.0, 2, "port"], [Vector3(459, 4.4, 408), 7.0, 2, "beach"], [Vector3(-176, 18.5, -421), 7.0, 2, "midtown"],
@@ -83,6 +108,9 @@ func _hangers(h: float) -> bool:
 			if absi(x + 136) < 30: continue
 			for z in range(700, 1000, 6):
 				if world.height(x, z) < 1.7: hang.append([Vector3(x, world.height(x, z - 14), z - 14), 20.0, 4, "beach"]); break
+		for q: Dictionary in Game.nav.all_():            # squares, sights, farms and forecourts out in the county
+			var p: Vector3 = q.pos; var many: int = {"sight": 5, "lookout": 2, "farm": 2, "fuel": 2, "hotel": 2}.get(q.kind, 0)
+			if many and County.outside(p.x, p.z): var d_ := Nav.district(p); hang.append([p + Vector3(sin(q.yaw), 0, cos(q.yaw)) * 5.0, 15.0 if q.kind == "sight" else 9.0, many + (2 if d_ != "" and q.kind == "sight" else 0), d_])
 	for i in hang.size():
 		var g: Array = hang[i]; var c: Vector3 = g[0]; var d := c.distance_to(center); if d > 80.0 + g[1]: continue
 		var n := 0; for p in peds: if p.hang == c: n += 1
@@ -114,6 +142,8 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 	elif r < 0.40: p.act = ["phone", "text", "smoke", "idle_b"][randi() % 4]; p.state = Ped.STAND; p.wary = 20.0; return
 	elif r < 0.52: p.act = "phone"
 	elif night and dist in ["beach", "oldquay"] and r < 0.60: p.walk_clip = "walk_drunk"; p.gait = 0.65
+	var to := center + Vector3(randf_range(-22.0, 22.0), 0, randf_range(-22.0, 22.0)); var v := to - q                       # most come towards the place where the player is
+	if randf() < 0.7 and v.length() > 6.0: p.yaw = atan2(v.x, v.z); p.want = p.yaw
 	p.start_walk(i)
 func recovered(p: Ped) -> void:
 	if p.has_meta("gave_up") and p.has_meta("kneel"): p.state = Ped.SURRENDER; return

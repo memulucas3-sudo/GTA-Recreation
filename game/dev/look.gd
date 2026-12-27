@@ -8,7 +8,7 @@ func _ready() -> void:
 	if map != "":
 		for q: Array in [["g_lamp2", "lamp2.png"], ["g_sat2", "sat2.png"]]: var im := Image.load_from_file(map + "/" + q[1]); im.generate_mipmaps(); var t := ImageTexture.create_from_image(im); set_meta(q[0], t); RenderingServer.global_shader_parameter_set(q[0], t)
 	if ResourceLoader.exists("res://dev/plain.gd"): load("res://dev/plain.gd").run(get_viewport())
-	world = CityWorld.new(); world.root = root; add_child(world); world.setup(); add_child(cam); cam.current = true; cam.near = 0.1; cam.far = 3200.0; cam.fov = 60.0; world.radius = 230.0
+	world = CityWorld.new(); world.root = root; add_child(world); world.setup(); var mv := Movers.new(); add_child(mv); mv.setup(world.graph.places.get("movers", [])); add_child(cam); cam.current = true; cam.near = 0.1; cam.far = 3200.0; cam.fov = 60.0; world.radius = 230.0
 	if map != "": world.grass_mat.set_shader_parameter("dens2", ImageTexture.create_from_image(Image.load_from_file(map + "/grass2.png")))
 	print("world %.1f s, cells %d" % [(Time.get_ticks_msec() - t0) * 0.001, world.far.cells.size()]); world.sky.fixed = true
 	var first := true

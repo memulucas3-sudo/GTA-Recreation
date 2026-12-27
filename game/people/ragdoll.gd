@@ -105,6 +105,7 @@ func _pose(g: Array) -> void:
 	var nk := c.inverse() * (g[2] as Transform3D).basis.get_rotation_quaternion(); if nk.w < 0.0: nk = -nk
 	sk.set_bone_pose_rotation(4, Quaternion().slerp(nk, 0.5))
 	for i in range(2, PIECE.size()): var b: int = PIECE[i][0]; sk.set_bone_pose_rotation(b, (sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.get_rotation_quaternion().inverse() * (g[i] as Transform3D).basis.get_rotation_quaternion()).normalized())
+	if rig.drapes: rig.drape(0.03)
 func clear_bodies() -> void:
 	for j in joints: j.queue_free()
 	for b in parts: b.queue_free()

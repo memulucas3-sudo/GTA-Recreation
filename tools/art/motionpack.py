@@ -96,6 +96,23 @@ def posture(c, sub, k=1.0):
 def legs_to(c, A0):
     Q = c.joints()
     for q in 'lr': th, ca, fo = BI['thigh_' + q], BI['calf_' + q], BI['foot_' + q]; c.G[:, th], c.G[:, ca] = reach_ik(c.G, Q[:, th], A0[q], th, ca, fo, None)
+def taller(c, on=None, k=0.35, fps=60, loop=False, least=6.0):
+    """The hip joints sit a little wrong in the recordings: the supporting leg stays bent by some 30 degrees, somebody walking or waiting upright nearly stretches it.
+    The hips rise until it bends no more than that (k: share of the surplus that stays); the feet stay exactly where they are"""
+    T = c.T; Q = c.joints(); A0 = {q: Q[:, BI['foot_' + q]].copy() for q in 'lr'}; L_ = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); want = np.full((T, 2), np.inf); lim = np.full(T, np.inf)
+    for i, q in enumerate('lr'):
+        h = Q[:, BI['thigh_' + q]] - A0[q]; r2 = h[:, 0] ** 2 + h[:, 2] ** 2; f = 2 * np.degrees(np.arccos(np.clip(np.sqrt(r2 + h[:, 1] ** 2) / L_, 0, 1))); g = np.where(f > least, least + (f - least) * k, f); up = lambda x: np.sqrt(np.maximum((L_ * x) ** 2 - r2, 0)) - h[:, 1]
+        m = np.ones(T, bool) if on is None else on[:, i]; want[m, i] = up(np.cos(np.radians(g / 2)))[m]; lim = np.minimum(lim, up(0.9965))
+    w = want.min(1); ok = np.isfinite(w); t = np.arange(T)
+    if ok.sum() < 5: return c
+    w = np.minimum(np.interp(t, t[ok], w[ok]), lim); w, l3 = (np.tile(w, 3), np.tile(lim, 3)) if loop else (w, lim)
+    for _ in range(3): w = np.minimum(gf(w, 0.075 * fps, mode='nearest'), l3 + 0.001)
+    w = gf(w, 0.03 * fps, mode='nearest'); w = w[T:2 * T] if loop else w; c.P[:, 1] += np.maximum(w, -0.004); legs_to(c, A0); return c
+def level(c, side=8.0, nod=19.0):
+    """Performers stretch their necks between takes: nobody who waits lets the head hang on the shoulder. Leaning and nodding stay as they are while small and never go beyond the limits"""
+    H = c.G[:, BI['head']]; X, F = H[:, :, 0], H[:, :, 2]; roll = np.arcsin(np.clip(X[:, 1], -1, 1)); nick = np.arcsin(np.clip(-F[:, 1], -1, 1)); s_, n_ = np.radians(side), np.radians(nod); a = -(roll - s_ * np.tanh(roll / s_)); b = -(nick - n_ * np.tanh(nick / n_)); flat = np.stack([F[:, 2], np.zeros(c.T), -F[:, 0]], -1); flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-6)
+    turn = lambda k: (Rot.from_rotvec(F * (a * k)[:, None]) * Rot.from_rotvec(flat * (b * k)[:, None])).as_matrix()
+    A_ = turn(1.0); B_ = turn(0.45); c.G[:, BI['head']] = A_ @ c.G[:, BI['head']]; c.G[:, BI['jaw']] = A_ @ c.G[:, BI['jaw']]; c.G[:, BI['neck']] = B_ @ c.G[:, BI['neck']]; return c
 def live(c):
     """some recordings stand dead still at an end, in the middle of a stride: the stretch in which somebody really moves"""
     m = np.abs(np.diff(c.joints(), axis=0)).max((1, 2)) * 60 > 0.004; w = np.where(m)[0]
@@ -117,13 +134,16 @@ def quat16(L):
     q = Rot.from_matrix(L.reshape(-1, 3, 3)).as_quat().reshape(-1, NB, 4); q = align(q); return np.round(q * 32767).astype('<i2')
 def entry(name, c, on, tags, flags, fps=60, cost=0.0, cyc=0, root=None, speed=0.0, trim=(0, 0)):
     root = root_of(c.P, c.G) if root is None else root; L, hip = unwind(c.G, c.P, root); a, b = trim[0], c.T - trim[1]; return dict(name=name, q=quat16(L)[a:b], hip=hip[a:b].astype('<f4'), root=root[a:b].astype('<f4'), con=(on[a:b, 0].astype('u1') | (on[a:b, 1].astype('u1') << 1)), fps=fps, flags=flags, tags=tags, cost=cost, cyc=cyc, speed=speed)
+UPRIGHT = 'idle_b idle_c idle_f walk walk_f walk_b walk_c walk_quick walk_phone listen phone smoke'.split()
 def old_clips():
     """the clips the game already has (30 frames a second)"""
     d = open(ROOT + '/build/people/anims.bin', 'rb').read(); hn = struct.unpack('<I', d[4:8])[0]; h = json.loads(d[8:8 + hn]); base = 8 + hn; r = []
     for c in h['clips']:
         n = c['frames']; q = np.frombuffer(d, '<f4', n * NB * 4, base + c['q']).reshape(n, NB, 4); p = np.frombuffer(d, '<f4', n * 3, base + c['p']).reshape(n, 3) + 0; L = Rot.from_quat(q.reshape(-1, 4)).as_matrix().reshape(n, NB, 3, 3); hip = p.copy()
-        k = Clip.of(L, hip); Q = k.joints(); w = np.linalg.norm(np.stack([np.gradient(Q[:, BI['toe_' + s]], axis=0) for s in 'lr'], 1), axis=2) * 30; low = np.stack([Q[:, BI['toe_' + s], 1] for s in 'lr'], 1) < 0.05; sp = c['speed']; dr = np.radians(c['dir']); vel = np.array([np.sin(dr), 0, np.cos(dr)]) * sp / 30
-        w = np.linalg.norm(np.stack([np.gradient(Q[:, BI['toe_' + s]], axis=0) + vel for s in 'lr'], 1), axis=2) * 30; on = low & (w < 0.55); root = np.zeros((n, 3)); r.append(dict(name=c['name'], q=np.round(q * 32767).astype('<i2'), hip=hip.astype('<f4'), root=root.astype('<f4'), con=(on[:, 0].astype('u1') | (on[:, 1].astype('u1') << 1)), fps=30, flags=LOOPF if c['loop'] else 0, tags=0, cost=0.0, cyc=0, speed=sp, dir=c['dir'], pace=c['pace'], hit=c['hit'], reach=c['reach']))
+        k = Clip.of(L, hip); Q = k.joints(); low = np.stack([Q[:, BI['toe_' + s], 1] for s in 'lr'], 1) < 0.05; sp = c['speed']; dr = np.radians(c['dir']); vel = np.array([np.sin(dr), 0, np.cos(dr)]) * sp / 30
+        w = np.linalg.norm(np.stack([np.gradient(Q[:, BI['toe_' + s]], axis=0) + vel for s in 'lr'], 1), axis=2) * 30; on = low & (w < 0.55); root = np.zeros((n, 3))
+        if c['name'] in UPRIGHT: taller(k, on, 0.4, 30, bool(c['loop'])); level(k, 10.0, 24.0); q = align(Rot.from_matrix(k.local().reshape(-1, 3, 3)).as_quat().reshape(-1, NB, 4)); hip = k.P.copy()
+        r.append(dict(name=c['name'], q=np.round(q * 32767).astype('<i2'), hip=hip.astype('<f4'), root=root.astype('<f4'), con=(on[:, 0].astype('u1') | (on[:, 1].astype('u1') << 1)), fps=30, flags=LOOPF if c['loop'] else 0, tags=0, cost=0.0, cyc=0, speed=sp, dir=c['dir'], pace=c['pace'], hit=c['hit'], reach=c['reach']))
     return r
 def curls():
     A = np.tile([1.0, 0, 0], (NB, 1))
@@ -144,10 +164,14 @@ def clip30(name, c, loop=None, tags=0, fps=30, flags=0, cost=0.0, **k):
     return dict(name=name, q=quat16(L), hip=c.P.astype('<f4'), root=np.zeros((c.T, 3), '<f4'), con=(on[:, 0].astype('u1') | (on[:, 1].astype('u1') << 1)), fps=fps, flags=(LOOPF if lp else 0) | flags, tags=tags, cost=cost, cyc=0, speed=k.pop('speed', 0.0), dir=k.pop('dir', 0.0), pace=1.0, hit=k.pop('hit', 0.0), reach=k.pop('reach', 0.0))
 def job_m(n):
     import m2m
-    try: mocap.FPS = 30; c = m2m.load(n); c.ground(3); return clip30(n, c), None
+    try: mocap.FPS = 30; c = m2m.load(n); c.ground(3); return clip30(n, c, True if n in ('climb-ladder', 'swim-fwd') else None), None
     except Exception: import traceback; return None, n + ' ' + traceback.format_exc()[-300:]
 def job(t):
-    try: n, a, b, tags, flags = t[:5]; c, on = take(n, a, b); return entry(t[5] if len(t) > 5 else n, c, on, tags, flags, trim=(3, 3)), None
+    try:
+        n, a, b, tags, flags = t[:5]; c, on = take(n, a, b)
+        if not tags & (RUN | CROUCH): taller(c, on, 0.6 if tags & (HURT | GUT | OLD) and not tags & MEN else 0.5 if tags & (DRUNK | SIDE) else 0.25)
+        if flags & (IDLEF | STANDF): level(c)
+        return entry(t[5] if len(t) > 5 else n, c, on, tags, flags, trim=(3, 3)), None
     except Exception: import traceback; return None, t[0] + ' ' + traceback.format_exc()[-400:]
 R = lambda s, a, b: [f'{s}_{i:02d}' for i in range(a, b + 1)]
 # clips made by hand (Mesh2Motion, CC0): acting, blows, falls, climbing, weapons; the name in the game starts with m_
@@ -155,7 +179,7 @@ HAND = '''angry chest-open clapping climb-ladder climbup-1m-rm confused consume 
 fixing-kneeling freefall greeting grenade-throw hammering head-nod hit-chest hit-head hit-knockback idle-foldarms idle-hurt idle-listening idle-rail idle-talking idle-talkingphone insult interact jump-start jump-air jump-land jump-running
 kick-front kick-side kick-roundhouse kneel knock land-three-point laytoidle ledge-climb-up ledge-hang open-door overhandthrow pick-up pickup-table pistol-reload pistol-idle pistol-aim-neutral punch-cross punch-jab push reject
 rifle-idle rifle-reload roll salute sit-ground-idle sitting-enter sitting-exit sitting-idle sitting-talking swim-fwd swim-idle texting-walk throw-ball tired-hunched crouch-idle weapon-block tired-kneeling kick-breach victory weapon-draw yes driving'''.split()
-IDLES = ['40_10', '40_11', '137_28', '113_21', '111_28']                     # people waiting: weight shifts, half steps, looking about
+IDLES = ['113_21', '111_28', '40_10@2.6-11.4', '40_10@28.6-38.2', '40_11@0-14.4', '40_11@37.6-44.4', '137_28@0-8.2', '137_28@10.8-22.0', '137_28@25.6-30.9']                     # people waiting: weight shifts, half steps, looking about; not the stretches with the hands behind the hips or bent over
 SIDES = R(69, 34, 67) + ['143_39', '143_40', '127_13', '127_14'] + R(40, 2, 3)          # backwards and sideways while looking elsewhere: aiming, guarding, squaring up
 WALKS = ['104_02', '104_19', '104_22', '104_27', '104_35', '104_39', '105_29', '105_57', '105_62', '105_17', '105_22'] + R(16, 11, 34) + R(69, 20, 33) + ['69_13', '69_16', '69_17', '69_18', '69_19', '16_47', '16_58', '113_22', '113_09', '38_04@0-40']
 RUNS = ['104_01', '143_42', '143_01', '143_02', '143_03', '77_12', '77_13', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
@@ -196,6 +220,10 @@ def quicker(E_):
 def span_(n):
     if '@' not in n: return n, 0, None
     a, b = n.split('@'); b = b.split('-'); return a, float(b[0]), float(b[1]) if len(b) > 1 else None
+def low(n, a, b, secs=5.2):
+    """waiting low behind cover: the still crouch at the start of a recorded crouch walk, swaying softly to and fro between two moments of it"""
+    c, on = take(n); T = int(secs * 30); u = 60 * (a + (b - a) * (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(T) / T))); i = np.clip(u.astype(int), 0, c.T - 2); f = (u - i)[:, None]; G = c.G[i] * (1 - f)[..., None, None] + c.G[i + 1] * f[..., None, None]; U, _, V = np.linalg.svd(G); d = Clip(U @ V, c.P[i] * (1 - f) + c.P[i + 1] * f)
+    d.turn(-float(np.degrees(root_of(c.P, c.G)[int(60 * (a + b) / 2), 2]))); d.P[:, [0, 2]] -= d.P[:, [0, 2]].mean(0); mocap.FPS = 30; d.ground(4); return d
 def ducked(c, name, tags):
     """waiting down low, with the feet in several places"""
     r = []
@@ -209,7 +237,7 @@ def stances(c, name, tags, cost=0.0):
         d = c.copy(); Q = d.joints(); A0 = {}
         for q, sx in (('l', 1), ('r', -1)): A0[q] = Q[:, BI['foot_' + q]] + np.array([sx * w / 2, 0, sx * f / 2])
         L_ = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); rise = 9.0            # stand up straight: the longer leg nearly stretched
-        for q in 'lr': h = Q[:, BI['thigh_' + q]] - A0[q]; rise = min(rise, float((np.sqrt((0.9925 * L_) ** 2 - h[:, 0] ** 2 - h[:, 2] ** 2) - h[:, 1]).min()))
+        for q in 'lr': h = Q[:, BI['thigh_' + q]] - A0[q]; rise = min(rise, float((np.sqrt((0.9962 * L_) ** 2 - h[:, 0] ** 2 - h[:, 2] ** 2) - h[:, 1]).min()))
         d.P[:, 1] += rise; legs_to(d, A0); e = clip30(f'{name}{i}', d, True, tags, flags=MATCHF | MIRF | STANDF, cost=cost); r.append(e)
     return r
 # ------------------------------------------------------------------ people in conversation: a body that really stands and listens, arms of somebody telling a story
@@ -266,7 +294,7 @@ def chat(t):
         g_ = Clip.of(L, P).G; hd, nk, ch = BI['head'], BI['neck'], SPINE_[2]; m = mean_rot_all(g_[:, hd][:, None])[0]; I_ = np.broadcast_to(np.eye(3), (T, 3, 3)); H2 = blend(I_, m.T @ g_[:, hd], np.full(T, 0.7)); N2 = blend(g_[:, ch], H2, np.full(T, 0.55)); L[:, nk] = np.swapaxes(g_[:, ch], 1, 2) @ N2; L[:, hd] = np.swapaxes(N2, 1, 2) @ H2          # the head upright, looking ahead
         P[:, [0, 2]] = (P[:, [0, 2]] - mid[[0, 2]]) * [k, 1]; P[:, 0] = np.mean(P[:, 0]) * 0.5 + (P[:, 0] - np.mean(P[:, 0])) * o.get('sway', 1.0); A[:, [0, 2]] = (A[:, [0, 2]] - mid[[0, 2]]) * [k, 1]; c = Clip.of(L, P); A0 = {'l': np.tile(A[0], (T, 1)), 'r': np.tile(A[1], (T, 1))}; Q = c.joints(); L_ = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); drop = np.zeros(T)
         for q in 'lr': u = Q[:, BI['thigh_' + q]] - A0[q]; drop = np.maximum(drop, u[:, 1] - np.sqrt(np.maximum((0.995 * L_) ** 2 - u[:, 0] ** 2 - u[:, 2] ** 2, 0)))
-        c.P[:, 1] -= gfe(np.tile(drop, 3), 6)[T:2 * T]; legs_to(c, A0); c = Clip(c.G[::2].copy(), c.P[::2].copy()); return clip30(name, c, True), None
+        c.P[:, 1] -= gfe(np.tile(drop, 3), 6)[T:2 * T]; legs_to(c, A0); taller(c, None, 0.25, loop=True); level(c, 11.0, 22.0); c = Clip(c.G[::2].copy(), c.P[::2].copy()); return clip30(name, c, True), None
     except Exception: import traceback; return None, name + ' ' + traceback.format_exc()[-500:]
 CHATS = [('talk', ('18_08', 2.6), [('138_13', 0.0, 3.6, False), ('138_42', 0.0, 3.5, False), ('138_46', 0.0, 2.6, True)], 0.95, {}),
          ('talk_b', ('113_21', 0.2), [('138_33', 0.0, 6.4, False), ('138_46', 0.0, 2.6, False)], 0.95, dict(sway=0.6)),
@@ -277,13 +305,13 @@ CHATS = [('talk', ('18_08', 2.6), [('138_13', 0.0, 3.6, False), ('138_42', 0.0, 
          ('hear', ('18_08', 2.6), [], 1.0, dict(secs=7.6)), ('hear_b', ('113_21', 0.2), [], 1.0, dict(secs=9.2, arms='idle-foldarms', sway=0.6)), ('hear_c', ('111_28', 5.0), [], 1.0, dict(secs=9.2, sway=0.8)), ('hear_d', ('77_02', 0.2), [], 1.0, dict(secs=6.4, sway=0.7))]
 if __name__ == '__main__' and '--men' in sys.argv:
     import m2m
-    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
+    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF, n.replace('@', '.')) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
     with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1); Hr = p.map(job_m, HAND, chunksize=4)
     with Pool(4) as p: Jr = p.map(hop, HOPS, chunksize=1) + p.map(climb, CLIMBS, chunksize=1); Cr = p.map(chat, CHATS, chunksize=1)
     for e, x in Rr + Hr + Jr + Cr:
         if x: print(x[-300:])
     HC = [{**e, 'name': 'm_' + e['name']} for e, x in Hr if e]
-    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; k = m2m.load('crouch-idle'); k.ground(3); write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL | DRUNK | GUT, -0.2) + ducked(k, 'duck', CROUCH) + HC + [e for e, x in Jr + Cr if e] + [e for e in old_clips() if e['name'] not in {e_['name'] for e_, x in Cr if e_}], OUT)
+    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; kk = [low('136_10', 0.1, 1.5), low('136_12', 0.9, 1.7)]; mocap.FPS = 30; write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL | DRUNK | GUT, -0.2) + ducked(kk[0], 'duck', CROUCH) + ducked(kk[1], 'ducb', CROUCH) + HC + [e for e, x in Jr + Cr if e] + [e for e in old_clips() if e['name'] not in {e_['name'] for e_, x in Cr if e_}], OUT)
 if __name__ == '__main__' and '--test' in sys.argv:
     k = sys.argv.index('--test'); MM = [x[2:] for x in sys.argv[k + 1:] if x.startswith('m:')]; T_ = [(x.split('@')[0], *(map(float, x.split('@')[1].split('-')) if '@' in x else (0, None)), MEN, MATCHF | MIRF) for x in sys.argv[k + 1:] if not x.startswith('m:')]
     subs = sorted({t[0].split('_')[0] for t in T_})
