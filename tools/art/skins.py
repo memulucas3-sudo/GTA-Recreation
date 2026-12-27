@@ -5,18 +5,22 @@ KBARE = 6; HAND_, ARM_, LEG_, FOOT_ = 1, 2, 3, 4
 def hand_sheet(sex):
     """the detailed hand of the leading characters, painted for the ordinary body"""
     f = f'build/people/hand_{sex}.npz'; f = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', f)
-    V = body(sex); k = dict(HE.WHO['jude' if sex else 'wren']()[1]); B = HH.Body(V, WT); F = HN.Frame(V); O = HN.hand_piece(B, F); hand = O[0]
+    V = body(sex); k = dict(HE.WHO['jude' if sex else 'wren']()[1]); B = HH.Body(V, H.fine()); F = HN.Frame(V); O = HN.hand_piece(B, F); hand = O[0]
     if not os.path.exists(f):
         O = O + [HN.neck_piece(B, HH.parts(V)[3])]; M = HH.link(O); goal = lin(np.array([int(k['skin'][i:i + 2], 16) for i in (1, 3, 5)]) / 255.0); C = HN.paint_hand(V, k, M, F, [M], goal); A, Bm = HH.sheet_of(C); np.savez_compressed(f, A=A.astype('f4'), B=Bm.astype('f4'), goal=goal)
     d = np.load(f); return B, F, k, hand, d['A'], d['B'], d['goal']
 def limbs(sex, B):
     """arm with shoulder, leg down to the instep: left side"""
     V = B.V; f = BG['body']; T = np.array([BT[t].mean(0) for _, t in f]); P = np.array([V[q].mean(0) for q, _ in f]); X1 = np.array([np.abs(V[q][:, 0]).max() for q, _ in f]); X0 = np.array([V[q][:, 0].min() for q, _ in f]); bone = np.array([WT[q].mean(0) for q, _ in f]).argmax(1); j = joints(sex); L = X0 > 1e-5; chest = set(HH.parts(V)[3]); c = np.array([i in chest for i in range(len(f))])
-    arm = L & (T[:, 0] > 0.44) & (T[:, 0] < 0.77) & (T[:, 1] > 0.655) & ~c & ((P[:, 1] > j['neck'][1] - 0.32) | (T[:, 0] > 0.60)) & (X1 > 0.10)
+    arm = L & (T[:, 0] > 0.44) & (T[:, 0] < 0.77) & (T[:, 1] > 0.655) & ~c & ((P[:, 1] > j['neck'][1] - 0.32) | (T[:, 0] > 0.60)) & (X1 > 0.10); own = arm.copy()
+    if not sex:          # bare shoulders: two rows of the chest as well, a hair's breadth deeper. Head and arm are thinned out separately and would show slits along their common edge
+        for _ in range(2):
+            on = {q for i in np.flatnonzero(arm) for q in f[i][0]}; arm = arm | np.array([L[i] and i in chest and any(q in on for q in f[i][0]) for i in range(len(f))])
     def au(t):          # the forearm is far too thin on the photograph: spread out to its true width
         u, v = t[:, 0], t[:, 1]; g = 1 + 1.45 * sm(0.60, 0.70, u) + 0.35 * sm(0.70, 0.75, u); c_ = np.interp(u, [0.44, 0.60, 0.75], [0.81, 0.815, 0.826]); return np.column_stack([u * 1.0 + 0.16 * sm(0.64, 0.75, u) * 0, 1 - (c_ + (v - c_) * g)])
-    leg = L & np.isin(bone, (25, 26)) & (T[:, 1] > 0.128) & (P[:, 1] < Y(sex, 0.80)) & (T[:, 0] > 0.36); foot = L & (T[:, 0] < 0.36) & (T[:, 1] < 0.17) & (T[:, 1] > 0.05) & ((bone == 27) | (bone == 26)); flat = lambda t: np.column_stack([t[:, 0], 1 - t[:, 1]])
-    return B.piece(np.flatnonzero(arm), au, ARM_), B.piece(np.flatnonzero(leg), flat, LEG_), B.piece(np.flatnonzero(foot), flat, FOOT_)
+    leg = L & np.isin(bone, (25, 26)) & (T[:, 1] > 0.128) & (P[:, 1] < Y(sex, 0.80 if sex else 0.905)) & (T[:, 0] > 0.36); foot = L & (T[:, 0] < 0.36) & (T[:, 1] < 0.17) & (T[:, 1] > 0.05) & ((bone == 27) | (bone == 26)); flat = lambda t: np.column_stack([t[:, 0], 1 - t[:, 1]])
+    A_ = B.piece(np.flatnonzero(arm), au, ARM_); deep = ~np.isin(A_.v, B.piece(np.flatnonzero(own), au, ARM_).v); A_.P = np.where(deep[:, None], A_.P - A_.nor * 0.0011, A_.P)
+    return A_, B.piece(np.flatnonzero(leg), flat, LEG_), B.piece(np.flatnonzero(foot), flat, FOOT_)
 def skin(sex):
     B, F, k, hand, HA, HB, goal = hand_sheet(sex); arm, leg, foot = limbs(sex, B); hand.U = hand.U / 1024.0; hand.tag[:] = HAND_; x = 'm' if sex else 'f'; s = Wear('hands_' + x, sex, SKIN); [s.add(m, None, 'jersey', dens=d) for m, d in ((hand, 1.75), (arm, 1.0), (leg, 0.86), (foot, 0.75))]; s.lay(0.72); p, n = s.p, s.b.n; j = joints(sex)
     # base texture places for the photographs
@@ -63,16 +67,17 @@ def skin(sex):
         if not names: return m
         k_ = np.ones(len(m.F), bool); c = m.P[m.F].mean(1)
         for g in names:
-            sh = garment(g); t, P_, N_ = spread(sh, 0.006); d, i = t.query(c); inside = ((c - P_[i]) * N_[i]).sum(1) < 0; e = cKDTree(np.vstack([even(sh.P[l], 200, closed=True) for l in rings(sh)])).query(c)[0]; k_ &= inside & (d < 0.05) & (e > deep)
+            sh = garment(g); t, P_, N_ = spread(sh, 0.006); d, i = t.query(c); inside = ((c - P_[i]) * N_[i]).sum(1) < 0; e = cKDTree(np.vstack([even(sh.P[l], 200, closed=True) for l in rings(sh)])).query(c)[0]; k_ &= inside & (d < 0.05) & (e > deep) & (d < 0.5 * e)          # beside the strap the nearest bit of cloth is its edge: that is not covered
         q = m.sub(~k_); q.nor = m.nor[cKDTree(m.P).query(q.P)[1]]; return q
     def put(name, L, goals, meta):
         M = whole(L); w = np.ones(len(M.P)); fing = np.linalg.norm(M.P - F.wr, axis=1); w += 0.6 * ((M.P - F.wr) @ F.fwd > 0.05) * (fing < 0.25); G = [min(g // 2, len(M.F)) for g in goals]; lods = []
         for q in M.lods(G, w):
-            t = cKDTree(M.P); vi, ui, F_ = q.corners(); N = M.nor[t.query(q.P)[1]]; a = rows(q.P[vi], N[vi], q.U[ui], SKIN, KBARE, q.W[vi], F_); W = q.W.copy(); W[:, 7:16], W[:, 16:25] = q.W[:, 16:25], q.W[:, 7:16]; W[:, 25:29], W[:, 29:33] = q.W[:, 29:33], q.W[:, 25:29]; b = rows(q.P[vi] * [-1, 1, 1], N[vi] * [-1, 1, 1], q.U[ui], SKIN, KBARE, W[vi], F_[:, ::-1].copy()); lods.append(join([a, b]))
-        HE.veil(lods, solids, reach=0.16, rays=64, power=1.2); lods = [dict(body=lods[1]), dict(body=lods[2]), dict(body=lods[3]), dict(body=lods[0])]; write_part(name, lods, None, None, dict(sex=sex, kind='skin', tex='hands_' + x, **meta)); print('  ' + name, [len(l['body']['I']) for l in lods])
+            t = cKDTree(M.P); vi, ui, F_ = q.corners(); N = M.nor[t.query(q.P)[1]]; a = rows(q.P[vi], N[vi], q.U[ui], SKIN, KBARE, q.W[vi], F_); W = H.swap(q.W); b = rows(q.P[vi] * [-1, 1, 1], N[vi] * [-1, 1, 1], q.U[ui], SKIN, KBARE, W[vi], F_[:, ::-1].copy()); lods.append(join([a, b]))
+        HE.veil(lods, solids, reach=0.16, rays=64, power=1.2, off=0.007); lods = [dict(body=lods[1]), dict(body=lods[2]), dict(body=lods[3]), dict(body=lods[0])]; write_part(name, lods, None, None, dict(sex=sex, kind='skin', tex='hands_' + x, **meta)); print('  ' + name, [len(l['body']['I']) for l in lods])
     ha, ar, le, fo = ms; low_ = lambda d: (lambda c: ((c - F.wr) @ nz(F.el - F.wr)) < d)
     put('hands_' + x, [ha, keep(ar, low_(0.095))], (2600, 900, 320, 80), {}); up_ = lambda t: (lambda c: ((c - j['sh']) @ su) / ls > t); put('arms_' + x, [ha, keep(ar, up_(0.22))], (4200, 1500, 560, 140), {})
-    put('armsfull_' + x, [ha, hidden(ar, ['tank_f', 'dress_f'] if not sex else [])], (5200, 2000, 720, 170), {}); put('legs_' + x, [le, fo], (3000, 1000, 340, 100), {})
+    put('armsfull_' + x, [ha, hidden(ar, ['tank_f', 'dress_f'] if not sex else [])], (5200, 2000, 720, 170), {}); put('legs_' + x, [keep(le, lambda c: c[:, 1] < Y(sex, 0.80)), fo], (3000, 1000, 340, 100), {})
+    if not sex: put('legsfull_f', [le, fo], (3400, 1150, 390, 110), {})          # under short trousers
     for q, im in (('a', A), ('b', Bm)): Image.fromarray((im * 255 + 0.5).astype('u1'), 'RGBA').save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'people', f'hands_{x}_{q}.png'))
 OUT_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'people', '')
 def read_(n):

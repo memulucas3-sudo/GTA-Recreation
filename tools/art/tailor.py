@@ -54,10 +54,10 @@ def teep_m(): tee('teep_m', 1, paint=printed)
 def teep_f(): tee('teep_f', 0, paint=lambda s: s.print_('UNDERTOW\n101.9 FM', 'Righteous.ttf', 0.034, (0.0, joints(0)['sh'][1] - 0.115), '#d9c9a4', (s.p[..., 2] > 0) & (s.pc == 0)))
 @wear
 def tank_f():
-    m = take(0, C06, (0, 1)); j = joints(0); x, y, z = m.P.T; ny = j['neck'][1]; front = sm(-0.02, 0.04, z); ry = 0.075 + 0.085 * front; f1 = np.hypot(x / 0.092, (y - ny - 0.005) / ry) - 1; f2 = (0.128 + 0.050 * sm(j['sh'][1] - 0.05, j['sh'][1] - 0.17, y) - np.abs(x)) / 0.1; m = dressed(cut(m, np.minimum(np.where(y > ny - 0.20, f1, 1.0), f2)), 0); s = Wear('tank_f', 0, TOP).add(m, C06, 'jersey').lay().relief(0.8).edges().cloth().shade(0.18, 0.07).seams(); ends(s); e = s.dist(s.lone & (s.em[:, 1] > j['pel'][1] + 0.15)); s.ribs(e, 0.011, s.around('neck'), 0.0, deep=0.0); s.hem(s.dl); s.finish((3200, 1100, 420, 120), cover=hemline(m, 0), arms='armsfull')
+    m = take(0, C06, (0, 1)); j = joints(0); x, y, z = m.P.T; ny = j['neck'][1]; front = sm(-0.02, 0.04, z); ry = 0.075 + 0.085 * front; f1 = np.hypot(x / 0.092, (y - ny - 0.005) / ry) - 1; f2 = np.where(y > j['sh'][1] - 0.20, (0.128 + 0.050 * sm(j['sh'][1] - 0.05, j['sh'][1] - 0.17, y) - np.abs(x)) / 0.1, 1.0); m = lie(dressed(cut(m, np.minimum(np.where(y > ny - 0.20, f1, 1.0), f2)), 0), 0, j['sh'][1] - 0.11, j['sh'][1] - 0.02); s = Wear('tank_f', 0, TOP).add(m, C06, 'jersey').lay().relief(0.8).edges().cloth().shade(0.18, 0.07).seams(); ends(s); e = s.dist(s.lone & (s.em[:, 1] > j['pel'][1] + 0.15)); s.ribs(e, 0.011, s.around('neck'), 0.0, deep=0.0); s.hem(s.dl); s.finish((3200, 1100, 420, 120), cover=hemline(m, 0), arms='armsfull')
 def hood(m, sex, back=0.19, n=46):
     """a hood that lies on the back: stands up round the neck, falls over the shoulders"""
-    S = Surf(m); l = ring(m); P = m.P[l]; c = P.mean(0); a = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]); o = np.argsort(a); A = np.r_[a[o] - 2 * np.pi, a[o], a[o] + 2 * np.pi]; Q = np.vstack([P[o]] * 3); th = np.linspace(0.10, 2 * np.pi - 0.10, n); w = np.where(th > np.pi, 2 * np.pi - th, th); B = np.column_stack([np.interp(np.where(th > np.pi, th - 2 * np.pi, th), A, Q[:, i]) for i in range(3)]); B = gaussian_filter(B, (1.0, 0), mode='nearest'); out = np.column_stack([np.sin(th), 0 * th, np.cos(th)]); up = np.array([0, 1.0, 0]); L = 0.040 + (back - 0.040) * sm(0.7, 2.7, w); h = 0.030 + 0.020 * sm(0.4, 2.4, w); k = 7; R = [B - out * 0.006 - up * 0.016, B + up * 0.004, B + out * 0.004 + up * h[:, None] * 0.75, B + out * 0.016 + up * h[:, None], B + out * 0.032 + up * h[:, None] * 0.86]; W0 = np.array([S.near(p)[2] for p in B]); W = [W0] * 5; step = 0.006; T = [[] for _ in range(n)]
+    S = Surf(m); l = ring(m); P = m.P[l]; c = P.mean(0); a = np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]); o = np.argsort(a); A = np.r_[a[o] - 2 * np.pi, a[o], a[o] + 2 * np.pi]; Q = np.vstack([P[o]] * 3); th = np.linspace(-0.045, 2 * np.pi + 0.045, n); w = np.maximum(np.where(th > np.pi, 2 * np.pi - th, th), 0); B = np.column_stack([np.interp(np.where(th > np.pi, th - 2 * np.pi, th), A, Q[:, i]) for i in range(3)]); B = gaussian_filter(B, (1.0, 0), mode='nearest'); over = 0.0022 * sm(0.30, 0.0, 2 * np.pi - th)[:, None]; B = B + over * np.column_stack([np.sin(th), 0 * th, np.cos(th)]); out = np.column_stack([np.sin(th), 0 * th, np.cos(th)]); up = np.array([0, 1.0, 0]); L = 0.040 + (back - 0.040) * sm(0.6, 2.25, w); h = 0.030 + 0.020 * sm(0.4, 2.4, w); k = 7; R = [B - out * 0.006 - up * 0.016, B + up * 0.004, B + out * 0.004 + up * h[:, None] * 0.75, B + out * 0.016 + up * h[:, None], B + out * 0.032 + up * h[:, None] * 0.86]; W0 = np.array([S.near(p)[2] for p in B]); W = [W0] * 5; step = 0.006; T = [[] for _ in range(n)]
     for i in range(n):
         p = B[i].copy(); d = out[i].copy(); q, nn, _ = S.near(p); g = sm(1.9, 3.0, w[i])
         for _ in range(int(0.34 / step)):
@@ -88,9 +88,11 @@ def shirt(name, sex, fab='plain', src=C03, shell=(0,), tuck=False, paint=None, c
     m = take(sex, src, None, shell); j = joints(sex); y = m.P[:, 1]
     if tuck: w = waist(sex); m = cut(m, m.P[:, 1] - (w - 0.050)); y = m.P[:, 1]; push(m, 0.007 * sm(w + 0.004, w + 0.030, y) * sm(w + 0.14, w + 0.05, y))
     dressed(m, sex, tuck=tuck)
-    s = Wear(name, sex, TOP).add(m, src, fab).lay().relief(1.15, extra).edges().cloth().shade(0.24, 0.09).seams(top=0.004); ends(s); s.hem(s.dl, (0.010,)); s.hem(s.dc, (0.004, 0.058)); x, y, z = np.moveaxis(s.p, -1, 0); f = z > 0.03; hb = m.P[:, 1].min(); top_ = m.P[ring(m)][:, 1].max(); yt = j['sh'][1] + 0.045; [s.line(np.abs(x - 0.004), a, 0.0006, 0.0005, 0.16, f & (y < yt + 0.01)) for a in (0.0165,)]
+    s = Wear(name, sex, TOP).add(m, src, fab).lay().relief(0.85, extra).edges().cloth().shade(0.24, 0.09).seams(top=0.004); ends(s); s.hem(s.dl, (0.010,)); s.hem(s.dc, (0.004, 0.058)); x, y, z = np.moveaxis(s.p, -1, 0); f = z > 0.03; hb = m.P[:, 1].min(); top_ = m.P[ring(m)][:, 1].max(); yt = j['sh'][1] + 0.045; [s.line(np.abs(x - 0.004), a, 0.0006, 0.0005, 0.16, f & (y < yt + 0.01)) for a in (0.0165,)]
     if paint: paint(s)
-    for yy in np.arange(yt, hb + 0.03, -0.088): s.button((0.004, yy, surf_z(m, 0.004, yy)), 0.0056, col)
+    for yy in np.arange(yt, hb + 0.03, -0.088):
+        zz = surf_z(m, 0.004, yy)
+        if zz > 0.02: s.button((0.004, yy, zz), 0.0056, col)          # above the opening of the collar there is only the back
     if pocket: k = Y(sex, 1.0); cx, cy = 0.098 * k, j['sh'][1] - 0.125 * k; s.patch(sdf(x, y, [(cx - 0.052, cy + 0.06), (cx - 0.052, cy - 0.058), (cx, cy - 0.074), (cx + 0.052, cy - 0.058), (cx + 0.052, cy + 0.06)]), f, 0.0009, (0.002,))
     s.finish(arms='hands', **(dict(tuck=1) if tuck else dict(cover=hemline(m, sex))), **meta); return s
 def checks(per=0.066, a=0.42, b=0.62, thin=1.75):
@@ -161,20 +163,37 @@ def suited(s, i, tie='#2b3046', white='#cfcdc6'):
 def blouse_in(sex, m, low_=0.12):
     """a plain top under an open jacket: only its front"""
     j = joints(sex); u = dressed(take(sex, C06, (0, 1)), sex, 0.0035, 0); x, y, z = u.P.T; ny = j['neck'][1]; u = cut(u, np.minimum(np.where(z > -0.01, np.hypot(x / 0.082, (y - ny - 0.005) / 0.088) - 1, 1.0), (0.135 - np.abs(x)) / 0.1)); u = cut(u, np.minimum(u.P[:, 1] - (j['pel'][1] + low_), (u.P[:, 2] + 0.01) * 3)); return apart(u, m, 0.0045, -1, reach=0.09)
+def seal(m, top, reach=0.11, lap=0.006):
+    """draws the two edges of the vent at the back of a jacket together, one over the other"""
+    e = np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1); u, one, cnt = np.unique(e, axis=0, return_index=True, return_counts=True); one = one[cnt == 1]; b = u[cnt == 1]; c = m.P[m.F[one % len(m.F)]].mean(1); P = m.P; q = P[b].mean(1); d = P[b[:, 1]] - P[b[:, 0]]
+    k = (q[:, 2] < -0.02) & (np.abs(q[:, 0]) < 0.10) & (q[:, 1] < top) & (np.abs(d[:, 1]) > 1.2 * np.abs(d[:, 0])); bk, q, side = b[k], q[k], np.sign(c[k][:, 0] - q[k][:, 0])          # upright border edges; side: where the cloth lies
+    ys = np.arange(P[:, 1][P[:, 2] < -0.02].min(), top + 0.006, 0.006); E = []
+    for sg in (1, -1):
+        r = q[side == sg]; v = np.array([(r[:, 0] * w).sum() / w.sum() if len(r) and (w := np.exp(-((r[:, 1] - y) / 0.010) ** 2)).sum() > 0.05 else np.nan for y in ys]); E.append(v)
+    ok = np.isfinite(E[0]) & np.isfinite(E[1])
+    if ok.sum() < 2: return m
+    a, b_ = (np.interp(ys, ys[ok], v[ok]) for v in E); y1 = ys[ok].max(); xm = (a + b_) / 2; Q = P.copy()
+    fi = sp.coo_matrix((np.ones(len(m.F) * 3), (m.F.ravel(), np.repeat(np.arange(len(m.F)), 3))), (len(P), len(m.F))).tocsr(); cx = np.asarray(fi @ P[m.F].mean(1)[:, 0]) / np.maximum(np.asarray(fi.sum(1)).ravel(), 1)          # the side of the vent a corner belongs to
+    for sg, v in ((1, a), (-1, b_)):
+        x0, xe = np.interp(P[:, 1], ys, xm), np.interp(P[:, 1], ys, v); i = (P[:, 2] < 0.0) & (P[:, 1] < y1 + 0.05) & ((cx - x0) * sg > 0); t = sm(y1 + 0.05, y1 - 0.01, P[i, 1]); far = (P[i, 0] - xe[i]) * sg; f = np.clip(1 - np.maximum(far, 0) / reach, 0, 1) ** 2 * t; lp = lap * sm(y1, y1 - 0.06, P[:, 1]); Q[i, 0] += (x0[i] - sg * lp[i] - xe[i]) * f; Q[i, 2] -= sg * 0.0016 * f * lp[i] / lap; v_ = np.unique(bk[side == sg]); v_ = v_[P[v_, 1] < y1 + 0.004]; Q[v_, 0] = (x0 - sg * lp)[v_]          # the edge itself lies exactly on the line
+    print('  vent %.1f mm wide, %d heights' % (float(np.median((a - b_)[ok])) * 1000, ok.sum())); m.P = Q; m.v = m.bt = None; return m
 def suit(name, sex, fab='wool', shirt_=True, long=None, tie='#2b3046', paint=None, soft=0.1, under=None, push_=0.0, tris=(5200, 2300, 800, 200), detail=1.0, flare=0.10, extra=0.45):
     m = take(sex, EL, JK); j = joints(sex)
     if push_: push(m, push_)
     if long: longer(m, sex, j['pel'][1] + 0.03, long, flare)
-    dressed(m, sex, 0.008, 0.010); s = Wear(name, sex, TOP).add(m, EL, fab)
+    seal(m, j['pel'][1] + 0.05); dressed(m, sex, 0.008, 0.010); s = Wear(name, sex, TOP).add(m, EL, fab)
     if shirt_: s.add(take(sex, EL, SH), EL, 'plain', nolining=1)
     if under: s.add(blouse_in(sex, m), None, 'jersey', col=under, nolining=1, dens=0.7)
-    s.lay().relief(1.0, [(extra, SOFT(sex, C05, (6, 12), 1.8), 0), (extra * 0.6, body_folds(sex), 0)]).edges().cloth(); r = s.ratio(0, soft=soft, sat=0.4, lo=0.12, hi=2.2); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.20, 0.07).seams(0.12); ends(s)
+    s.lay().relief(1.0, [(extra, SOFT(sex, C05, (6, 12), 1.8), 0), (extra * 0.6, body_folds(sex), 0)]).edges().cloth(); r = s.heal(s.ratio(0, soft=soft, sat=0.4, lo=0.12, hi=2.2), m); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.20, 0.07).seams(0.12); ends(s)
     if shirt_: suited(s, 1, tie)
     if paint: paint(s, m)
     s.finish(tris, detail=detail, cover=hemline(m, sex) if not long else round(j['pel'][1] - 0.03, 4), arms='hands'); return s
 def buttons2(s, m):
     j = joints(s.sex)
-    for i in range(2): y = j['pel'][1] + 0.165 - 0.105 * i; s.button((0.008, y, surf_z(m, 0.008, y)), 0.0095, '#1a1817')
+    h = holes(m); f = sorted([p for p in h if p[2] > 0.05 and abs(p[0]) < 0.07], key=lambda p: -p[1])[:2]
+    for i in range(2): y = j['pel'][1] + 0.165 - 0.105 * i; s.button(f[i] if len(f) == 2 else (0.008, y, surf_z(m, 0.008, y)), 0.0095, '#1a1817')
+    for p in h:
+        if abs(p[0]) > 0.2: s.button(p, 0.0062, '#1a1817')
 @wear
 def suit_m(): suit('suit_m', 1, paint=buttons2)
 @wear
@@ -183,22 +202,27 @@ def lapel(s, m):
     buttons2(s, m); x, y, z = np.moveaxis(s.p, -1, 0); q = sdf(x, y, [(0.085, 1.352), (0.135, 1.360), (0.128, 1.385), (0.112, 1.372), (0.100, 1.392), (0.090, 1.370)]); k = (q < 0) & (z > 0) & s.on(0); s.own_col(k, '#8c1f26', 0.5); s.add += np.where(k, 0.002, 0).astype('f4'); u = s.gr[..., 0]; s.col *= np.where(s.on(0) & ((u % 0.019) < 0.0012), 1.55, 1)[..., None]
 @wear
 def pell_m(): suit('pell_m', 1, long=0.80, tie='#5e1319', paint=lapel, flare=0.05)
-def ring_scarf(sex, m, n=40, k=12):
+def lie(m, sex, y0, y1, keep=0.0045, k=0.88):
+    """straps that stand off the shoulder lie down on it"""
+    t, P, N = skinwall(sex); j = t.query(m.P)[1]; h = ((m.P - P[j]) * N[j]).sum(1); m.P = m.P - N[j] * (np.clip(h - keep, 0, 0.03) * k * sm(y0, y1, m.P[:, 1]))[:, None]; m.v = m.bt = None; return m
+def ring_scarf(sex, m, n=56, k=22):
     """a knitted scarf wound twice round the neck, one end hanging down"""
-    S = Surf(m); j = joints(sex); c = j['neck'] + [0, 0.004, 0.004]; th = np.linspace(0, 2 * np.pi, n, endpoint=False); ph = np.linspace(0, 2 * np.pi, k, endpoint=False); R = []
-    for a in ph: r = 0.071 + 0.030 * (1 + np.cos(a)) * (1 + 0.16 * np.sin(3 * th + 1) + 0.10 * np.sin(7 * th + a * 2)); yy = 0.036 * np.sin(a) * (1 + 0.2 * np.sin(2 * th)) - 0.026 * np.cos(th) - 0.004; R.append(np.column_stack([c[0] + np.sin(th) * r, c[1] + yy, c[2] + np.cos(th) * r * 1.05]))
-    R = np.array(R); W = np.zeros((n * k, 33)); W[:, 3] = 0.65; W[:, 4] = 0.35; F, T, U = [], [], []; g = grid(np.concatenate([R, R[:1]]), np.concatenate([W, W[:n]]), wrap=True, D=1.0, tag=60); c0 = R.mean(0); N = g.N(); o = g.P - np.tile(c0, (k + 1, 1))
+    S = Surf(m); j = joints(sex); c = j['neck'] + [0, 0.000, 0.006]; th = np.linspace(0, 2 * np.pi, n, endpoint=False); ph = np.linspace(0, 2 * np.pi, k, endpoint=False); R = []
+    for a in ph:
+        o = 0.5 + 0.5 * np.cos(a); fold = 0.0052 * np.sin(5 * a + 2.2 * np.sin(2 * th + 0.5) + 2 * th) + 0.0026 * np.sin(9 * a - 3 * th); r = 0.058 + (0.0175 + 0.0045 * np.sin(2 * th + 0.8) + 0.0025 * np.sin(5 * th)) * 2 * o + fold * (0.25 + 0.75 * o) + 0.010 * sm(0, -1, np.sin(a)) * o
+        yy = (0.040 + 0.007 * np.sin(3 * th + 1)) * np.sin(a) - 0.024 * np.cos(th) + 0.0035 * np.sin(3 * a + 2 * th) - 0.010; R.append(np.column_stack([c[0] + np.sin(th) * r, c[1] + yy, c[2] + np.cos(th) * r * 1.06]))
+    R = np.array(R); W = np.zeros((n * k, 33)); W[:, 3] = 0.65; W[:, 4] = 0.35; g = grid(np.concatenate([R, R[:1]]), np.concatenate([W, W[:n]]), wrap=True, D=1.0, tag=60); c0 = R.mean(0); N = g.N(); o = g.P - np.tile(c0, (k + 1, 1))
     if (N * o).sum() < 0: g.F = g.F[:, ::-1].copy(); g.T = g.T[:, ::-1].copy()
-    t = np.linspace(0, 1, 11); rows_ = []
-    for x0 in (-0.045, -0.02, 0.005, 0.03):
+    t = np.linspace(0, 1, 15); rows_ = []
+    for x0 in np.linspace(-0.5, 0.5, 9):
         row = []
-        for q in t: y = c[1] - 0.035 - 0.30 * q; x = -0.045 + x0 * 0.9 + 0.012 * np.sin(q * 5); row.append([x, y, surf_z(m, x, y) + 0.010 + 0.006 * np.sin(x0 * 90 + q * 3) - 0.004 * (abs(x0 + 0.0075) > 0.03)])
+        for q in t: y = c[1] - 0.030 - 0.40 * q; x = -0.040 + x0 * (0.052 + 0.050 * float(sm(0.0, 0.45, q))) + 0.010 * np.sin(q * 4.2); row.append([x, y, surf_z(m, x, y) + 0.0025 + 0.0105 * np.sqrt(max(1 - (2 * x0) ** 4, 0)) * (1 - 0.35 * q) + 0.0032 * np.sin(x0 * 13 + q * 3.0) * (1 - (2 * abs(x0)) ** 4)])
         rows_.append(row)
     E = np.array(rows_); We = np.array([S.near(p)[2] for p in E.reshape(-1, 3)]); e = outward(grid(E, We, D=1.0, tag=61), S); return g, e
 @wear
 def coat_f():
     def fringe(s, m): y = s.p[..., 1]; q = s.on(1, 2); u = s.gr[..., 0] / 0.030; s.col *= np.where(q, np.where((u % 1) < 0.30, 0.62, 1.0), 1.0)[..., None]; buttons2(s, m)
-    sex = 0; j = joints(0); m = push(take(0, EL, JK), 0.006); longer(m, 0, j['pel'][1] + 0.03, 0.62, 0.16); dressed(m, 0, 0.010, 0.014); u = blouse_in(0, m); g, e = ring_scarf(0, m); s = Wear('coat_f', 0, TOP).add(m, EL, 'wool').add(g, None, 'rib', slot=EXT, nolining=1, dens=0.9).add(e, None, 'rib', slot=EXT, nolining=1, dens=0.9).add(u, None, 'jersey', col='#c9c3b4', nolining=1, dens=0.6).lay().relief(1.0, [(0.45, SOFT(0, C05, (6, 12), 1.8), 0), (0.3, body_folds(0), 0)]).edges().cloth(); r = s.ratio(0, soft=0.1, sat=0.4, lo=0.12, hi=2.2); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.20, 0.07).seams(0.12); fringe(s, m); s.finish((5600, 2600, 900, 230), cover=round(j['pel'][1] - 0.03, 4), arms='hands')
+    sex = 0; j = joints(0); m = push(take(0, EL, JK), 0.006); longer(m, 0, j['pel'][1] + 0.03, 0.62, 0.16); seal(m, j['pel'][1] + 0.05); dressed(m, 0, 0.010, 0.014); u = blouse_in(0, m); g, e = ring_scarf(0, m); s = Wear('coat_f', 0, TOP).add(m, EL, 'wool').add(g, None, 'rib', slot=EXT, nolining=1, dens=0.9).add(e, None, 'rib', slot=EXT, nolining=1, dens=0.9).add(u, None, 'jersey', col='#c9c3b4', nolining=1, dens=0.6).lay().relief(1.0, [(0.45, SOFT(0, C05, (6, 12), 1.8), 0), (0.3, body_folds(0), 0)]).edges().cloth(); r = s.heal(s.ratio(0, soft=0.1, sat=0.4, lo=0.12, hi=2.2), m); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.20, 0.07).seams(0.12); fringe(s, m); s.finish((5600, 2600, 900, 230), cover=round(j['pel'][1] - 0.03, 4), arms='hands')
 def strap(S, y0, h, off, n=44, tag=70, tilt=0.0):
     """a belt round the trunk"""
     th = np.linspace(0, 2 * np.pi, n, endpoint=False); rows_, w_ = [], []; prof = ((-0.5, 0.0), (-0.5, 1.0), (0.0, 1.25), (0.5, 1.0), (0.5, 0.0))
@@ -218,7 +242,7 @@ def trench(s, m):
     s.line(np.where(s.on(0), np.abs(x), 9) + np.where(z < 0, 0, 9), 0.0, 0.0012, 0.0010, 0.25); s.line(np.where(s.on(0) & (z < 0), np.abs(y - (j['sh'][1] - 0.115 + 0.03 * np.cos(x * 14))), 9), 0.0, 0.0011, 0.0016, 0.28)
 @wear
 def haran_f():
-    sex = 0; j = joints(0); m = push(take(0, EL, JK), 0.004); longer(m, 0, j['pel'][1] + 0.03, 0.66, 0.15); dressed(m, 0, 0.009, 0.013); S = Surf(m); b, (th, P, N, W) = strap(S, j['pel'][1] + 0.075, 0.042, 0.004); a = 3; bk = box(P[a] + N[a] * 0.004, N[a], 0.052, 0.050, 0.006, W[a], tag=72); s = Wear('haran_f', 0, TOP).add(m, EL, 'twill').add(b, None, 'twill', nolining=1).add(bk, None, 'leather', col='#33261a', nolining=1).add(take(0, EL, SH), EL, 'plain', nolining=1).lay().relief(1.0, [(0.6, SOFT(0, C05, (6, 12), 1.8), 0), (0.35, body_folds(0), 0)]).edges().cloth(); r = s.ratio(0, soft=0.25, sat=0.3, lo=0.12, hi=2.0); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.24, 0.10).seams(0.14, top=0.005); trench(s, m); suited(s, 3, '#1f2a3c', '#b9c0c9'); e = s.dist(s.lone, 1); s.line(np.where(s.on(1), e, 9), 0.006, 0.0006, 0.0005, 0.2); s.finish((5600, 2600, 880, 230), cover=round(j['pel'][1] - 0.03, 4), arms='hands')
+    sex = 0; j = joints(0); m = push(take(0, EL, JK), 0.004); longer(m, 0, j['pel'][1] + 0.03, 0.66, 0.15); seal(m, j['pel'][1] + 0.05); dressed(m, 0, 0.009, 0.013); S = Surf(m); b, (th, P, N, W) = strap(S, j['pel'][1] + 0.075, 0.042, 0.004); a = 3; bk = box(P[a] + N[a] * 0.004, N[a], 0.052, 0.050, 0.006, W[a], tag=72); s = Wear('haran_f', 0, TOP).add(m, EL, 'twill').add(b, None, 'twill', nolining=1).add(bk, None, 'leather', col='#33261a', nolining=1).add(take(0, EL, SH), EL, 'plain', nolining=1).lay().relief(1.0, [(0.6, SOFT(0, C05, (6, 12), 1.8), 0), (0.35, body_folds(0), 0)]).edges().cloth(); r = s.heal(s.ratio(0, soft=0.25, sat=0.3, lo=0.12, hi=2.0), m); s.col *= np.where(s.on(0)[..., None], r, 1.0); s.shade(0.24, 0.10).seams(0.14, top=0.005); trench(s, m); suited(s, 3, '#1f2a3c', '#b9c0c9'); e = s.dist(s.lone, 1); s.line(np.where(s.on(1), e, 9), 0.006, 0.0006, 0.0005, 0.2); s.finish((5600, 2600, 880, 230), cover=round(j['pel'][1] - 0.03, 4), arms='hands')
 # ---- bottoms
 def jeans(name, sex, src, isl, extra=(), worn=1.0, soft=0.22, sat=0.55, k=1.0, photo_=None):
     m = take(sex, src, isl); s = Wear(name, sex, BOT).add(m, src, 'denim').lay().relief(k, extra).edges().cloth(); s.col = s.col * s.ratio(0, soft=soft, sat=sat) if photo_ is None else s.carry(photo_).col; s.shade(0.22, 0.10 * worn); ends(s); f = noise(s.p, 300, 5, 2); s.col *= (1 + 0.35 * worn * np.exp(-(s.df / 0.0022) ** 2) * f - 0.16 * np.exp(-((s.df - 0.016) / 0.008) ** 2) * f)[..., None]; s.line(s.df, 0.014, 0.0006, 0.0005, 0.20); s.finish((4200, 1712, 640, 150), hem=round(float(m.P[:, 1].min()) + 0.012, 4)); return s
@@ -237,7 +261,7 @@ def trouser_lines(s, fly=True, pockets=True, crease=0.0):
         for sg in (-1, 1): hx = np.interp(y, [j['an'][1], j['kn'][1], j['hip'][1]], [j['an'][0], j['kn'][0], j['hip'][0]]) * sg; d = np.where(c & (y < j['pel'][1] - 0.04), np.abs(x - hx), 9); s.add += (crease * np.exp(-(d / 0.010))).astype('f4'); s.col *= (1 + 0.10 * np.exp(-(d / 0.003) ** 2))[..., None]
     return yw
 def trousers(name, sex, fab='twill', k=0.75, crease=0.0, cutoff=None, gather_=0.0, extra=None, paint=None, add=(), **meta):
-    m = take(sex, EL, (0, 1)); j = joints(sex)
+    m = iron(take(sex, EL, (0, 1)), 8); j = joints(sex)
     if cutoff: m = cut(m, m.P[:, 1] - cutoff); y = m.P[:, 1]; push(m, 0.008 * sm(cutoff + 0.20, cutoff, y))
     if gather_: gather(m, ankles(sex), gather_, 0.012, 0.004)
     s = Wear(name, sex, BOT).add(m, None, fab)
@@ -282,18 +306,23 @@ def skirt_f():
     m = take(0, FE, None, (0,)); s = Wear('skirt_f', 0, BOT).add(m, None, 'wool').lay().relief(extra=[(0.35, leg_folds(0), 0)]).edges().cloth().shade(0.2, 0.08).seams(0.14); ends(s); j = joints(0); x, y, z = np.moveaxis(s.p, -1, 0); lo = s.dist(s.lone & (s.em[:, 1] < 0.75)); up = s.dist(s.lone & (s.em[:, 1] > 0.9)); s.hem(lo, (0.030,)); s.line(up, 0.034, 0.0009, 0.0006, 0.2); [s.line(np.where((y > j['pel'][1] - 0.05), np.abs(np.abs(x) - 0.075 - (j['pel'][1] + 0.06 - y) * 0.12), 9), 0.0, 0.0008, 0.0006, 0.18)]; f = 0.0016 * sm(0.80, 0.62, y) * np.sin(np.arctan2(x, z) * 11 + 2 * noise(s.p, 6, 3, 2)); s.add += f.astype('f4'); s.col *= (1 + 40 * f)[..., None]; s.finish((2600, 900, 320, 110), hem=round(float(m.P[:, 1].min()), 4), legs='legs')
 @wear
 def shorts_f():
-    m = take(0, F2, None, (0,)); j = joints(0); y = m.P[:, 1]; b = y.min(); y0 = j['hip'][1] - 0.03; t = np.clip((y0 - y) / (y0 - b), 0, 1); m.P[:, 1] = np.where(y < y0, y0 - t * (y0 - 0.700), y); push(m, 0.004 * t); s = Wear('shorts_f', 0, BOT).add(m, F2, 'denim').lay().relief(0.9).edges().cloth(); s.col *= s.ratio(0, soft=0.30, sat=0.5); s.shade(0.2, 0.1); ends(s); s.finish((2600, 960, 420, 100), hem=round(float(m.P[:, 1].min()), 4), legs='legs')
+    m = take(0, F2, None, (0,)); j = joints(0); y = m.P[:, 1]; b = y.min(); y0 = j['hip'][1] - 0.03; t = np.clip((y0 - y) / (y0 - b), 0, 1); m.P[:, 1] = np.where(y < y0, y0 - t * (y0 - 0.700), y); push(m, 0.004 * t); s = Wear('shorts_f', 0, BOT).add(m, F2, 'denim').lay().relief(0.9).edges().cloth(); s.col *= s.ratio(0, soft=0.30, sat=0.5); s.shade(0.2, 0.1); ends(s); s.finish((2600, 960, 420, 100), hem=round(float(m.P[:, 1].min()), 4), legs='legsfull')
 def flowers(s, col='#d9cfb4', heart='#c08a2c', per=0.034, r0=0.0085):
-    u, v = s.gr[..., 0] / per, along(s) / per; r = np.random.default_rng(8); J = r.random((64, 64, 4))
-    for du in (-1, 0, 1):
-        for dv in (-1, 0, 1):
-            iu, iv = np.floor(u).astype(int) + du, np.floor(v).astype(int) + dv; q = J[iu % 64, iv % 64]; x, y = (u - iu - 0.25 - 0.5 * q[..., 0]) * per, (v - iv - 0.25 - 0.5 * q[..., 1]) * per; d, a = np.hypot(x, y), np.arctan2(y, x) + q[..., 2] * 6; R = r0 * (0.6 + 0.6 * q[..., 3]); leaf = (np.hypot(x - R * 1.15 * np.cos(q[..., 2] * 6), y - R * 1.15 * np.sin(q[..., 2] * 6)) < R * 0.45); s.col *= np.where(leaf & s.b.cov, 0.55, 1.0)[..., None]; s.own_col((d < R * (0.66 + 0.34 * np.cos(a * 5))) & s.b.cov, col); s.own_col((d < R * 0.26) & s.b.cov, heart)
+    """a print of small flowers strewn evenly over the cloth itself instead of over a grid: nothing is stretched or cut anywhere"""
+    m = s.J; r = np.random.default_rng(8); A = m.P[m.F]; g = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]); a = np.linalg.norm(g, axis=1); n = int(a.sum() / 2 / per ** 2 * 9); i = r.choice(len(a), n, p=a / a.sum()); u, v = r.random((2, n)); q = u + v > 1; u[q], v[q] = 1 - u[q], 1 - v[q]; C = (A[i] * np.column_stack([1 - u - v, u, v])[:, :, None]).sum(1); N = g[i] / a[i][:, None]; near = cKDTree(C).query_ball_point(C, per * 0.80); dead = np.zeros(n, bool); keep_ = []
+    for k in range(n):
+        if not dead[k]: keep_.append(k); dead[near[k]] = True
+    C, N = C[keep_], N[keep_]; z = r.random((len(C), 3)); cov = s.b.cov; p = s.p[cov]; nt = s.b.n[cov]; X = nz(np.cross([0, 1.0, 0], N) + 1e-6); Y = np.cross(N, X); d_, j = cKDTree(C).query(p, k=3, workers=4); F_ = [np.zeros(cov.shape, 'f4') for _ in range(3)]; e = 0.7 * s.D
+    for k in range(3):
+        t = j[:, k]; o = p - C[t]; x, y = (o * X[t]).sum(1), (o * Y[t]).sum(1); ok = (nt * N[t]).sum(1) > 0.3; d, an = np.hypot(x, y), np.arctan2(y, x) + z[t, 1] * 6; R = r0 * (0.6 + 0.6 * z[t, 2]); lx, ly = np.cos(z[t, 1] * 6 + 2.0), np.sin(z[t, 1] * 6 + 2.0)
+        for F0, h in ((F_[0], np.hypot(x - R * 1.2 * lx, y - R * 1.2 * ly) - R * 0.45), (F_[1], d - R * (0.66 + 0.34 * np.cos(an * 5))), (F_[2], d - R * 0.26)): F0[cov] = np.maximum(F0[cov], sm(e, -e, h) * ok)
+    s.col *= (1 - 0.45 * F_[0])[..., None]; s.soft_col(F_[1], col); s.soft_col(F_[2], heart)
 @wear
 def dress_f():
-    j = joints(0); w = j['pel'][1] + 0.075; t = take(0, C06, (0, 1)); t = cut(t, t.P[:, 1] - (w - 0.012)); x, y, z = t.P.T; ny = j['neck'][1]; f1 = np.hypot(x / 0.098, (y - ny - 0.005) / (0.060 + 0.050 * sm(-0.02, 0.04, z))) - 1; t = cut(t, np.where(y > ny - 0.2, f1, 1.0)); y = t.P[:, 1]; push(t, -0.010 * sm(w + 0.14, w + 0.02, y)); k = take(0, FE, None, (0,)); x, y, z = k.P.T; b = y.min(); q = np.clip((w - y) / (w - b), 0, 1); a = np.arctan2(x, z - 0.01); g = 1 + 0.30 * q ** 1.1 + 0.055 * q ** 1.3 * np.sin(a * 8 + 1.3 * np.sin(a * 2)); k.P = np.column_stack([x * g, np.where(y > w, w + (y - w) * 0.15, y), 0.01 + (z - 0.01) * g]); push(k, 0.004 * (1 - q)); W = k.W; side = sm(-0.10, 0.10, k.P[:, 0])[:, None]; gg = (0.55 * sm(0.1, 0.9, q))[:, None]; L = np.zeros_like(W); L[:, 0] = 1 - gg[:, 0]; L[:, 25:26] = side * gg; L[:, 29:30] = (1 - side) * gg; k.W = L; s = Wear('dress_f', 0, TOP).add(t, C06, 'plain').add(k, None, 'plain').lay().relief(0.9).edges().cloth().shade(0.24, 0.08).seams(0.12); ends(s); s.hem(s.dn, (0.006,)); s.hem(s.dist(s.lone & (s.em[:, 1] < 0.7)), (0.02,)); s.hem(s.dist(s.lone & (np.abs(s.em[:, 0]) > 0.13) & (s.em[:, 1] > w + 0.1), 0), (0.006,)); y = s.p[..., 1]; aa = np.arctan2(s.p[..., 0], s.p[..., 2] - 0.01); fo = 0.0022 * sm(w, w - 0.12, y) * np.sin(aa * 16 + 2.4 * noise(s.p, 5, 3, 2) + 1.5 * np.sin(aa * 3)) * s.on(1); s.add += fo.astype('f4'); s.col *= (1 + 45 * fo)[..., None]; s.line(np.where(s.b.cov, np.abs(y - w), 9), 0.0, 0.0012, 0.0010, 0.3); flowers(s); s.finish((4600, 1900, 640, 180), cover=round(float(k.P[:, 1].min()), 4), arms='armsfull', dress=1)
+    j = joints(0); w = j['pel'][1] + 0.075; t = take(0, C06, (0, 1)); t = cut(t, t.P[:, 1] - (w - 0.012)); x, y, z = t.P.T; ny = j['neck'][1]; f1 = np.hypot(x / 0.098, (y - ny - 0.005) / (0.060 + 0.050 * sm(-0.02, 0.04, z))) - 1; t = cut(t, np.where(y > ny - 0.2, f1, 1.0)); y = t.P[:, 1]; push(t, -0.010 * sm(w + 0.14, w + 0.02, y)); k = take(0, FE, None, (0,)); x, y, z = k.P.T; b = y.min(); q = np.clip((w - y) / (w - b), 0, 1); a = np.arctan2(x, z - 0.01); g = 1 + 0.30 * q ** 1.1 + 0.055 * q ** 1.3 * np.sin(a * 8 + 1.3 * np.sin(a * 2)); k.P = np.column_stack([x * g, np.where(y > w, w + (y - w) * 0.15, y), 0.01 + (z - 0.01) * g]); push(k, 0.004 * (1 - q)); W = k.W; side = sm(-0.10, 0.10, k.P[:, 0])[:, None]; gg = (0.55 * sm(0.1, 0.9, q))[:, None]; L = np.zeros_like(W); L[:, 0] = 1 - gg[:, 0]; L[:, 25:26] = side * gg; L[:, 29:30] = (1 - side) * gg; k.W = L; lie(t, 0, j['sh'][1] - 0.11, j['sh'][1] - 0.02); s = Wear('dress_f', 0, TOP).add(t, C06, 'plain').add(k, None, 'plain').lay().relief(0.9).edges().cloth().shade(0.24, 0.08).seams(0.12); ends(s); s.hem(s.dn, (0.006,)); s.hem(s.dist(s.lone & (s.em[:, 1] < 0.7)), (0.02,)); s.hem(s.dist(s.lone & (np.abs(s.em[:, 0]) > 0.13) & (s.em[:, 1] > w + 0.1), 0), (0.006,)); y = s.p[..., 1]; aa = np.arctan2(s.p[..., 0], s.p[..., 2] - 0.01); fo = 0.0022 * sm(w, w - 0.12, y) * np.sin(aa * 16 + 2.4 * noise(s.p, 5, 3, 2) + 1.5 * np.sin(aa * 3)) * s.on(1); s.add += fo.astype('f4'); s.col *= (1 + 45 * fo)[..., None]; s.line(np.where(s.b.cov, np.abs(y - w), 9), 0.0, 0.0012, 0.0010, 0.3); flowers(s); s.finish((4600, 1900, 640, 180), cover=round(float(k.P[:, 1].min()), 4), arms='armsfull', dress=1)
 # ---- whole outfits in one piece
 def dungarees(name, sex):
-    s = Wear(name, sex, BOT).add(take(sex, WK, None, (0,)), WK, 'jersey', slot=TOP, dens=0.85).add(take(sex, WK, (2, 3, 4, 5, 6, 7)), WK, 'denim').add(take(sex, WK, None, (3, 4, 5)), None, 'plain', col='#8d8b84', nolining=1, dens=0.5).lay().relief(1.2, [(0.6, leg_folds(sex), 1), (0.5, body_folds(sex), 0)]).edges().cloth(); s.col *= s.ratio(1, soft=0.15, sat=0.45); s.shade(0.24, 0.12); s.seams(0.12); s.finish((5800, 2600, 900, 230), kind='top', dress=1, arms='arms', hem=0.075); return s
+    u = dressed(take(sex, WK, None, (0,)), sex, 0.0035, 0); o = apart(take(sex, WK, (2, 3, 4, 5, 6, 7)), u, 0.0050, 1); s = Wear(name, sex, BOT).add(u, WK, 'jersey', slot=TOP, dens=0.85).add(o, WK, 'denim').add(take(sex, WK, None, (3, 4, 5)), None, 'plain', col='#8d8b84', nolining=1, dens=0.5).lay().relief(1.0, [(0.45, leg_folds(sex), 1), (0.45, body_folds(sex), 0)]).edges().cloth(); s.col *= s.ratio(1, soft=0.60, sat=0.45, lo=0.3); s.shade(0.08, 0.05); s.seams(0.12); s.finish((5800, 2600, 900, 230), cave=0.30, kind='top', dress=1, arms='arms', hem=0.075); return s
 @wear
 def dung_m(): dungarees('dung_m', 1)
 @wear

@@ -4,7 +4,7 @@ BW = os.path.join(ROOT, 'build', 'world'); OUTD = os.path.join(BW, 'cells' if no
 JO, IO = int(-HALF - Z0) // int(HSTEP), int(HALF - X0) // int(HSTEP)      # the old square of Port Maren: rows JO.., columns ..IO of the height grid; there the land is a file of 3 m squares, beyond it the game builds it from a 6 m grid (see county.gd)
 def oldcell(ci, cj): return 0 <= ci < 16 and 0 <= cj < 16
 GR = 3.0                                                     # country roads follow the 3 m terrain grid exactly
-ground(rural if WIN is None else rural.intersection(WIN), 'asphalt_old', 0.05); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
+ground(rural if WIN is None else rural.intersection(WIN), 'asphalt_old', 0.05, lanes=True); [ground(F, 'field' if kd != 'orchard' else 'grass', 0.05, a_) for F, kd, a_ in FIELDS]
 flush_ground(); print('ground laid', round(time.time() - t0, 1), 's', len(LEVEL), 'levelled sites', flush=True)
 RS = rural.difference(zone)
 ax = X0 + HSTEP * np.arange(HRES); az = Z0 + HSTEP * np.arange(HRES); GX, GZ = np.meshgrid(ax, az); wet_ = (GX < -1060) & (GZ > -603) & (GZ < 655); HF[wet_] = np.minimum(HF[wet_], -5.2);          # deep water right up to the quay wall
@@ -61,7 +61,7 @@ with get_context('fork').Pool(3) as pool:
     for k, r in pool.imap_unordered(steps_of, [k for k in SEEN if 'ground' in SEEN[k]]):
         c = cells[k]; Lg = np.vstack(c.ground.V)[:, 0]; Ig = SEEN[k]['ground'][1]
         for a, b, t, g, o in r:
-            lay = EDGE_[int(Lg[Ig[t][0]])]; k1 = 1 / GM[lay]; l = float(np.hypot(*(b - a)[[0, 2]])); d = np.array([0, g, 0]); c.ground.quad(a, b, b - d, a - d, o, [(0, 0), (l * k1, 0), (l * k1, g * k1), (0, g * k1)], (lay, 0), (0.8, 0.8, 0.8, 1)); nst[0] += 1; nst[1] += l
+            lay = EDGE_[int(Lg[Ig[t][0]]) % 16]; k1 = 1 / GM[lay]; l = float(np.hypot(*(b - a)[[0, 2]])); d = np.array([0, g, 0]); c.ground.quad(a, b, b - d, a - d, o, [(0, 0), (l * k1, 0), (l * k1, g * k1), (0, g * k1)], (lay, 0), (0.8, 0.8, 0.8, 1)); nst[0] += 1; nst[1] += l
             if g > 0.45: c.collide([a, b, b - d, a - d], [(0, 1, 2), (0, 2, 3)] if np.dot(np.cross(b - a, -d), o) < 0 else [(0, 2, 1), (0, 3, 2)])
 nsk = 0
 for a, c_ in SKIRT:
@@ -74,6 +74,9 @@ del SEEN; print('steps closed', nst[0], round(nst[1]), 'm ', round(time.time() -
 # ------------------------------------------------------------ maps: the old square at 1.5 m a pixel, the whole county at 3 m
 import indoors
 L_all = list(lights) + [l for c in [*cells.values(), SHIPO] for l in c.lights]; np.save(os.path.join(BW, 'lights.npy' if not PART else 'lights_part.npy'), np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'))
+import lampmap, pickle          # houses and junctions are kept, so that the light can be painted anew without building the towns again: python3 lampmap.py
+HOUSES = [(np.array(p.exterior.coords)[:, :2].astype('f4'), float(B.get('top', B.get('y0', 0) + 7)), float(B.get('y0', 0))) for p, B in BUILD]; JUNCT = [tuple(nodes[n_]) for n_ in nodes if len(deg.get(n_, ())) >= 3 and (n_ in ONODE or LY.town_at(*nodes[n_]))]
+if not PART: pickle.dump((HOUSES, JUNCT), open(os.path.join(BW, 'houses.pkl'), 'wb'))
 GA = [np.asarray(Image.open(os.path.join(ROOT, 'build', 'ground', f'A{i:02d}.png')).convert('RGB').resize((8, 8), Image.BOX)).reshape(-1, 3).mean(0) / 255 for i in range(16)]; DESRT = np.array([1.04, 0.70, 0.47]) ** (1 / 2.2)      # IRON of world.gdshaderinc, here on sRGB values: what the sun and the iron do to sand and rock in the basin
 def pictures(x0, z0, span, tag):
     S = 2048; PX_ = S / span; f2 = lambda x, z, k=1: ((x - x0) * PX_ * k, (z - z0) * PX_ * k); q1 = PX_ * 1.5; old_ = tag == ''
@@ -82,16 +85,7 @@ def pictures(x0, z0, span, tag):
         for g, v in polys:
             for q in geoms(g): d.polygon([f2(*p, k) for p in q.exterior.coords], fill=v); [d.polygon([f2(*p, k) for p in h.coords], fill=0) for h in q.interiors]
         return np.asarray(im)
-    al = np.zeros((S, S, 3), 'f4'); yy, xx = np.mgrid[-24:25, -24:25]
-    for x, z, rad, col, st in L_all:
-        px, pz = f2(x, z); i, j = int(px), int(pz); R_ = max(rad * PX_, 1.6)
-        if not (25 <= i < S - 25 and 25 <= j < S - 25): continue
-        d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / R_ ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 2 * st)[..., None] * np.array(col, 'f4')
-    for n_ in nodes:                                         # junction glow: signal heads, shop fronts and the lamps round the corner
-        if len(deg.get(n_, ())) < 3 or (n_ not in ONODE and not LY.town_at(*nodes[n_])): continue
-        px, pz = f2(*nodes[n_]); i, j = int(px), int(pz)
-        if 25 <= i < S - 25 and 25 <= j < S - 25: d2 = ((xx + i + 0.5 - px) ** 2 + (yy + j + 0.5 - pz) ** 2) / (19 * PX_) ** 2; al[j - 24:j + 25, i - 24:i + 25] += (np.clip(1 - d2, 0, 1) ** 1.5 * 0.42)[..., None] * np.array((1.0, 0.86, 0.66), 'f4')
-    al += 0.26 * np.dstack([ndi.gaussian_filter(al[..., q], 6.0 * q1) for q in range(3)]) + 0.24 * np.dstack([ndi.gaussian_filter(al[..., q], 18.0 * q1) for q in range(3)])          # light thrown back by walls, and the glow over a lit quarter
+    al = lampmap.pools(np.array([(l[0], l[1], l[2], *l[3], l[4]) for l in L_all], 'f4'), HOUSES, JUNCT, x0, z0, span, S)
     S1 = int(round(span / 3)); im = Image.new('F', (S1, S1), 0); d = ImageDraw.Draw(im); g1 = lambda x, z: ((x - x0) / 3.0, (z - z0) / 3.0); jo, io = int(round((z0 - Z0) / 3)), int(round((x0 - X0) / 3))
     for p, B in BUILD: d.polygon([g1(*q) for q in p.exterior.coords], fill=float(B.get('top', B.get('y0', 0) + 7)))
     bt = np.asarray(im); h1 = np.maximum(HF[jo:jo + S1, io:io + S1], 0.0).astype('f4'); topo = np.maximum(bt, h1); svf = np.zeros_like(h1); nd = 12
@@ -110,14 +104,14 @@ def pictures(x0, z0, span, tag):
             for p in l:
                 i, j = (int(v_) for v_ in f2(p[0], p[2])); R_ = 2.6 * p[4] * PX_ * (0.8 if 'pine' in k_ or 'spruce' in k_ or 'cypress' in k_ else 1.25); q = 6
                 if q <= i < S - q and q <= j < S - q: tr_[j - q:j + q + 1, i - q:i + q + 1] = np.maximum(tr_[j - q:j + q + 1, i - q:i + q + 1], np.clip(1.25 - md / R_, 0, 1))
-    svf *= 1 - 0.35 * ndi.gaussian_filter(tr_, 1.2 * q1); lamp = np.dstack([np.clip(al / 1.6, 0, 1) ** 0.5, svf]); Image.fromarray((lamp * 255 + 0.5).astype('uint8'), 'RGBA').save(MAPD + f'/lamp{tag}.png'); print('lamp map', tag or 1, round(time.time() - t0, 1), 's', len(L_all), 'lights', flush=True)
+    svf *= 1 - 0.35 * ndi.gaussian_filter(tr_, 1.2 * q1); lamp = np.dstack([np.clip(al / lampmap.TOP, 0, 1) ** 0.5, svf]); Image.fromarray((lamp * 255 + 0.5).astype('uint8'), 'RGBA').save(MAPD + f'/lamp{tag}.png'); print('lamp map', tag or 1, round(time.time() - t0, 1), 's', len(L_all), 'lights', flush=True)
     u2 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + jo, 0, HRES - 1); u1 = np.clip((np.arange(S) + 0.5) / PX_ / HSTEP + io, 0, HRES - 1); MG = np.meshgrid(u2, u1, indexing='ij'); T2 = lambda F: ndi.map_coordinates(F, MG, order=1); W2 = np.dstack([T2(W4[..., q]) for q in range(4)]); de_ = T2(DE_)[..., None]; sat = sum(W2[..., q, None] * GA[l] * (1 if q < 2 else 1 - de_ + de_ * DESRT) for q, l in enumerate((6, 7, 10, 9)))
     lay_im = Image.new('L', (S * 2, S * 2), 255); d = ImageDraw.Draw(lay_im)
     for (ci, cj), c in cells.items():
         a = None if old_ and not oldcell(ci, cj) else c.ground.arrays()
         if a is None: continue
         P, I_, L_, up = a['P'], a['I'], a['V'][:, 0], a['N'][:, 1]
-        for t in I_[up[I_[:, 0]] > 0.5]: d.polygon([f2(P[q, 0], P[q, 2], 2) for q in t], fill=int(L_[t[0]]))
+        for t in I_[up[I_[:, 0]] > 0.5]: d.polygon([f2(P[q, 0], P[q, 2], 2) for q in t], fill=int(L_[t[0]]) % 16)
     Ls = np.asarray(lay_im); lut = np.array(GA + [np.zeros(3)] * 240); cc = lut[Ls]; m2 = (Ls < 255).astype('f4')[..., None]; box = lambda A: (A[::2, ::2] + A[1::2, ::2] + A[::2, 1::2] + A[1::2, 1::2]) / 4; cc, m2 = box(cc * np.where(np.isin(Ls, (7, 8, 9, 10))[..., None], 1 - np.repeat(np.repeat(de_, 2, 0), 2, 1) * (1 - DESRT), 1.0) * m2), box(m2); sat = sat * (1 - m2) + cc; nz2 = NZ.fbm(*[g / 9 / q1 for g in np.meshgrid(np.arange(S), np.arange(S))], 3); sat *= (1 + 0.10 * nz2)[..., None]; sat = sat * (1 - tr_[..., None] * 0.9) + tr_[..., None] * 0.9 * np.array([0.17, 0.235, 0.115]) * (1 + 0.25 * nz2[..., None]); hp = T2(HF); sat = np.where((hp < 0.2)[..., None], sat * np.array([0.55, 0.68, 0.7]), sat); Image.fromarray((np.clip(sat, 0, 1) * 255 + 0.5).astype('uint8')).save(MAPD + f'/sat{tag}.png')
     gm = rast([(g_ if old_ else g_.buffer(-1.4), int(255 * k)) for g_, k in LAWN]); tg = np.clip(W2[..., 0] + 0.75 * W2[..., 1], 0, 1) * (hp > 2.6) * (1 - 0.75 * de_[..., 0]); zm = rast([(zone, 255)]) > 0; rm = rast([(RS.buffer(0.8 if old_ else 1.6), 255)] + [(F.buffer(1), 255) for F, k, _ in FIELDS if k != 'orchard']) > 0; dens = np.where(zm, gm / 255.0, np.where(rm, 0, tg)); dens = np.where(rast([(sg.Point(v_[0], v_[1]).buffer({'farm': 14, 'quarry': 50, 'light': 6, 'lookout': 16}[k]), 255) for k, v_ in PADS.items()] + [(q, 255) for q in BARE]) > 0, dens * 0.12, dens); solidm = rast([(p, 255) for p, _ in BUILD]) > 0; dens[solidm] = 0; kind_ = np.where(zm, 0.0, np.clip(W2[..., 1] + 0.25, 0, 1)); Image.fromarray((np.dstack([dens, zm * 1.0, kind_]) * 255).astype('uint8')).save(MAPD + f'/grass{tag}.png')
     # stylised map for the phone and minimap

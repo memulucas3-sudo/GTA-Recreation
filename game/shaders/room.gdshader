@@ -9,9 +9,11 @@ uniform sampler2DArray tb : filter_linear_mipmap, repeat_enable;
 uniform sampler2D goods : source_color, filter_linear_mipmap_anisotropic, repeat_disable;      // wares, books, signs and screens of the walk-in shops
 uniform float power = 2.3; uniform float lamps = 1.0;             // lamps: 0 = switched off, their panels are just grey
 varying vec3 wp; varying vec3 lit; varying float sky; varying flat vec3 al0; varying flat vec4 k; varying flat float gd;
+varying float sunny;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float c = floor(UV2.x + 0.5); gd = step(63.5, c); c -= gd * 64.0; k.w = step(31.5, c); c -= k.w * 32.0; k.z = step(15.5, c); k.x = c - k.z * 16.0; float q = floor(UV2.y); k.y = clamp((UV2.y - q) * 16.0 / 15.0, 0.06, 1.0);
 	float b = floor(q / 2048.0); q -= b * 2048.0; float g = floor(q / 32.0); vec3 a = vec3((q - g * 32.0) / 31.0, g / 63.0, b / 31.0); al0 = a * a; lit = COLOR.rgb * COLOR.rgb * 4.0 * power; sky = COLOR.a;
+	sunny = cloud_light(wp.xz);
 }
 void fragment() {
 	vec4 A = texture(ta, vec3(UV, k.x)); vec4 B = texture(tb, vec3(UV, k.x)); vec3 N = normalize(NORMAL); vec2 nxy = B.xy * 2.0 - 1.0; mat3 F = frame(N, VERTEX, UV); vec3 M = normalize(F * vec3(nxy.x, -nxy.y, sqrt(max(0.05, 1.0 - dot(nxy, nxy)))));
@@ -27,3 +29,5 @@ void fragment() {
 	}
 	ALBEDO *= 1.0 - 0.45 * smoothstep(0.28, 0.80, dot(alb, vec3(0.21, 0.72, 0.07)));      // sun through the window on white shelves must not burn out
 }
+#define F0 0.026
+#include "res://shaders/sunlight.gdshaderinc"

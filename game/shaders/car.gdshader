@@ -5,9 +5,9 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 #include "res://shaders/car.gdshaderinc"
 uniform sampler2DArray ta : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2DArray tb : filter_linear_mipmap, repeat_disable;
-varying vec3 wp; varying vec3 lp; varying vec3 col; varying float ao; varying flat float mat; varying flat vec2 prm; varying float dmg; varying flat vec3 paint; varying flat vec3 paint2; varying vec3 flake; varying vec2 lac;
+varying vec3 wp; varying vec3 lp; varying vec3 col; varying float ao; varying flat float mat; varying flat vec2 prm; varying float dmg; varying flat vec3 paint; varying flat vec3 paint2; varying vec3 flake; varying vec2 lac; varying flat float sunny;
 void vertex() {
-	float c = floor(UV2.x + 0.5); float part = floor(c / 32.0); mat = c - part * 32.0; prm = vec2(UV2.y - step(1.0, UV2.y), step(1.0, UV2.y)); col = COLOR.rgb * COLOR.rgb; ao = COLOR.a; lp = VERTEX; dmg = car_vertex(VERTEX, NORMAL, CUSTOM0, part); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float c = floor(UV2.x + 0.5); float part = floor(c / 32.0); mat = c - part * 32.0; prm = vec2(UV2.y - step(1.0, UV2.y), step(1.0, UV2.y)); col = COLOR.rgb * COLOR.rgb; ao = COLOR.a; lp = VERTEX; dmg = car_vertex(VERTEX, NORMAL, CUSTOM0, part); wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; sunny = cloud_light(MODEL_MATRIX[3].xz);
 	paint = i_wheel.w > 0.5 ? INSTANCE_CUSTOM.rgb : i_paint.rgb; paint2 = i_paint2.rgb;
 }
 void fragment() {
@@ -37,7 +37,8 @@ void fragment() {
 }
 // The sun on lacquer: a wide glow from the metal flakes in the paint, on top of it the small hard glint of the clear coat
 void light() {
-	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 H = normalize(VIEW + LIGHT); float nh = clamp(dot(NORMAL, H), 0.0, 1.0), vh = clamp(dot(VIEW, H), 0.0, 1.0); vec3 lc = LIGHT_COLOR / PI * ATTENUATION; DIFFUSE_LIGHT += lc * nl;
+	float s_ = ATTENUATION; CALM(s_) s_ *= sunny;
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 H = normalize(VIEW + LIGHT); float nh = clamp(dot(NORMAL, H), 0.0, 1.0), vh = clamp(dot(VIEW, H), 0.0, 1.0); vec3 lc = LIGHT_COLOR / PI * s_; DIFFUSE_LIGHT += lc * nl;
 	float a2 = max(lac.y * lac.y, 0.002); a2 *= a2; float q = nh * nh * (a2 - 1.0) + 1.0; float gl = a2 / (PI * q * q) * (0.04 + 0.96 * pow(1.0 - vh, 5.0)) * 0.25 / max(vh * vh, 0.10);
 	SPECULAR_LIGHT += lc * nl * PI * (flake * pow(nh, 26.0) * 0.45 + gl * max(lac.x, 0.25));
 }

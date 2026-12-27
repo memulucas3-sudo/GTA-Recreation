@@ -14,7 +14,19 @@ def main():
         n = os.path.basename(p)[:-4]
         if n == 'anims': continue
         m, L = read_(n)
+        if not L or 'body' not in L[0]: continue          # the lead's own clothes hang on their own sheet
+        if m.get('kind') == 'bottom':          # where trousers and skirts end at the top and how wide they are there: a shirt tucked in goes inside
+            T_ = L[0]['body']['P'][L[0]['body']['I']]; w = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (1/3, 1/3, 1/3), (.75, .25, 0), (.25, .75, 0), (0, .75, .25), (0, .25, .75), (.75, 0, .25), (.25, 0, .75)]); q = np.einsum('bi,fij->fbj', w, T_).reshape(-1, 3); b = np.clip(((np.arctan2(q[:, 0], q[:, 2] - 0.012) + np.pi) / (2 * np.pi) * 24).astype(int), 0, 23); r = np.hypot(q[:, 0], q[:, 2] - 0.012); hi, wi = np.zeros(24), np.zeros(24)
+            for k in range(24):
+                g_ = b == k; hi[k] = q[g_, 1].max(); y = hi[k] - q[g_, 1]; R_ = [r[g_][(y >= u) & (y < u + 0.010)] for u in (0.002, 0.012, 0.022, 0.032)]; wi[k] = min([x.max() for x in R_ if len(x)] or [0.0])
+            U[n + '#rim'] = [round(float(v), 4) for v in hi] + [round(float(max(v - 0.005, 0)), 4) for v in wi]; continue
         if m.get('kind') != 'top' or m.get('crew'): continue
+        if 'cover' in m:          # how wide the cloth is just above its hem, for 24 directions: trousers that reach up under it stay inside
+            R_ = np.full((24, 5), np.nan)
+            for l in L[:2]:
+                T_ = l['body']['P'][l['body']['I']]; w = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (1/3, 1/3, 1/3)]); q = np.einsum('bi,fij->fbj', w, T_).reshape(-1, 3); y = (q[:, 1] - m['cover'] + 0.002) / 0.009; q, y = q[(y >= 0) & (y < 5)], y[(y >= 0) & (y < 5)].astype(int); b = np.clip(((np.arctan2(q[:, 0], q[:, 2] - 0.012) + np.pi) / (2 * np.pi) * 24).astype(int), 0, 23); r = np.hypot(q[:, 0], q[:, 2] - 0.012); X_ = np.zeros((24, 5)); np.maximum.at(X_, (b, y), r); X_[X_ < 0.02] = np.nan; R_ = np.fmin(R_, X_)
+            with np.errstate(all='ignore'): v = np.nanmin(R_, 1)
+            v = np.where(np.isfinite(v), v, 0.0); U[n + '#waist'] = [round(float(max(x - 0.006, 0)), 4) for x in v]
         P, N, nk = pts[int(m['sex'] > 0.5)]; d = L[0]['body']; sc = rs.EmbreeScene(); TriangleMesh(sc, d['P'][d['I']].astype('f4')); TriangleMesh(sc, body(int(m['sex'] > 0.5))[H.tris(BG['body'])[0]].astype('f4')); D = nz(g[None] + N[:, None] * 1.01); O = np.repeat(P[:, None] + N[:, None] * 0.001, len(g), 1); h = np.asarray(sc.run(O.reshape(-1, 3).astype('f4'), D.reshape(-1, 3).astype('f4'))).reshape(len(P), -1); free = (h < 0).mean(1); see = free > 0.03; a = np.clip(((np.arctan2(P[:, 0], P[:, 2] - nk[2]) + np.pi) / (2 * np.pi) * 24).astype(int), 0, 23); y = np.clip(((P[:, 1] - nk[1] + 0.18) / 0.015).astype(int), 0, 23); bad = np.zeros((24, 24), bool); bad[a[see], y[see]] = True; wide = bad.copy()
         for q in (-1, 1): wide |= np.roll(bad, q, 0)
         w2 = wide.copy(); w2[:, 1:] |= wide[:, :-1]; w2[:, :-1] |= wide[:, 1:]; has = np.zeros((24, 24), bool); has[a, y] = True; hide = has & ~w2

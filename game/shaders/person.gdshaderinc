@@ -18,8 +18,8 @@ instance uniform vec4 i_w1 = vec4(0.0);
 instance uniform vec4 i_w2 = vec4(0.0);
 instance uniform vec4 i_w3 = vec4(0.0);
 instance uniform vec4 i_gaze = vec4(0.0);     // where the eyes look: to the left, up (radians)
-varying flat vec3 tint; varying flat float layer; varying flat float kind; varying flat float slot; varying vec3 wp; varying float ao; varying vec3 vc; varying vec3 rest;
-#define PERSON_VERTEX float _a = floor(UV2.x + 0.002); layer = floor(_a / 8.0); slot = _a - layer * 8.0; kind = floor(UV2.y + 0.5); ao = COLOR.a; vc = COLOR.rgb * COLOR.rgb; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; rest = CUSTOM0.xyz; tint = slot < 0.5 ? vec3(1.0) : (slot < 1.5 ? i_skin.rgb : (slot < 2.5 ? i_hair.rgb : (slot < 3.5 ? i_top.rgb : (slot < 4.5 ? i_bot.rgb : i_ext.rgb))));
+varying flat vec3 tint; varying flat float layer; varying flat float kind; varying flat float slot; varying vec3 wp; varying float ao; varying vec3 vc; varying vec3 rest; varying flat float sunny;
+#define PERSON_VERTEX float _a = floor(UV2.x + 0.002); layer = floor(_a / 8.0); slot = _a - layer * 8.0; kind = floor(UV2.y + 0.5); ao = COLOR.a; vc = COLOR.rgb * COLOR.rgb; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; rest = CUSTOM0.xyz; sunny = cloud_light(MODEL_MATRIX[3].xz); tint = slot < 0.5 ? vec3(1.0) : (slot < 1.5 ? i_skin.rgb : (slot < 2.5 ? i_hair.rgb : (slot < 3.5 ? i_top.rgb : (slot < 4.5 ? i_bot.rgb : i_ext.rgb))));
 // one wound: blood soaks in round it and runs down in thin streams, a bruise only darkens, a bullet leaves a hole
 void hurt_at(vec4 w, vec3 p, float n, inout float blood, inout float dark, inout float hole) {
 	float k = floor(w.w), r = w.w - k; if (r < 0.004) return;

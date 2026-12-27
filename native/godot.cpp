@@ -19,6 +19,7 @@ static uint64_t nMotion, nRef, nEmpty, sEmpty; static uint8_t *store;
 #define RF *(double *)r
 static void apply(int id, GDExtensionObjectPtr sk, int hip) {
 	const float *p = mo_pose(id); if (!p || !sk) return; int64_t b = 0; const void *pa[2] = { &b, p + NB * 4 }; if (hip) G.call(G.setp, sk, pa, 0); for (b = 0; b < NB; b++) { const void *ra[2] = { &b, p + b * 4 }; G.call(G.setr, sk, ra, 0); }
+	const float *e = mo_extra(id); if (e) for (int k = 0; k < 28; k++) { b = NB + k; const void *ra[2] = { &b, e + k * 4 }; G.call(G.setr, sk, ra, 0); }
 }
 static void f_load(const void *const *a, void *r) { int n = INT(1); RI = 0; if (store) G.release(store, false); store = (uint8_t *)G.alloc((size_t)n + 64, false); if (!store) return; const uint8_t *s = G.bytes(a[0], 0); uint8_t *d = (uint8_t *)(((uintptr_t)store + 15) & ~(uintptr_t)15); __builtin_memcpy(d, s, (size_t)n); RI = mo_load(d, n); }
 static void f_add(const void *const *a, void *r) { RI = mo_new(BOO(0)); }
@@ -53,11 +54,12 @@ static void f_grip(const void *const *a, void *) { const float *t = VEC(1); floa
 static void f_jolt(const void *const *a, void *) { const float *d = VEC(1); mo_jolt(INT(0), d[0], d[2], FLT(2), BOO(3)); }
 static void f_grab(const void *const *a, void *) { GDExtensionObjectPtr sk = *(GDExtensionObjectPtr const *)a[1]; if (!sk) return; float p[NB * 4 + 4]; int64_t b = 0; const void *ga[1] = { &b }; G.call(G.getp, sk, ga, p + NB * 4); for (b = 0; b < NB; b++) G.call(G.getr, sk, ga, p + b * 4); mo_grab(INT(0), p); }
 static void f_info(const void *const *a, void *r) { float o[16] = { 0 }; mo_info(INT(0), o); int k = INT(1); RF = k >= 0 && k < 16 ? o[k] : 0; }
+static void f_hands(const void *const *a, void *) { const uint8_t *s = G.bytes(a[0], 0); if (s) mo_hands((const float *)s, INT(1)); }
 static void f_rows(const void *const *, void *r) { RI = mo_rows(); }
 static const Method M[] = {
 	{ "load_moves", f_load, I, 2, { BY, I } }, { "add", f_add, I, 1, { B } }, { "drop", f_drop, NIL, 1, { I } }, { "sex", f_sex, NIL, 2, { I, B } }, { "play", f_play, NIL, 5, { I, I, F, F, B } }, { "cue", f_cue, F, 7, { I, I, F, F, I, F, F } }, { "rebase", f_rebase, NIL, 2, { I, V } }, { "pace", f_pace, NIL, 2, { I, F } }, { "seek", f_seek, NIL, 2, { I, F } }, { "time", f_time, F, 1, { I } }, { "length", f_length, F, 1, { I } }, { "clip", f_clip, I, 1, { I } }, { "done", f_done, B, 1, { I } }, { "mode", f_mode, I, 1, { I } },
 	{ "roam", f_match, NIL, 3, { I, I, F } }, { "drive", f_drive, V4, 7, { I, F, F, F, F, F, F } }, { "body", f_body, NIL, 4, { I, V, F, V } }, { "state", f_state, NIL, 3, { I, V, F } }, { "way", f_way, V, 2, { I, F } }, { "feet", f_feet, NIL, 6, { I, F, F, F, V, V } }, { "step", f_step, V4, 3, { I, F, O } }, { "ankle", f_ankle, V, 2, { I, I } },
-	{ "up_play", f_up_play, NIL, 6, { I, I, F, B, F, B } }, { "up_pose", f_up_pose, NIL, 5, { I, I, F, F, B } }, { "up_stop", f_up_stop, NIL, 2, { I, F } }, { "up_get", f_up_get, F, 2, { I, I } }, { "up_set", f_up_set, NIL, 3, { I, I, F } }, { "put", f_put, NIL, 3, { I, I, F } }, { "gaze", f_gaze, NIL, 3, { I, B, V } }, { "grip", f_grip, NIL, 2, { I, T } }, { "jolt", f_jolt, NIL, 4, { I, V, F, B } }, { "grab", f_grab, NIL, 2, { I, O } }, { "info", f_info, F, 2, { I, I } }, { "rows", f_rows, I, 0, { 0 } },
+	{ "up_play", f_up_play, NIL, 6, { I, I, F, B, F, B } }, { "up_pose", f_up_pose, NIL, 5, { I, I, F, F, B } }, { "up_stop", f_up_stop, NIL, 2, { I, F } }, { "up_get", f_up_get, F, 2, { I, I } }, { "up_set", f_up_set, NIL, 3, { I, I, F } }, { "put", f_put, NIL, 3, { I, I, F } }, { "gaze", f_gaze, NIL, 3, { I, B, V } }, { "grip", f_grip, NIL, 2, { I, T } }, { "jolt", f_jolt, NIL, 4, { I, V, F, B } }, { "grab", f_grab, NIL, 2, { I, O } }, { "info", f_info, F, 2, { I, I } }, { "hands", f_hands, NIL, 2, { BY, I } }, { "rows", f_rows, I, 0, { 0 } },
 };
 enum { NM = sizeof(M) / sizeof(M[0]) };
 static void ptr_call(void *u, GDExtensionClassInstancePtr, const GDExtensionConstTypePtr *a, GDExtensionTypePtr r) { ((const Method *)u)->fn(a, r); }

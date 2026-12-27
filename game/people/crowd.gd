@@ -1,7 +1,8 @@
 class_name Crowd extends Node3D
 ## People on the pavements: who is out depends on district and hour. Also ragdolls, run-overs, tempers and gossip.
-var world: CityWorld; var nav: Nav; var peds: Array[Ped] = []; var pool: Array[Ped] = []; var dolls: Array[Ragdoll] = []; var target := 20; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var _t := 0.0; var _h := 0.0; var max_dolls := 4; var enabled := true; var benches := {}; var corpses: Array[Ped] = []
-const BUSY := {"downtown": 1.25, "midtown": 1.0, "oldquay": 1.15, "beach": 1.3, "northside": 0.75, "industrial": 0.4, "port": 0.35, "suburb": 0.55, "": 0.12}
+var world: CityWorld; var nav: Nav; var peds: Array[Ped] = []; var pool: Array[Ped] = []; var dolls: Array[Ragdoll] = []; var target := 30; var density := 1.0; var center := Vector3.ZERO; var center_v := Vector3.ZERO; var _t := 0.0; var _h := 0.0; var max_dolls := 4; var enabled := true; var benches := {}; var corpses: Array[Ped] = []
+const BUSY := {"downtown": 1.25, "midtown": 1.0, "oldquay": 1.15, "beach": 1.3, "northside": 0.75, "industrial": 0.4, "port": 0.35, "suburb": 0.55, "": 0.12,
+	"close": 0.9, "oldcity": 1.1, "villas": 0.5, "casino": 1.35, "wells": 0.7, "ranch": 0.35, "mainst": 0.8, "village": 0.5, "strip": 0.4}
 var feel: CharacterBody3D; var mp := PhysicsTestMotionParameters3D.new(); var mr := PhysicsTestMotionResult3D.new()       # one body to feel ahead for everybody
 func setup(w: CityWorld, n: Nav) -> void:
 	world = w; nav = n; feel = CharacterBody3D.new(); feel.collision_layer = 0; feel.collision_mask = 1 | 2 | 8; var c := CollisionShape3D.new(); var k := CapsuleShape3D.new(); k.radius = 0.26; k.height = 1.3; c.shape = k; c.position.y = 1.04; feel.add_child(c); add_child(feel); feel.position = Vector3(0, -900, 0); mp.margin = 0.02; mp.recovery_as_collision = false
@@ -57,14 +58,15 @@ func _populate() -> void:
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
 	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
 	if world.sky and world.sky.rain > 0.3: tod *= 0.6
-	var n := int(target * density * tod * float(BUSY[dist])); var have := 0
+	var n := int(target * density * tod * float(BUSY.get(dist, 0.5))); var have := 0
 	for p in peds: if not p.keep and p.room < 0 and p.state != Ped.DEAD: have += 1
 	if have < n + 9 and _hangers(h): return
 	if have >= n: return
 	var fast := center_v.length() > 8.0; var ids := nav.walks_in(center + center_v * 1.6, 24.0 if not fast else 45.0, 82.0)
 	if ids.is_empty(): return
 	for t in 3:
-		var i := ids[randi() % ids.size()]; var q := nav.g.walk[i]
+		var i := ids[randi() % ids.size()]; var q := nav.g.walk[i]; var i2 := ids[randi() % ids.size()]
+		if not fast and randf() < 0.7 and nav.g.walk[i2].distance_squared_to(center) < q.distance_squared_to(center): i = i2; q = nav.g.walk[i]          # rather near than far: the street around the player is the one that must live
 		if q.distance_to(center) < 70.0 and _seen(q) and Game.time > 3.0: continue
 		if not world.has_ground(q): continue
 		_scene_at(i, q, dist, h)
@@ -105,7 +107,7 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 			var p := spawn(lk, b.origin); p.sit(b); benches[k] = p; return
 	if r < 0.30:
 		var la := fresh(dist); var lb := fresh(dist) if la.size() else {}; if lb.is_empty(): return
-		var a := spawn(la, q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(lb, q + o); a.chat(b, ["talk_c", "talk", "talk_b"][randi() % 3]); b.chat(a, "listen"); return
+		var a := spawn(la, q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(lb, q + o); a.chat(b, ["talk_c", "talk", "talk_b", "talk_d"][randi() % 4]); b.chat(a, ["listen", "hear", "hear_b", "hear_c"][randi() % 4]); return
 	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var lk := fresh(dist, "jog" if jog else ""); if lk.is_empty(): return
 	var p := spawn(lk, q); p.off = randf_range(-0.9, 0.9)
 	if jog: p.gait = randf_range(2.6, 3.0)

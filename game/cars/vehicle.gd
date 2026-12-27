@@ -173,7 +173,10 @@ func steer_to(p: Vector3) -> float:
 func _drown(dt: float) -> void:
 	engine = false; apply_central_force(Vector3(0, mass * 9.5, 0) - linear_velocity * mass * 1.6); apply_torque(-angular_velocity * inertia.x * 1.5); if not dead: hp = maxf(hp - 160.0 * dt, 1.0)
 func _balance(dt: float, b: Basis, av: float) -> void:
-	if driver == null and brain == null: return
+	if driver == null and brain == null:          # nobody on it: it leans to the left on its side stand until something knocks it over
+		var tip := asin(clampf(b.x.y, -1, 1)); lean = lerpf(lean, 0.0, 1.0 - exp(-5.0 * dt)); vis.rotation.z = lean
+		if absf(tip) < 0.55 and av < 2.5 and not dead: apply_torque(b.z * (-(tip + 0.10) * 130.0 - angular_velocity.dot(b.z) * 17.0) * inertia.z)
+		return
 	var out_ := atan2(linear_velocity.dot(b.x), maxf(av, 1.0)); if av > 2.0 and absf(out_) > 0.12: apply_torque(b.y * (clampf(out_ - signf(out_) * 0.12, -0.8, 0.8) * 26.0 - angular_velocity.dot(b.y) * 5.0) * inertia.y)          # a sliding back wheel swings out, it does not come round
 	var roll := asin(clampf(b.x.y, -1, 1)); apply_torque(b.z * (-roll * 130.0 - angular_velocity.dot(b.z) * 17.0) * inertia.z); lean = lerpf(lean, clampf(-steer * av * av / 13.5 / maxf(mount[0].z - mount[2].z, 1.0), -0.72, 0.72), 1.0 - exp(-7.0 * dt)); vis.rotation.z = lean
 func _gears(dt: float, av: float, gas: float, top: float) -> void:

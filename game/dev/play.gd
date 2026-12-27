@@ -370,7 +370,8 @@ func _ms() -> float:
 	return (Time.get_ticks_usec() - t) / 90000.0
 ## What each group of things adds to the picture: draws and triangles, seen + in the shadow map
 func _ri() -> PackedInt64Array:
-	for i in 3: await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 2: await RenderingServer.frame_post_draw
 	var v := get_viewport().get_viewport_rid(); var o := PackedInt64Array(); for t in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]: for k in [RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME]: o.append(RenderingServer.viewport_get_render_info(v, t, k))
 	return o
 func _cost() -> void:
@@ -379,7 +380,7 @@ func _cost() -> void:
 		for m in W.cells[c].node.get_children(): if m is MeshInstance3D: G["rooms" if m.mesh == W.cells[c].data.room else "city"].append(m)
 	for m in W.get_children(): if m is MeshInstance3D and m != W.water: G["far city"].append(m)
 	for n in W.props.kinds:
-		var K = W.props.kinds[n]; for m in K.mm: if m: G["props trees" if K.tree else ("props plants" if K.soft else "props other")].append(m)
+		var K = W.props.kinds[n]; for m in K.mm + [K.sh]: if m: G["props trees" if K.tree else ("props plants" if K.soft else "props other")].append(m)
 	get_tree().paused = true; var b := await _ri(); print("COST all            seen %4d draws %7d tris   shadow %4d draws %7d tris" % [b[0], b[1], b[2], b[3]])
 	for g in G:
 		var L: Array = G[g].filter(func(n): return n.visible); for n in L: n.visible = false

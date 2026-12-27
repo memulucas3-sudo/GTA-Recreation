@@ -12,7 +12,7 @@ static var ways: Dictionary
 var core: Object; var k := -1; var held := false; var strike := 0; var off := Vector3.ZERO; var stands := false; var stood := false; var melting := false; var firm := true; var firm_ := true
 ## clips without ground under the feet: nothing is planted there
 const LOOSE := ["sit", "sit_b", "sit_phone", "drive", "wheel", "ride", "bike", "bars", "get_in", "get_in_r", "get_out", "get_out_r", "jack_v", "jack_a", "swim", "tread", "ladder", "climb", "jump", "leap", "fall", "roll", "lie_back", "lie_hurt", "crawl", "up_back", "up_front", "hop", "hop_b", "hop_run", "hop_run_b", "hop_far", "hop_turn", "vault", "ledge", "m_freefall", "m_roll", "m_climb-ladder", "m_swim-fwd", "m_swim-idle"]
-var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var tick := 0; var acc := 0.0; var parts := []; var life: Face; var faces_ := false
+var sk: Skeleton3D; var ap: AnimationPlayer; var mi: MeshInstance3D; var sh: MeshInstance3D; var mod: RigMod; var meshes := []; var lod := -1; var female := false; var look := {}; var clip := ""; var pace := 1.0; var fine := false; var fist := 0.0; var grips := 0; var gripping := ""; var palms := [0, 0, 0]; var tick := 0; var acc := 0.0; var parts := []; var life: Face; var faces_ := false
 static func setup() -> void:
 	if lib: return
 	lib = load("res://art/people/anims.res"); info = lib.get_meta("info"); skel = lib.get_meta("skel"); ways = lib.get_meta("ways", {}); info["move"] = [0.0, 0.0, 1.0, 1.0, true, 0.0, 0.0]
@@ -22,17 +22,26 @@ static func setup() -> void:
 			if not info.has(c.name): info[c.name] = [float(c.get("speed", 0.0)), float(c.get("dir", 0.0)), 1.0, Moves.core.length(i), int(c.get("loop", 0)) == 1, float(c.get("hit", 0.0)), float(c.get("reach", 0.0))]
 static func skeleton(fem: bool) -> Skeleton3D:
 	var s := Skeleton3D.new(); var P: Array = skel.f if fem else skel.m; var n: Array = skel.names
-	for i in n.size(): s.add_bone(n[i])
-	for i in n.size():
-		var pa := int(skel.parents[i]); var o := Vector3(P[i][0], P[i][1], P[i][2])
-		if pa >= 0: s.set_bone_parent(i, pa); o -= Vector3(P[pa][0], P[pa][1], P[pa][2])
+	var X: Array = Moves.bones.extra; var c := 5 if fem else 2; var at := []; var N := n.size()
+	for i in N: s.add_bone(n[i]); at.append(Vector3(P[i][0], P[i][1], P[i][2]))
+	for x in X: s.add_bone(x[0]); at.append(Vector3(x[c], x[c + 1], x[c + 2]))
+	for i in N:
+		var pa := int(skel.parents[i]); var o: Vector3 = at[i]
+		if i == 11 or i == 20: pa = 35 if i == 11 else 49          # the thumb hangs on its ball
+		if pa >= 0: s.set_bone_parent(i, pa); o -= at[pa]
 		s.set_bone_rest(i, Transform3D(Basis.from_scale(Vector3.ONE * ((1.05 if fem else 1.07) if i == 5 else 1.0)), o))          # heads a touch larger than life: from behind the shoulder they looked small
-	s.reset_bone_poses(); s.motion_scale = P[0][1] / skel.m[0][1]; return s
+	for i in X.size(): var pa := int(X[i][1]); s.set_bone_parent(N + i, pa); s.set_bone_rest(N + i, Transform3D(Basis(), at[N + i] - at[pa]))
+	s.reset_bone_poses()
+	for i in 30:          # hands at rest, also on people who never come near
+		var q := 15 * 4 + (i % 15) * 4; var b: int = [35, 11, 36, 12, 13, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46][i % 15]; var r := Quaternion(Moves.bones.q[q], Moves.bones.q[q + 1], Moves.bones.q[q + 2], Moves.bones.q[q + 3]).normalized(); s.set_bone_pose_rotation(b if i < 15 else (b + 9 if b < 33 else b + 14), r if i < 15 else Quaternion(r.x, -r.y, -r.z, r.w))
+	s.motion_scale = P[0][1] / skel.m[0][1]; return s
 static var _skins := {}
 static func skin(fem: bool) -> Skin:
 	if not _skins.has(fem):
 		var k := Skin.new(); var P: Array = skel.f if fem else skel.m
 		for i in P.size(): k.add_bind(i, Transform3D(Basis(), -Vector3(P[i][0], P[i][1], P[i][2])))
+		var c := 5 if fem else 2; var X: Array = Moves.bones.extra
+		for i in X.size(): k.add_bind(P.size() + i, Transform3D(Basis(), -Vector3(X[i][c], X[i][c + 1], X[i][c + 2])))
 		_skins[fem] = k
 	return _skins[fem]
 ## look = {parts: [...], col: [skin, hair, top, bot, ext]}; faces = blend shapes for close-ups
@@ -47,9 +56,11 @@ func dress(lk: Dictionary) -> void:
 	look = lk; parts = lk.parts; var fem := false; fine = faces_ or lk.get("face", false)
 	if wounds.size() and mi: heal()
 	for p in parts: if float(PeopleLib.part(p).meta.get("sex", 1.0)) < 0.5: fem = true
+	if SHADE == null: SHADE = ShaderMaterial.new(); SHADE.shader = load("res://shaders/shade.gdshader")
 	if sk == null or fem != female:
 		if sk: sk.queue_free(); remove_child(sk)
-		female = fem; sk = skeleton(fem); sk.name = "Skel"; sk.position.y = SOLE; sk.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if false else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE; add_child(sk); mi = MeshInstance3D.new(); mi.name = "Body"; mi.skin = skin(fem); sk.add_child(mi); mi.skeleton = NodePath(".."); mi.custom_aabb = AABB(Vector3(-1.1, -0.9, -1.1), Vector3(2.2, 3.0, 2.2)); mi.layers = 1 | 4
+		female = fem; sk = skeleton(fem); sk.name = "Skel"; sk.position.y = SOLE; sk.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if false else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE; add_child(sk); mi = MeshInstance3D.new(); mi.name = "Body"; mi.skin = skin(fem); sk.add_child(mi); mi.skeleton = NodePath(".."); mi.custom_aabb = AABB(Vector3(-1.1, -0.9, -1.1), Vector3(2.2, 3.0, 2.2)); mi.layers = 1 | 4; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sh = MeshInstance3D.new(); sh.name = "Shade"; sh.skin = mi.skin; sk.add_child(sh); sh.skeleton = NodePath(".."); sh.custom_aabb = mi.custom_aabb; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; sh.material_override = SHADE
 		if core: core.sex(k, fem)
 		else:
 			if ap == null: ap = AnimationPlayer.new(); ap.add_animation_library("", lib); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; ap.playback_default_blend_time = 0.22; add_child(ap)
@@ -62,9 +73,12 @@ func dress(lk: Dictionary) -> void:
 	bear()
 func set_lod(l: int) -> void:
 	l = clampi(l, 0, 2) if l < 3 else (3 if meshes.size() > 3 else 0)          # 3 = every detail, for close-ups of the leading characters
-	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l != 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if l != lod: lod = l; mi.mesh = meshes[l]; sh.mesh = meshes[2 if l == 1 else 1]; sh.visible = l != 2          # the shadow comes from a lighter body: full detail in the shadow map cost more than everything else together
+## Nobody to be seen, but the shadow stays (camera inside the head)
+func ghost(on: bool) -> void: mi.visible = not on
 ## Detail for a distance (already corrected for the lens in use). Leading characters have a level of their own for portraits
 static var portraits := true
+static var SHADE: ShaderMaterial = null
 func near(d: float, far := 11.0, gone := 30.0) -> void: set_lod(3 if fine and portraits and d < (1.75 if lod == 3 else 1.60) else (0 if d < far else (1 if d < gone else 2)))
 func mood(e: String, v: float, secs := 0.0) -> void:
 	if fine: _alive().mood(e, v, secs)
@@ -74,7 +88,7 @@ func _alive() -> Face:
 	if life == null: life = Face.new(self)
 	return life
 func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
-	if core == null and not lib.has_animation(c): c = "walk" if speed_of(c) > 0.3 else "idle"
+	if core == null and not lib.has_animation(c): c = "listen" if c.begins_with("hear") else ("talk_c" if c.begins_with("talk") else ("walk" if speed_of(c) > 0.3 else "idle"))
 	pace = speed * float(info[c][2])
 	if core: held = false; clip = c; firm = not c in LOOSE; core.play(k, Moves.id[c], fade, pace, restart); return
 	if c == clip and not restart: return
@@ -163,10 +177,27 @@ func _advance(dt: float, every: int) -> void:
 	core.put(k, Moves.RATE, 0.0 if frozen else 1.0)
 	if (firm and stands) != firm_: firm_ = firm and stands; core.put(k, Moves.LOCKS, 1.0 if firm_ else 0.0)
 	if mod: mod.step(d)
-	var q: Vector4 = core.step(k, d, sk); strike |= int(q.w)
+	_palms(); var q: Vector4 = core.step(k, d, sk); strike |= int(q.w)
 	if stands: off = Vector3(q.x, 0.0, q.y); position.x = q.x; position.z = q.y; rotation = Vector3(0.0, q.z, 0.0)
 	stands = false
 	if fine and (lod == 0 or lod == 3): _alive().step(d)
+func let_go() -> void:
+	grips = maxi(grips - 1, 0); if grips == 0: gripping = ""
+const WHEEL := ["drive", "wheel", "bike", "bars", "ladder", "m_climb-ladder"]
+const CUP := ["aim", "aimp", "shoot"]
+## What the fingers do: fists, round the thing that is held, round a steering wheel; otherwise what the clip says. Only near people move every finger
+func _palms() -> void:
+	var l := 0; var r := 0; var up := mod.clip if mod and mod.want > 0.5 else ""
+	if fist > 0.5: l = Moves.palm.fist; r = l
+	elif up == "" and clip in WHEEL: l = Moves.palm.wheel; r = l
+	if gripping != "":
+		r = Moves.palm.get(gripping + "_r", 0)
+		if up in CUP: l = Moves.palm.cup
+		elif up in RigMod.HOLDS and mod.ik_on: l = Moves.palm.get(gripping + "_l", 0)
+	if l != palms[0]: palms[0] = l; core.put(k, Moves.LHAND, l)
+	if r != palms[1]: palms[1] = r; core.put(k, Moves.RHAND, r)
+	var f := 1 if lod == 0 or lod == 3 or tick & 15 == 0 else 0
+	if f != palms[2]: palms[2] = f; core.put(k, Moves.FINE, f)
 ## How somebody carries himself: the same recorded steps look different on everybody. Hips, width of the steps, back, shoulders, arms
 func bear() -> void:
 	if core == null: return

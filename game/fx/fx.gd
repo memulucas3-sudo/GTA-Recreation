@@ -44,7 +44,7 @@ func _rooms() -> void:
 	room_i = id; var m := Vector2.ZERO; var u := Vector2.RIGHT; var hu := 1.0; var hv := 1.0; var y0 := 0.0; var y1 := -99.0; var c := Vector3.ZERO
 	if b >= 0: var q: Array = R[b]; m = Vector2(q[0] + q[2], q[1] + q[3]) * 0.5; hu = (q[2] - q[0]) * 0.5; hv = (q[3] - q[1]) * 0.5; y0 = q[4] - 1.0; y1 = q[4] + q[5] - 0.05; c = Vector3(q[6], q[7], q[8]) * 2.3
 	elif shop_room.size(): m = shop_room[0]; u = shop_room[1]; hu = shop_room[2]; hv = shop_room[3]; y0 = shop_room[4] - 0.4; y1 = shop_room[5]; c = shop_room[6] * 2.3
-	RenderingServer.global_shader_parameter_set("g_in", Vector4(c.x, c.y, c.z, y1)); RenderingServer.global_shader_parameter_set("g_inb", Vector4(m.x, m.y, u.x / hu, u.y / hu)); RenderingServer.global_shader_parameter_set("g_ind", Vector4(-u.y / hv, u.x / hv, y0, 0.0))
+	RenderingServer.global_shader_parameter_set("g_in", Vector4(c.x, c.y, c.z, y1)); RenderingServer.global_shader_parameter_set("g_inb", Vector4(m.x, m.y, u.x / hu, u.y / hu)); RenderingServer.global_shader_parameter_set("g_ind", Vector4(-u.y / hv, u.x / hv, y0, 0.28))
 func _lights(dt: float) -> void:
 	for i in 2:
 		var L: Array = lights[i]; if L[2] <= -1.0: continue

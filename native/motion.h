@@ -46,7 +46,9 @@ MO_API void  mo_grip(int a, const float *m12);                                //
 MO_API void  mo_jolt(int a, float x, float z, float k, int low);
 MO_API void  mo_rebase(int a, float dx, float dy, float dz);                  // the body has been set down elsewhere, what is visible stays where it is (after climbing)
 MO_API void  mo_grab(int a, const float *pose);                               // take over a pose from outside: 33 rotations, hip position in the figure's space
-enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_HANDS, MO_BANK, MO_PITCH, MO_RATE, MO_ACC, MO_DIP, MO_SWAY, MO_NARROW, MO_CHEST, MO_HEAD, MO_SHOULD, MO_SWING, MO_ABD, MO_ELBOW, MO_PARAMS };
+enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_LHAND, MO_BANK, MO_PITCH, MO_RATE, MO_ACC, MO_DIP, MO_SWAY, MO_NARROW, MO_CHEST, MO_HEAD, MO_SHOULD, MO_SWING, MO_ABD, MO_ELBOW, MO_RHAND, MO_FINE, MO_PARAMS };
+MO_API void  mo_hands(const float *q, int poses);                             // finger poses of the left hand, 15 rotations each
+MO_API const float *mo_extra(int a);                                          // 28 more rotations (twist of the arms, finger joints) behind the 33, 0 = not wanted now
 MO_API int   mo_info(int a, float *out);                                      // for tests: matched row, cost, contacts ...
 #ifdef __cplusplus
 }

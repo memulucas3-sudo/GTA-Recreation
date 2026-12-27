@@ -7,9 +7,11 @@ uniform sampler2D ta : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D tb : filter_linear_mipmap, repeat_disable;
 global uniform vec4 g_player;
 varying vec3 wp; varying vec3 tint; varying float ao; varying float hy;
+varying float sunny;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz; float h = h21(o.xz * 1.37 + 3.1); vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec3 d = plant_wind(VERTEX, w, o, UV2.x, h, TIME); hy = w.y - o.y;
 	VERTEX += (inverse(mat3(MODEL_MATRIX)) * d); wp = w + d; float s = h21(o.zx * 0.73); tint = COLOR.rgb * 1.25 * mix(0.84, 1.14, h); tint *= mix(vec3(1.0), vec3(1.5, 1.02, 0.55), UV2.y * smoothstep(0.62, 1.0, s)); ao = COLOR.a;
+	sunny = cloud_light(wp.xz);
 }
 void fragment() {
 	vec4 A = texture(ta, UV, -0.6); vec2 dx = dFdx(UV) * 2048.0, dy = dFdy(UV) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); ALPHA = A.a * (1.0 + mip * 0.07); ALPHA_SCISSOR_THRESHOLD = 0.5;
@@ -23,3 +25,6 @@ void fragment() {
 	vec3 alb = A.rgb * tint; alb = mix(vec3(dot(alb, vec3(0.30, 0.59, 0.11))), alb, 0.88) * vec3(0.76, 0.74, 0.66); vec4 L = street_light(wp.xz); vec3 nw_ = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz; float wet = g_wet; NORMAL = n; ALBEDO = alb * mix(1.0, 0.8, wet); ROUGHNESS = mix(0.66, 0.32, wet); SPECULAR = mix(0.13, 0.3, wet); BACKLIGHT = alb * vec3(1.05, 1.0, 0.42) * B.b * 0.75;
 	AO = ao * mix(0.55, 1.0, L.a); AO_LIGHT_AFFECT = 0.45; EMISSION = alb * L.rgb * vec3(0.92, 0.88, 1.0) * g_night * exp(-max(hy - 4.2, 0.0) * 0.36) * (0.42 + 0.26 * clamp(-nw_.y, 0.0, 1.0)) * ao; DYN(alb) SHEEN(L.a)
 }
+#define LEAFY
+#define F0 mix(0.0027, 0.0144, g_wet)
+#include "res://shaders/sunlight.gdshaderinc"

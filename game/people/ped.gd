@@ -416,11 +416,12 @@ func _process(dt: float) -> void:
 	if act_t > 0.0 and rig.mod and state not in [DOWN, SCENE]:
 		act_t -= dt
 		if act_t <= 0.0 and rig.mod.clip.begins_with("hit"): rig.mod.stop(0.15)
+	rig.fist = 1.0 if state == FIGHT and gun == "" else 0.0
 	if rig.core and rig.get_parent() == self and not rig.held: var g := get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), vel)
 	rig.advance(dt, 1 if d < 42.0 or rig.core == null and d < 26.0 else (2 if d < 80.0 else 4))
 ## Walking, waiting, standing about: the motion core finds the steps and the natural way to stand, arms and head may do something of their own
 const WAITS := ["", "idle", "idle_b", "idle_c", "idle_f", "idle_old"]
-const HANDS := ["phone", "text", "smoke", "drink", "talk", "talk_b", "talk_c", "listen", "point", "shrug", "wave", "use", "give"]
+const HANDS := ["phone", "text", "smoke", "drink", "talk", "talk_b", "talk_c", "talk_d", "talk_e", "listen", "hear", "hear_b", "hear_c", "hear_d", "point", "shrug", "wave", "use", "give"]
 func _easy() -> bool:
 	if duck > 0.0 and vel.length_squared() < 0.06: return false
 	if state in [WALK, GOTO, WAIT, FLEE, CHASE, SHOOT, FOLLOW]: return true

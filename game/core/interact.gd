@@ -47,7 +47,7 @@ func talk(o: Ped) -> void:
 	var h: float = Game.sky.hour; var k := "hello"; if Game.sky.rain > 0.3 and randf() < 0.6: k = "hello_rain"
 	elif (h > 22.0 or h < 5.0) and o.look.get("kind", "") == "ped": k = "hello_night"
 	if greeted.get(o, 0) > 3 or o.wary > 0.0: o.tell(Lines.pick("busy", o.look)); _end(o); return
-	greeted[o] = greeted.get(o, 0) + 1; o.tell(Lines.pick(k, o.look)); o.rig.play("talk", 0.25)
+	greeted[o] = greeted.get(o, 0) + 1; o.tell(Lines.pick(k, o.look)); o.rig.play(["talk", "talk_b", "talk_c"][randi() % 3], 0.4)
 	if o.team == "tally" or Game.hud.screens == null: return
 	var fl: bool = Game.econ != null and Game.econ.perk("flowers") > 0.0 and o.team == "civ"; var opts := ["Heard anything?", "Where can I find…", "Nice jacket.", "You smell of fish.", "Never mind."]; if o.team == "police": opts = ["Where can I find…", "Nice hat.", "Never mind."]
 	if fl: opts.push_front("Give them flowers.")
@@ -58,10 +58,10 @@ func talk(o: Ped) -> void:
 			var W := [["Something to eat", "food"], ["A doctor", "clinic"], ["New paint", "paint"], ["A gun shop", "weapons"], ["Clothes", "clothes"], ["The bank", "bank"]]; var j: int = await Game.hud.screens.choose(o.look.name, W.map(func(x): return x[0]) + ["Never mind."], o)
 			if is_instance_valid(o) and not o.busy() and j >= 0 and j < W.size(): var q: Dictionary = Game.nav.poi(W[j][1], P.global_position); o.tell(Lines.pick("where", o.look)); o.rig.play("point", 0.2); Game.hud.waypoint(q.pos); Game.hud.toast(q.name + " marked", "pin")
 		"Give them flowers.":
-			Game.econ.perks["flowers"] = Game.econ.perk("flowers") - 1.0; P.rig.upper().play("give", 0.15, false); o.tell(Lines.pick("thanks", o.look)); o.rig.face("smile", 1.0); o.brave = 0.5; var F: Array = Game.hud.screens.shops._floats_left()
+			Game.econ.perks["flowers"] = Game.econ.perk("flowers") - 1.0; P.rig.upper().play("give", 0.15, false); o.tell(Lines.pick("thanks", o.look)); o.rig.mood("smile", 1.0, 4.0); o.brave = 0.5; var F: Array = Game.hud.screens.shops._floats_left()
 			if F.size() and randf() < 0.6: Game.hud.waypoint(F[0]); Game.hud.toast("They tell you where a glass float is", "float")
 			else: Game.hud.toast(Game.econ.tip(), "chart")
-		"Nice jacket.", "Nice hat.": o.tell(Lines.pick("praise", o.look)); o.rig.face("smile", 0.8)
+		"Nice jacket.", "Nice hat.": o.tell(Lines.pick("praise", o.look)); o.rig.mood("smile", 0.8, 4.0)
 		"You smell of fish.":
 			if randf() < 0.18 + o.brave * 0.4 and o.team == "civ": o.tell(Lines.pick("insult_fight", o.look)); o.foe = P; o.state = Ped.FIGHT; return
 			else: o.tell(Lines.pick("insult", o.look)); o.wary = 20.0

@@ -75,6 +75,23 @@ def weights():
     for g in ('helper-lower-teeth', 'helper-tongue'): jw[idx(g)] = 1.0; W[idx(g)] = 0; W[idx(g), BI['head']] = 1
     for g in ('helper-upper-teeth', 'helper-l-eye', 'helper-r-eye'): W[idx(g)] = 0; W[idx(g), BI['head']] = 1
     h = W[:, BI['head']]; k = np.clip(jw, 0, 1) * h; W[:, BI['jaw']] = k; W[:, BI['head']] = h - k; s = W.sum(1, keepdims=True); return np.divide(W, s, out=np.zeros_like(W), where=s > 0)
+# ---- the finer hand and the twist of the arms: bones behind the 33 that the recordings know; the motion core derives them (native/motion.cpp, "fine")
+XB = []
+for s in SIDE: XB += [(f'utw_{s}', f'uarm_{s}', f'joint-{s}-shoulder'), (f'ftw_{s}', f'farm_{s}', f'joint-{s}-elbow'), (f'thumb0_{s}', f'hand_{s}', f'joint-{s}-finger-1-1'), (f'thumb3_{s}', f'thumb_{s}', f'joint-{s}-finger-1-3'), (f'index3_{s}', f'index2_{s}', f'joint-{s}-finger-2-3')] + [(f'{n}{k}_{s}', f'{n}{k - 1}_{s}' if k > 1 else f'hand_{s}', f'joint-{s}-finger-{q}-{k}') for n, q in (('mid', 3), ('ring', 4), ('pink', 5)) for k in (1, 2, 3)]
+XI = {**BI, **{b[0]: len(BONES) + i for i, b in enumerate(XB)}}
+@functools.lru_cache(None)
+def fine():
+    """weights with every finger joint of its own (hands only; the twist of the arms is shared out at import, for clothes and skin alike)"""
+    W = np.zeros((len(BV), len(XI))); W[:, :len(BONES)] = weights(); hand = [BI[f'{b}_{s}'] for s in SIDE for b in ('hand', 'thumb', 'index1', 'index2', 'grip1', 'grip2')]; own = W[:, hand].sum(1); W[:, hand] = 0; R = json.load(open(D + 'rigs/standard/weights.game_engine.json')); R = R.get('weights', R); X = np.zeros_like(W)
+    for s in SIDE:
+        m = {f'hand_{s}': 'hand', f'thumb_01_{s}': 'thumb0', f'thumb_02_{s}': 'thumb', f'thumb_03_{s}': 'thumb3', f'index_01_{s}': 'index1', f'index_02_{s}': 'index2', f'index_03_{s}': 'index3'}; m.update({f'{a}_0{k}_{s}': f'{b}{k}' for a, b in (('middle', 'mid'), ('ring', 'ring'), ('pinky', 'pink')) for k in (1, 2, 3)})
+        for a, b in m.items():
+            for i, w in R[a]: X[int(i), XI[f'{b}_{s}']] += w
+    t = X.sum(1); k = t > 1e-6; X[k] *= (own[k] / t[k])[:, None]; return W + X
+_L = [XI[b[0]] for b in BONES + XB if b[0].endswith('_l')]; _R = [XI[b[0][:-1] + 'r'] for b in BONES + XB if b[0].endswith('_l')]
+def swap(W):
+    """weights of the mirror picture"""
+    o = W.copy(); l = [i for i in _L if i < W.shape[1]]; r = [i for i in _R if i < W.shape[1]]; o[:, l], o[:, r] = W[:, r], W[:, l]; return o
 def top4(W):
     I = np.argsort(-W, 1)[:, :4]; X = np.take_along_axis(W, I, 1); X[X < 0.02] = 0; return I, X / np.maximum(X.sum(1, keepdims=True), 1e-9)
 def tris(faces):

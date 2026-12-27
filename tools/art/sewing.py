@@ -22,13 +22,21 @@ def picture(name, kind):
     f = [x for x in glob.glob(asset(name).dir + '/*') if x.lower().endswith(('_' + kind + '.png', '_' + kind + '.jpg'))]
     if not f: return None
     im = photo(f[0]); return lin(im).astype('f4') if kind == 'diffuse' else im
+def welded(m, tol=3e-4):
+    """the suits' files give some patches texture corners of their own although they lie in the same place as their neighbours': made one again, else every such patch gets its own directions on the cloth"""
+    vi, ui, G = m.corners(); u = m.U[ui]; o = np.argsort(vi, kind='stable'); b = np.r_[0, np.nonzero(np.diff(vi[o]))[0] + 1, len(o)]; to = np.arange(len(vi))
+    for a, e in zip(b[:-1], b[1:]):
+        for i in range(a + 1, e):
+            d = np.abs(u[o[a:i]] - u[o[i]]).max(1); j = int(d.argmin())
+            if d[j] < tol: to[o[i]] = to[o[a + j]]
+    one, inv = np.unique(to, return_inverse=True); return Mesh(m.P, m.F, np.asarray(inv).ravel()[G], u[one], m.W, m.tag)
 def take(sex, name, isl=None, shell=None, tag=None):
     a = asset(name); F, T, Q = a.tris(); I, S = a.islands()[Q], a.shells()[Q]; k = np.ones(len(F), bool)
     if shell is not None: k &= np.isin(S, shell)
     if isl is not None: k &= np.isin(I, isl)
-    m = Mesh(a.fit(body(sex)), F, T, np.column_stack([a.T[:, 0], 1 - a.T[:, 1]]), a.weights(WT), I).sub(k)
+    m = Mesh(a.fit(body(sex)), F, T, np.column_stack([a.T[:, 0], 1 - a.T[:, 1]]), a.weights(WT), I).sub(k); m = welded(m)
     if tag is not None: m.tag[:] = tag
-    return iron(m, 3)
+    return plug(m) if name == 'male_elegantsuit01' else m
 @functools.lru_cache(None)
 def folds(sex, name, isl=None, shell=None):
     """the folds a normal map shows, as directions in space: places, how far the normal leans, smooth normal"""
@@ -71,29 +79,48 @@ def gather(m, sel, wide=0.05, pull=0.004, puff=0.004):
     d = cKDTree(np.vstack([even(x, 160, closed=True) for x in q])).query(m.P)[0]; return push(m, np.where(d < wide, -pull * sm(wide, wide * 0.7, d), puff * sm(wide + 0.045, wide + 0.012, d)))
 def spread(m, step=0.005):
     """points all over a surface with their normals, for distances"""
-    N = softn(m, 0.012); P, F = m.P, m.F; e = np.linalg.norm(P[F[:, [1, 2, 0]]] - P[F], axis=2).max(1); O, Q = [P], [N]
+    N = softn(m, 0.012); P, F = m.P, m.F; e = np.linalg.norm(P[F[:, [1, 2, 0]]] - P[F], axis=2).max(1); u = np.unique(F); O, Q = [P[u]], [N[u]]          # only places the faces use: the base body also has helper points that float outside of the skin
     for k in np.unique(np.clip(np.ceil(e / step), 1, 14)).astype(int):
         f = F[np.clip(np.ceil(e / step), 1, 14) == k]; b = np.array([(i, j, k - i - j) for i in range(k + 1) for j in range(k + 1 - i) if max(i, j, k - i - j) < k]) / k
         if len(b): O.append(np.einsum('bi,fij->fbj', b, P[f]).reshape(-1, 3)); Q.append(nz(np.einsum('bi,fij->fbj', b, N[f])).reshape(-1, 3))
     return cKDTree(np.vstack(O)), np.vstack(O), np.vstack(Q)
-def apart(m, wall, gap, side, reach=0.05, where=None, times=6, slope=0.13):
-    """keeps cloth m at least `gap` outside (side 1) or inside (side -1) of a surface. It gives way as a sheet: cloth hangs from the places that stick out most and slopes down gently from there, no dents"""
-    t, P, N = wall if isinstance(wall, tuple) else spread(wall); A, l, k = neigh(m.P, m.F); e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); n = len(m.P); a_, b_ = np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]]
-    tot = np.zeros(n)
+def links(m, k=9, reach=0.014):
+    """edges of the mesh and, across layers that lie on each other, to the nearest places: what moves together"""
+    e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); d, i = cKDTree(m.P).query(m.P, k=k, distance_upper_bound=reach); a = np.repeat(np.arange(len(m.P)), k); i = i.ravel(); ok = np.isfinite(d.ravel()) & (a < np.minimum(i, len(m.P)))
+    return np.unique(np.vstack([e, np.column_stack([a[ok], i[ok]])]), axis=0)
+def apart(m, wall, gap, side, reach=0.05, where=None, times=3, slope=0.16, cap=0.018):
+    """keeps cloth m at least `gap` outside (side 1) or inside (side -1) of a surface. The space round the surface is stretched smoothly, so all layers of the cloth keep their shape and their order"""
+    t, P, N = wall if isinstance(wall, tuple) else spread(wall); n = len(m.P); e = links(m); a_, b_ = np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]]; A = sp.coo_matrix((np.ones(len(a_)), (a_, b_)), (n, n)).tocsr(); k = np.maximum(np.asarray(A.sum(1)).ravel(), 1); f = m.F; tot = np.zeros(n)
     for r in range(times):
-        O = softn(m, 0.035); Os = np.vstack([O, O[e[:, 0]] + O[e[:, 1]], O[m.F].sum(1)]); S = np.vstack([m.P, (m.P[e[:, 0]] + m.P[e[:, 1]]) / 2, m.P[m.F].mean(1)]); d, j = t.query(S, distance_upper_bound=reach); ok = np.isfinite(d); j = np.where(ok, j, 0); h = ((S - P[j]) * N[j]).sum(1) * side; need = np.where(ok & (np.abs(h) > 0.35 * np.minimum(d, 9)), np.clip(gap - h, 0, 0.030), 0); need = need * ((nz(Os) * N[j]).sum(1) > 0.45)          # only where cloth and surface look the same way: in the armpit the nearest skin is that of the arm
+        S = np.vstack([m.P, (m.P[f] + m.P[f[:, [1, 2, 0]]]).reshape(-1, 3) / 2, m.P[f].mean(1)]); d, j = t.query(S, distance_upper_bound=reach); ok = np.isfinite(d); j = np.where(ok, j, 0); h = ((S - P[j]) * N[j]).sum(1) * side; need = np.where(ok & (np.abs(h) > 0.35 * np.minimum(d, 9)), np.clip(gap - h, 0, cap), 0)
         if where is not None: need = need * where(S)
         if need.max() < 3e-4: break
-        w = need[:n].copy(); ne = len(e); np.maximum.at(w, e[:, 0], need[n:n + ne]); np.maximum.at(w, e[:, 1], need[n:n + ne])
-        for c in range(3): np.maximum.at(w, m.F[:, c], need[n + ne:])
-        nw = np.where(ok[:n, None], N[j[:n]], O); w = w / np.clip((O * nw).sum(1), 0.55, 1.0); le = np.linalg.norm(m.P[a_] - m.P[b_], axis=1); v = w.copy()
-        for _ in range(60):
-            q = v.copy(); np.maximum.at(q, a_, v[b_] - slope * le)
-            if np.abs(q - v).max() < 1e-5: break
-            v = q
-        for _ in range(int(np.clip((0.018 / l) ** 2, 2, 12))): v = np.maximum(0.4 * v + 0.6 * np.asarray(A @ v) / k, w * 0.9)
-        v = np.minimum(v, 0.034 - tot); tot += v; m.P = m.P + O * (side * v)[:, None]
+        w = need[:n].copy(); q = need[n:n + 3 * len(f)].reshape(-1, 3); c = need[n + 3 * len(f):]; [np.maximum.at(w, f[:, z], np.maximum(np.maximum(q[:, z], q[:, z - 1]), c)) for z in range(3)]; le = np.linalg.norm(m.P[a_] - m.P[b_], axis=1); v = w.copy()
+        for _ in range(80):
+            u = v.copy(); np.maximum.at(u, a_, v[b_] - slope * le)
+            if np.abs(u - v).max() < 1e-5: break
+            v = u
+        for _ in range(8): v = np.maximum(0.4 * v + 0.6 * np.asarray(A @ v) / k, w * 0.85)
+        x, i = t.query(m.P, k=24, distance_upper_bound=0.09); g = np.isfinite(x); i = np.where(g, i, 0); y = np.where(g, np.exp(-(np.where(g, x, 9) / 0.030) ** 2), 0) + 1e-9 * g; D = (N[i] * (y * np.clip((N[i] * N[i[:, :1]]).sum(-1), 0, 1))[..., None]).sum(1); D = nz(D + 1e-12)
+        for _ in range(6): D = nz(0.4 * D + 0.6 * np.asarray(A @ D) / k[:, None] + 1e-12)
+        v = np.clip(v, 0, np.maximum(cap - tot, 0)); tot += v; m.P = m.P + D * (side * v)[:, None]; m.v = m.bt = None
     return m
+def plug(m, size=0.05):
+    """closes the small holes behind buttons"""
+    ch = {}; nF, nT, tg = [], [], []
+    for f_, t_, g_ in zip(m.F, m.T, m.tag):
+        for a, b in ((0, 1), (1, 2), (2, 0)): ch[(f_[a], f_[b])] = (t_[a], t_[b], g_)
+    P, U, W = [m.P], [m.U], [m.W]; np_, nu = len(m.P), len(m.U)
+    for l in loops(m.F):
+        if len(l) < 3 or np.linalg.norm(np.ptp(m.P[l], axis=0)) > size: continue
+        E_ = [(a, b) if (a, b) in ch else (b, a) for a, b in zip(l, list(l[1:]) + [l[0]])]
+        if any(x not in ch for x in E_): continue
+        P.append(m.P[l].mean(0)[None]); W.append(m.W[l].mean(0)[None]); U.append(np.mean([m.U[ch[x][0]] for x in E_], 0)[None])
+        for x in E_: c = ch[x]; nF.append((x[1], x[0], np_)); nT.append((c[1], c[0], nu)); tg.append(c[2])
+        np_ += 1; nu += 1
+    if not nF: return m
+    r = Mesh(np.vstack(P), np.vstack([m.F, nF]), np.vstack([m.T, nT]), np.vstack(U), np.vstack(W), np.r_[m.tag, tg]); r.holes = list(range(len(m.P), np_)); return r
+def holes(m): return [m.P[i] for i in getattr(m, 'holes', ())]
 @functools.lru_cache(None)
 def skinwall(sex):
     V = body(sex); f = H.tris(BG['body'])[0]; return spread(Mesh(V, f, W=WT), 0.008)
@@ -110,7 +137,7 @@ def dressed(m, sex, skin=0.0045, legs=0.0065, tuck=False):
     j = joints(sex); apart(m, skinwall(sex), skin, 1, where=lambda S: (S[:, 1] < j['neck'][1] - 0.02) * 1.0)
     if legs and not tuck: apart(m, legwall(sex), legs, 1, where=lambda S: (np.abs(S[:, 0]) < j['sh'][0] + 0.05) * 1.0)
     if tuck: w = waist(sex); apart(m, legwall(sex), 0.0035, -1, where=lambda S: sm(w + 0.004, w - 0.012, S[:, 1]))
-    return iron(m, 1, 8)
+    return m
 def sdf(x, y, pts):
     """distance to a polygon, negative inside"""
     d = np.full(x.shape, 9.0, 'f4'); ins = np.zeros(x.shape, bool); n = len(pts)
@@ -159,8 +186,15 @@ class Wear:
             if p.get('src') is None or picture(p['src'], 'normal') is None: continue
             m = p['m']; ix = np.arange(p['o'], p['o'] + len(m.U)); new = Mesh(m.P, m.F, m.T, s.J.U[ix], m.W, m.tag); q = s.on(i); r, _, _ = bring_normal(m, new, (Z2, Z2), picture(p['src'], 'normal'), grow=10); n[q] = nz(s.n0 + (r - s.n0) * p.get('fold', 1.0) * k)[q]
         for w, (t, dn, nn), i in extra:
-            q = b.cov if i is None else s.on(*np.atleast_1d(i)); x, j = t.query(b.p[q], k=6, workers=2); v = (np.exp(-(x / 0.004) ** 2) + 1e-9) * np.clip((nn[j] * b.n[q][:, None]).sum(-1), 0, 1) ** 2 + 1e-9; e = (dn[j] * v[..., None]).sum(1) / v.sum(1)[:, None] * sm(0.045, 0.015, x[:, :1]); im = np.zeros_like(n); im[q] = e; c = gaussian_filter(q.astype('f4'), 1.2)[..., None] + 1e-4; im = np.dstack([gaussian_filter(im[..., z], 1.2) for z in range(3)]) / c; n[q] = nz(n + im * np.broadcast_to(np.asarray(w, 'f4'), (Z2, Z2))[..., None])[q]
+            q = b.cov if i is None else s.on(*np.atleast_1d(i)); x0, to = s.glide(q, t); x, j = t.query(to, k=6, workers=2); v = np.exp(-(x ** 2 - x[:, :1] ** 2) / 0.004 ** 2) * np.clip((nn[j] * b.n[q][:, None]).sum(-1), 0, 1) ** 2 + 1e-9; e = (dn[j] * v[..., None]).sum(1) / v.sum(1)[:, None] * sm(0.045, 0.015, x0[:, None]); im = np.zeros_like(n); im[q] = e; c = gaussian_filter(q.astype('f4'), 1.2)[..., None] + 1e-4; im = np.dstack([gaussian_filter(im[..., z], 1.2) for z in range(3)]) / c; n[q] = nz(n + im * np.broadcast_to(np.asarray(w, 'f4'), (Z2, Z2))[..., None])[q]
         s.n = nz(n); nx, ny = local(s.n, b); z = np.maximum((s.n * b.n).sum(-1), 0.25); s.gx, s.gy = np.where(b.cov, -nx / z, 0), np.where(b.cov, -ny / z, 0); g_ = np.hypot(s.gx, s.gy); g_ = 0.95 * np.tanh(g_ / 0.95) / np.maximum(g_, 1e-6); s.gx, s.gy = s.gx * g_, s.gy * g_; h = s.h = slope_to_height(s.gx * s.D, s.gy * s.D, s.own.astype('f4')); w = s.own.astype('f4'); blur = lambda q: gaussian_filter(h * w, q) / (gaussian_filter(w, q) + 1e-3); s.hill = np.clip((h - blur(14)) / 0.0035, -1.5, 1.5); s.hill1 = np.clip((h - blur(4)) / 0.0010, -1.5, 1.5); s.add = np.zeros((Z2, Z2), 'f4'); return s
+    def glide(s, q, t, soft=14):
+        """where the texels q read on another suit's cloth (tree t): the nearest places would jump from one side of a crumple to the other, so the way there is evened out within every pattern piece; -> distance, places"""
+        p = s.b.p[q]; x, j = t.query(p, workers=2); o = np.zeros((Z2, Z2, 3), 'f4'); o[q] = t.data[j] - p; O = o.copy(); ids = np.where(q, s.pc * 100 + s.isl, -1)
+        for k in np.unique(ids[q]):
+            m = ids == k; y_, x_ = np.nonzero(m); c = (slice(y_.min(), y_.max() + 1), slice(x_.min(), x_.max() + 1)); w = m[c].astype('f4'); d = gaussian_filter(w, soft) + 1e-4
+            for z in range(3): O[c][..., z][m[c]] = (gaussian_filter(o[c][..., z] * w, soft) / d)[m[c]]
+        return x, p + O[q]
     def carry(s, T, i=0, w=1.0):
         """lays the colours of another suit's cloth (tints) over piece i"""
         t, r, nn = T; q = s.on(i); x, j = t.query(s.b.p[q], k=5, workers=2); v = (1 / (x + 0.0004) ** 2) * (0.02 + np.clip((nn[j] * s.b.n[q][:, None]).sum(-1), 0, 1) ** 2); e = (r[j] * v[..., None]).sum(1) / v.sum(1)[:, None]; e = 1 + (e - 1) * w * sm(0.06, 0.03, x[:, :1]); s.col[q] = s.col[q] * e; return s
@@ -188,6 +222,12 @@ class Wear:
     def ratio(s, i, soft=0.0, sat=1.0, lo=0.05, hi=3.4, mid=50):
         """the photographed cloth of piece i as a share of its own middle tone"""
         im = picture(s.L[i]['src'], 'diffuse'); h, w = im.shape[:2]; c = bil(im, s.uv[..., 0] * w, s.uv[..., 1] * h); k = s.on(i) & s.own; m = np.array([np.percentile(c[k][:, z], mid) for z in range(3)]); r = c / np.maximum(m, 1e-3); g = (r * [0.25, 0.55, 0.20]).sum(-1, keepdims=True); r = np.clip(g + (r - g) * sat, lo, hi) ** (1 - soft); return np.where(s.on(i)[..., None], r, 1.0)
+    def heal(s, r, m, R=0.015):
+        """takes the photographed buttons out of the cloth"""
+        for p in holes(m):
+            d = np.linalg.norm(s.p - p.astype('f4'), axis=-1); k = (d < R) & s.on(0); q = (d >= R) & (d < R * 1.7) & s.on(0)
+            if k.any() and q.any(): r[k] = np.median(r[q], 0) * (r[k] * 0 + 1)
+        return r
     def seams(s, dark=0.16, wide=0.0009, top=0.0):
         """sewn edges: a groove, a little pucker beside it, on demand a row of stitches"""
         s.line(s.dseam, 0.0, wide, 0.0007, dark); s.add += (0.00025 * np.exp(-((s.dseam - 0.0035) / 0.0022) ** 2) * (0.6 + 0.8 * noise(s.p, 160, 21, 1))).astype('f4')
@@ -216,23 +256,28 @@ class Wear:
         k = np.clip(k, 0, 1); c = hexl(col) if isinstance(col, str) else np.asarray(col); t = s.tint; hard = k > 0.5; base = np.clip(s.col.mean(-1, keepdims=True) if s.col.ndim == 3 else s.col, 0.4, 1.3); s.col = np.where(hard[..., None], c * np.where(t[..., None] > 0.5, base, 1.0), s.col); s.tint = np.where(hard, 0.0, t)
         if ro is not None: s.ro = np.where(hard, ro, s.ro)
         return s
+    def soft_col(s, w, col):
+        """print on the cloth with soft edges: w = share of the print per texel. Goes on last, over everything"""
+        c = hexl(col) if isinstance(col, str) else np.asarray(col); w = (np.clip(w, 0, 1) * s.b.cov).astype('f4')[..., None]; base = np.clip(s.col.mean(-1, keepdims=True), 0.4, 1.3); o, a = getattr(s, 'over', (np.zeros((Z2, Z2, 3), 'f4'), np.zeros((Z2, Z2, 1), 'f4'))); s.over = (o * (1 - w) + c * base * w, a + w - a * w); return s
     def button(s, c, r=0.0056, col='#2b2723', mask=True):
-        d = np.linalg.norm(s.p - np.asarray(c, 'f4'), axis=-1); k = (d < r) & s.b.cov & mask; s.own_col(k, col, 0.42); s.add += (np.where(k, 0.0016 * np.sqrt(np.clip(1 - (d / r) ** 4, 0, 1)), 0)).astype('f4'); s.col *= (1 - 0.35 * np.exp(-((d - r * 1.05) / 0.0010) ** 2))[..., None] ** 1.0; return s
+        d = np.linalg.norm(s.p - np.asarray(c, 'f4'), axis=-1); k = (d < r) & s.b.cov & mask; q = s.pc * 100 + s.isl          # only on the outermost of the layers that lie there
+        if k.any(): k &= q == q[np.unravel_index(np.argmin(np.where(k, d, 9)), d.shape)]
+        k_ = q == q[k][0] if k.any() else k; s.own_col(k, col, 0.42); s.add += (np.where(k, 0.0016 * np.sqrt(np.clip(1 - (d / r) ** 4, 0, 1)), 0)).astype('f4'); s.col *= (1 - 0.35 * np.exp(-((d - r * 1.05) / 0.0010) ** 2) * k_)[..., None]; return s
     def print_(s, text, font, size, at, col, mask, turn=0.0, wear_=0.35):
         """lettering or a picture on the chest: at = (x, y) of its middle in metres, size = height of the letters"""
         px = 6; f = ImageFont.truetype(FONTS + font, 200) if isinstance(text, str) else None
         if f is not None:
             L = text.split('\n'); w = max(f.getbbox(l)[2] for l in L); h = 235 * len(L); im = Image.new('L', (w + 40, h + 60)); d = ImageDraw.Draw(im); [d.text(((w + 40 - f.getbbox(l)[2]) / 2, 10 + 235 * i), l, font=f, fill=255) for i, l in enumerate(L)]; I = np.asarray(im).astype('f4') / 255; mm = size / 150
         else: I = text; mm = size / I.shape[0]
-        x = (s.p[..., 0] - at[0]); y = (at[1] - s.p[..., 1]); u = x / mm + I.shape[1] / 2; v = y / mm + I.shape[0] / 2; ok = (u > 0) & (u < I.shape[1]) & (v > 0) & (v < I.shape[0]) & mask; q = np.where(ok, bil(I[..., None], np.clip(u, 0.5, I.shape[1] - 0.6), np.clip(v, 0.5, I.shape[0] - 0.6))[..., 0], 0); q = q * (1 - wear_ * sm(0.52, 0.72, noise(s.p, 260, 31, 3))); s.own_col(q > 0.5, col, 0.62); return s
-    def finish(s, tris=(4600, 1900, 620, 170), detail=1.0, ao=1.0, deg=17, **meta):
+        I = gaussian_filter(I, 0.45 * s.D / mm); x = (s.p[..., 0] - at[0]); y = (at[1] - s.p[..., 1]); u = x / mm + I.shape[1] / 2; v = y / mm + I.shape[0] / 2; ok = (u > 0) & (u < I.shape[1]) & (v > 0) & (v < I.shape[0]) & mask; q = np.where(ok, bil(I[..., None], np.clip(u, 0.5, I.shape[1] - 0.6), np.clip(v, 0.5, I.shape[0] - 0.6))[..., 0], 0); q = q * (1 - wear_ * sm(0.52, 0.72, noise(s.p, 260, 31, 3))); s.ro = np.where(q > 0.5, 0.62, s.ro); return s.soft_col(q, col)
+    def finish(s, tris=(4600, 1900, 620, 170), detail=1.0, ao=1.0, deg=17, cave=1.0, **meta):
         """sheets, levels and the file"""
         import hero as HE
-        b = s.b; gy, gx = np.gradient(gaussian_filter(s.add, 0.6)); gx = s.gx * detail + gx / s.D; gy = s.gy * detail + gy / s.D; l = np.sqrt(1 + gx ** 2 + gy ** 2); cav = np.clip(1 - 0.36 * np.clip(-s.hill, 0, 1.3) - 0.16 * np.clip(-s.hill1, 0, 1.3), 0.45, 1); A = np.dstack([srgb(np.clip(np.where(s.tint[..., None] > 0.5, s.col * REP, s.col), 0.0012, 1)), s.tint]); B = np.dstack([0.5 - 0.5 * gx / l, 0.5 - 0.5 * gy / l, cav, np.clip(s.ro, 0.05, 1)]); from scipy.ndimage import distance_transform_edt as edt; iy, ix = edt(~(s.own | b.cov), return_indices=True)[1]; s.A, s.Bm = np.clip(A[iy, ix], 0, 1), np.clip(B[iy, ix], 0, 1)
-        J = s.J; ns = s.Ns; pcs = J.tag // 100; key = np.round(J.P * 2e4).astype(np.int64); vp = np.zeros(len(J.P), int); vp[J.F.ravel()] = np.repeat(pcs, 3); _, first, inv = np.unique(np.column_stack([key, vp]), axis=0, return_index=True, return_inverse=True); inv = np.asarray(inv).ravel(); F = inv[J.F]; g = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); J = Mesh(J.P[first], F[g], J.T[g], J.U / Z2, J.W[first], J.tag[g]); J, (N,) = J.round(deg=deg, least=0.006, more=(ns[first],)); N = nz(N); w = 1 + 1.6 * border(J.F, len(J.P)); full = len(J.F); goals = [min(t, full) for t in tris]; kf = np.array([0.05 * FAB[p['fab']] for p in s.L]); sl = np.array([p.get('slot', s.slot) for p in s.L]); fr = min(s.D * Z2 / 4.0, 0.95); L = []; j_ = joints(s.sex); Js = ease(J, 0.030); top_ = s.slot != BOT
-        if top_: apart(Js, skinwall(s.sex), 0.0040, 1, where=lambda S: (S[:, 1] < j_['neck'][1] - 0.02) * 1.0, times=3)
-        for g, m, K in [('close', J.lods([goals[0]], w)[0], J)] + [(a_, b_, Js) for a_, b_ in zip(('play', 'mid', 'far'), (lambda q: q + [q[1].coarse(goals[3], w=w)])(Js.lods(goals[1:3], w)))]:
-            pc = m.tag // 100; S = []; tree, at, an = spread(Mesh(K.P, K.F, K.T, K.U, K.W, K.tag), 0.006)
+        b = s.b; gy, gx = np.gradient(gaussian_filter(s.add, 0.6)); gx = s.gx * detail + gx / s.D; gy = s.gy * detail + gy / s.D; l = np.sqrt(1 + gx ** 2 + gy ** 2); cav = np.clip(1 - 0.36 * cave * np.clip(-s.hill, 0, 1.3) - 0.16 * cave * np.clip(-s.hill1, 0, 1.3), 0.45, 1); col, ti = np.where(s.tint[..., None] > 0.5, s.col * REP, s.col), s.tint; o_, w_ = getattr(s, 'over', (0.0, np.zeros((Z2, Z2, 1), 'f4'))); A = np.dstack([srgb(np.clip(col * (1 - w_) + o_, 0.0012, 1)), ti * (1 - w_[..., 0])]); B = np.dstack([0.5 - 0.5 * gx / l, 0.5 - 0.5 * gy / l, cav, np.clip(s.ro, 0.05, 1)]); from scipy.ndimage import distance_transform_edt as edt; iy, ix = edt(~(s.own | b.cov), return_indices=True)[1]; s.A, s.Bm = np.clip(A[iy, ix], 0, 1), np.clip(B[iy, ix], 0, 1)
+        J = s.J; ns = s.Ns; pcs = J.tag // 100; key = np.round(J.P * 2e4).astype(np.int64); vp = np.zeros(len(J.P), int); vp[J.F.ravel()] = np.repeat(pcs, 3); _, first, inv = np.unique(np.column_stack([key, vp]), axis=0, return_index=True, return_inverse=True); inv = np.asarray(inv).ravel(); F = inv[J.F]; g = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); J = Mesh(J.P[first], F[g], J.T[g], J.U / Z2, J.W[first], J.tag[g]); J, (N,) = J.round(deg=deg, least=0.006, more=(ns[first],)); N = nz(N); w = 1 + 1.6 * border(J.F, len(J.P)); full = len(J.F); goals = [min(t, full) for t in tris]; kf = np.array([0.05 * FAB[p['fab']] for p in s.L]); sl = np.array([p.get('slot', s.slot) for p in s.L]); fr = min(s.D * Z2 / 4.0, 0.95); L = []; Js = J
+        tree, at, an = spread(Mesh(J.P, J.F, J.T, J.U, J.W, J.tag), 0.006); K = J
+        for g, m in zip(('close', 'play', 'mid', 'far'), (lambda q: q + [q[2].coarse(goals[3], w=w)])(J.lods(goals[:3], w))):
+            pc = m.tag // 100; S = []
             for i in np.unique(pc):
                 q = m.F[pc == i]; tq = m.T[pc == i]; k, ix = np.unique(np.column_stack([q.ravel(), tq.ravel()]), axis=0, return_inverse=True); v = k[:, 0]; Nq = fitted(Part(K.P, q), Part(K.P, K.F[K.tag // 100 == i], N)).nor; S.append(rows(K.P[v], Nq[v], J.U[k[:, 1]], sl[i] + fr, CLOTH + kf[i], J.W[v], np.asarray(ix).reshape(-1, 3)))
             if g != 'far': S += s.lining(K, N, m, sl + fr, kf, 0.042 if g != 'mid' else 0.030, tree, at, an)

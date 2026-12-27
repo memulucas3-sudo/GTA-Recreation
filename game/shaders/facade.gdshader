@@ -12,9 +12,11 @@ uniform vec4 tile[48];            // width m, height m, glass share, wall share
 uniform vec4 clad[16];            // size m, how readily paint flakes off, how strongly run-off shows, reflectance shift
 uniform sampler2D rooms : source_color, filter_linear_mipmap, repeat_disable;   // photographs of the 20 kinds of walk-in rooms (4 x 5, half their brightness); they stand in for the real ones from far away
 varying vec3 wp; varying vec3 wn; varying flat float layer; varying flat float seed; varying float hgt; varying vec2 wuv; varying flat float wl; varying vec3 col;
+varying float sunny; varying float f0_;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec3 nl = normalize(NORMAL); wn = normalize(MODEL_NORMAL_MATRIX * NORMAL); float c = floor(UV2.x + 0.5); wl = floor(c / 64.0); layer = c - wl * 64.0; seed = UV2.y; hgt = COLOR.a; col = COLOR.rgb * COLOR.rgb;
 	vec2 r = nl.xz * inversesqrt(max(dot(nl.xz, nl.xz), 1e-6)); wuv = vec2(dot(VERTEX.xz, vec2(r.y, -r.x)), -VERTEX.y);
+	sunny = cloud_light(wp.xz);
 }
 // a walk-in shop from across the street: where the line of sight meets the box behind this bay, then back onto the photograph of its room. n = its number
 vec3 room(vec2 uv, vec3 rd, vec2 sz, float n, float px, float swap) {
@@ -49,7 +51,7 @@ void fragment() {
 	wc = mix(wc, vec3(0.27, 0.225, 0.18) * (0.75 + 0.5 * G.a), fl * 0.85); alb = mix(alb, wc, wall);
 	float run = G.r * K.z * (0.22 + 0.78 * exp(-below * 0.28)); float soil = clamp(run * (0.45 + 0.75 * age) + max(G.g - 0.40, 0.0) * (0.35 + 0.55 * age) + exp(-metres * 1.5) * (0.22 + 0.55 * G.g), 0.0, 0.85);
 	alb *= mix(vec3(1.0), (1.0 - soil * vec3(0.62, 0.67, 0.73)) * (0.80 + 0.36 * gr) * (0.93 + 0.14 * G.a), solid); rough = mix(rough, 0.92, soil * 0.35 * solid);
-	vec4 L = street_light(wp.xz + nw.xz * 1.8); float sky = mix(mix(0.46, 1.0, L.a), 1.0, clamp(metres / 60.0, 0.0, 1.0)); vec3 n = normalize(N + (Rv * nm.x + Uv * nm.y) * 0.9);
+	vec4 L = street_light(wp.xz + nw.xz * 1.8); float sky = mix(mix(0.40, 1.0, L.a), 1.0, 1.0 - exp(-max(metres, 0.0) / 15.0)) * mix(0.80, 1.0, smoothstep(0.0, 1.8, metres)); vec3 n = normalize(N + (Rv * nm.x + Uv * nm.y) * 0.9);
 	vec3 em = vec3(0.0); vec2 id = floor(uv + vec2(0.0001)); float num = floor(seed) - 1.0; bool shop = layer > 21.5 && layer < 26.5 && num > -0.5 && num < 19.5; bool office = !shop && (layer > 25.5 && layer < 26.5 || layer > 3.5 && layer < 8.5 || layer > 17.5 && layer < 18.5 || layer > 19.5 && layer < 21.5); float r = h21(id + fract(seed) * 53.1 + floor(layer) * 1.7);
 	bool gold = layer > 41.5 && layer < 42.5; bool front = layer > 43.5 && (layer < 45.5 || layer > 46.5); float on = shop || front ? 1.0 : step(mix(0.58, 0.88, g_zen.w), r);       // fewer lit rooms after midnight
 	vec3 warm = mix(vec3(1.0, 0.68, 0.36), vec3(0.86, 0.94, 1.0), office ? step(0.35, h11(r * 91.0)) : step(0.80, h11(r * 91.0)));
@@ -74,8 +76,10 @@ void fragment() {
 		em += street_env(rv, wp, clamp(metres / 45.0, 0.0, 1.0), clamp(dist * 0.02, 0.0, 4.0)) * (coat + (0.92 - coat) * fr) * glass * (0.40 + 0.60 * (1.0 - 0.45 * G.g)) * mix(sky, 1.0, 0.5) * (gold ? vec3(1.0, 0.74, 0.36) : layer > 6.5 && layer < 7.5 ? vec3(1.0, 0.80, 0.60) : vec3(0.95, 1.0, 1.0));
 		alb = mix(alb, vec3(0.010, 0.013, 0.015), glass); rough = mix(rough, 0.10, glass); n = normalize(mix(n, normalize(N + (Rv * nm.x + Uv * nm.y) * 0.2), glass));
 	}
-	ALBEDO = alb; NORMAL = n; ROUGHNESS = mix(rough, rough * 0.72, g_wet * solid); SPECULAR = mix(0.32, 0.12, glass); METALLIC = 0.0; AO = cav * sky; AO_LIGHT_AFFECT = 0.25; RADIANCE = vec4(g_ah.rgb * sky * solid, 1.0);
+	ALBEDO = alb; NORMAL = n; ROUGHNESS = mix(rough, rough * 0.72, g_wet * solid); SPECULAR = mix(0.32, 0.12, glass); f0_ = mix(0.0164, 0.0023, glass); METALLIC = 0.0; AO = cav * sky; AO_LIGHT_AFFECT = 0.25; RADIANCE = vec4(g_ah.rgb * sky * solid, 1.0);
 	if (g_night > 0.01) { vec3 far_ = street_light(wp.xz + nw.xz * 5.5).rgb; vec3 l_ = max(L.rgb * smoothstep(9.0, 1.0, metres), far_ * exp(-max(metres - 6.0, 0.0) * 0.13)); em += alb * l_ * g_night * (0.34 + 0.70 * max(dot(n, normalize(N * 0.78 + Uv * 0.62)), 0.0)) * mix(0.70, 1.0, cav) * 1.15; }
 	if (num > 34.5) em += alb * flood_light(wp, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz) * (1.0 - glass);
 	EMISSION = em; DYN(alb)
 }
+#define F0 f0_
+#include "res://shaders/sunlight.gdshaderinc"

@@ -51,8 +51,9 @@ def sheet(seed=11):
     for i in range(4): put('long', i, hairs(128, 640, 58, r, tips=2 + i % 3, gather=0.42 + 0.08 * (i % 2), ln=(0.72, 1.0), start=0.05, wide=(0.8, 1.4), bend=0.05, deep=0.45))
     for i in range(2): put('longthin', i, hairs(128, 640, 13, r, tips=3, gather=0.40, ln=(0.60, 1.0), start=0.06, wide=(0.7, 1.15), bend=0.10, deep=0.7))
     put('curtain', 0, hairs(256, 640, 230, r, tips=9, gather=0.30, ln=(0.80, 1.0), start=0.02, wide=(0.9, 1.6), bend=0.02, edge=0.02, deep=0.30))
-    a = hairs(256, 384, 520, r, tips=1, gather=0.0, ln=(1.4, 1.6), start=0.0, wide=(0.9, 1.7), bend=0.012, edge=0.0, deep=0.35); a[..., 0] = np.where(a[..., 3] > 0.3, a[..., 0], 0.18); a[..., 3] = 1.0; put('coat', 0, a)
-    a = hairs(256, 128, 400, np.random.default_rng(77), tips=13, gather=0.16, ln=(0.52, 1.06), start=0.0, wide=(0.9, 1.7), bend=0.020, edge=0.0, deep=0.35); a[..., 0] = np.where(a[..., 3] > 0.3, a[..., 0], 0.18); a[..., 3] = np.maximum(a[..., 3], sm(0.44, 0.24, np.arange(128) / 128)[:, None]); put('hem', 0, a)          # the ends of a closed body of hair
+    hairs(256, 384, 520, r, tips=1, gather=0.0, ln=(1.4, 1.6), start=0.0, wide=(0.9, 1.7), bend=0.012, edge=0.0, deep=0.35)          # keeps the dice of the tiles below where they were
+    # the closed body of long hair and its ends are one picture: every hair of the last strip goes on where the strip above left it (rows 14 and 370 of the coat = row 14 of the hem)
+    a = hairs(320, 484, 640, np.random.default_rng(77), tips=36, gather=0.05, ln=(0.946, 1.014), start=0.0, wide=(0.9, 1.6), bend=0.012, edge=0.0, deep=0.35)[:, 32:288].copy(); a[..., 0] = np.where(a[..., 3] > 0.3, a[..., 0], 0.18); a[:384, :, 3] = 1.0; a[356:, :, 3] = np.maximum(a[356:, :, 3], sm(0.80, 0.66, np.arange(128) / 128)[:, None]); put('coat', 0, a[:384]); put('hem', 0, a[356:])
     for i in range(4): put('curl', i, hairs(128, 256, 74, r, tips=1 + (i == 3), gather=0.70, ln=(0.74, 1.0), start=0.0, wide=(0.8, 1.35), bend=0.05, edge=0.06, deep=0.40, core=True))
     for i in range(4): put('coil', i, tuft(128, 128, r))
     for i in range(2): put('wave', i, hairs(128, 384, 40, r, tips=3, gather=0.45, ln=(0.70, 1.0), start=0.08, wide=(0.8, 1.35), bend=0.16, deep=0.5))

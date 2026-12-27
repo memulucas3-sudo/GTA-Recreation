@@ -32,18 +32,22 @@ func mesh_of(n: String) -> PropKind:
 	if not kinds.has(n): kinds[n] = load("res://art/arms/%s.res" % n)
 	return kinds[n]
 func raw(n: String, l := 0) -> MeshInstance3D: var m := MeshInstance3D.new(); m.mesh = mesh_of(n).lods[mini(l, mesh_of(n).lods.size() - 1)]; return m
+## Where a gun sits in the fist, measured from the middle of the palm along its own axes (right, up, forward): the web of the thumb
+## against the back of the grip, the middle finger right under the trigger guard (tools/art/handpose.py closes the fingers round it)
+const SEAT := {"pistol": Vector3(0.003, 0.0275, 0.052), "revolver": Vector3(0.003, 0.0295, 0.058), "smg": Vector3(0.003, 0.0335, 0.053), "shotgun": Vector3(0.003, 0.0345, 0.054), "rifle": Vector3(0.003, 0.0355, 0.054), "marksman": Vector3(0.003, 0.0375, 0.068), "launcher": Vector3(0.003, 0.0335, 0.052), "bat": Vector3(0, 0, 0.014), "crowbar": Vector3(0, 0, 0.012), "wrench": Vector3(0, 0, 0.014), "grenade": Vector3(0, 0, 0.012), "molotov": Vector3(0, 0, 0.010)}
+func seat(n: String, b: Basis) -> Transform3D: return Transform3D(b, palm + b * SEAT.get(n, Vector3.ZERO))
 ## A weapon or object placed so that it sits in the right (or left) hand
 func model(n: String, side := "r") -> Node3D:
 	var o := Node3D.new(); var m := raw(n); o.add_child(m); var I: Dictionary = INFO.get(n, {}); var b := grip_fist if side == "r" else fist_l
 	if I.get("kind", "") in ["gun", "rocket"]: b = grip_tube if n == "launcher" else (grip_long if I.get("two", false) else grip_short)
-	o.transform = Transform3D(b, palm if side == "r" else palm_l); o.set_meta("gun", n); m.layers = 1 | 4; return o
-const LEFT := {"smg": [0.17, 0.0, true], "shotgun": [0.33, 0.012, false], "rifle": [0.29, 0.030, false], "marksman": [0.30, 0.022, false], "launcher": [0.25, 0.0, true]}
+	o.transform = seat(n, b) if side == "r" else Transform3D(b, palm_l); o.set_meta("gun", n); m.layers = 1 | 4; return o
+const LEFT := {"smg": [0.17, 0.0, true], "shotgun": [0.33, 0.043, false], "rifle": [0.29, 0.074, false], "marksman": [0.30, 0.054, false], "launcher": [0.25, 0.0, true]}
 ## Where the left wrist goes, relative to the right hand
 func left_grip(n: String) -> Transform3D:
-	var L: Array = LEFT[n]; var f := Vector3(-0.6, 0, 0.8).normalized() if L[2] else Vector3(-0.80, 0.30, 0.45).normalized(); var t := Vector3.UP if L[2] else Vector3(0.35, 0, 0.85); t = (t - f * f.dot(t)).normalized(); var q := Basis(t.cross(f), t, f) * fist_l.inverse(); return Transform3D(grip_long if n != "launcher" else grip_tube, palm) * Transform3D(q, Vector3(0, L[1] - (0.0 if L[2] else 0.022), L[0]) - q * palm_l)
+	var L: Array = LEFT[n]; var f := Vector3(-0.6, 0, 0.8).normalized() if L[2] else Vector3(-0.80, 0.30, 0.45).normalized(); var t := Vector3.UP if L[2] else Vector3(0.35, 0, 0.85); t = (t - f * f.dot(t)).normalized(); var q := Basis(t.cross(f), t, f) * fist_l.inverse(); return seat(n, grip_long if n != "launcher" else grip_tube) * Transform3D(q, Vector3(0, L[1] - (0.0 if L[2] else 0.022), L[0]) - q * palm_l)
 ## Puts a weapon into somebody's right hand; returns the node to free later
 func equip(r: Rig, n: String) -> Node3D:
-	var g := model(n); r.hold(g); var u := r.upper(); u.ik_on = LEFT.has(n)
+	var g := model(n); var b := r.hold(g); r.grips += 1; r.gripping = n; b.tree_exiting.connect(func(): if is_instance_valid(r): r.let_go()); var u := r.upper(); u.ik_on = LEFT.has(n)
 	if u.ik_on: u.grip = left_grip(n)
 	return g
 static func pose_of(n: String) -> String: return "tubep" if n == "launcher" else ("raimp" if INFO[n].get("two", false) else "aimp")

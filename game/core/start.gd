@@ -14,7 +14,11 @@ func _ready() -> void:
 		if not f.ends_with(".tres"): continue
 		var m := load("res://art/mat/" + f); keep.append(m); if m is Material: (m as Material).get_rid()
 		await get_tree().process_frame
+	if Boot.on: Boot.on.line = "Rehearsing the cast"
+	await get_tree().process_frame
+	Moves.setup()
 	var L: PackedStringArray = ["res://world/graph.res", "res://world/far.res", "res://main.tscn"]
+	for f: String in ["res://world/county.res", "res://world/occ.res"]: if ResourceLoader.exists(f): L.append(f)
 	for d in DIRS: for f in ResourceLoader.list_directory(d): if f.ends_with(".res") or f.ends_with(".tres"): L.append(d + "/" + f)
 	var wait_ := {}; var i := 0; var ok := 0; var n := L.size(); var last := Time.get_ticks_usec()
 	while ok < n:
@@ -32,6 +36,6 @@ func _ready() -> void:
 			OS.delay_usec(300)
 		if Time.get_ticks_usec() - last < 11000 and wait_.size() < 2 and i < n: continue
 		last = Time.get_ticks_usec()
-		if Boot.on: Boot.on.line = "Unpacking Port Maren"; Boot.on.want = 0.18 + 0.37 * ok / n
+		if Boot.on: Boot.on.line = "Unpacking the county"; Boot.on.want = 0.18 + 0.37 * ok / n
 		await get_tree().process_frame
 	Store.kept = keep; get_tree().change_scene_to_file("res://main.tscn")

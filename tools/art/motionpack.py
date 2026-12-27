@@ -212,15 +212,78 @@ def stances(c, name, tags, cost=0.0):
         for q in 'lr': h = Q[:, BI['thigh_' + q]] - A0[q]; rise = min(rise, float((np.sqrt((0.9925 * L_) ** 2 - h[:, 0] ** 2 - h[:, 2] ** 2) - h[:, 1]).min()))
         d.P[:, 1] += rise; legs_to(d, A0); e = clip30(f'{name}{i}', d, True, tags, flags=MATCHF | MIRF | STANDF, cost=cost); r.append(e)
     return r
+# ------------------------------------------------------------------ people in conversation: a body that really stands and listens, arms of somebody telling a story
+ARMB = {q: [BI[f'{b}_{q}'] for b in ('clav', 'uarm', 'farm', 'hand', 'thumb', 'index1', 'index2', 'grip1', 'grip2')] for q in 'lr'}
+SPINE_ = [BI[k] for k in ('spine1', 'spine2', 'spine3')]; HEAD_ = [BI['neck'], BI['head']]; SWAP = [BI[n[:-2] + ('_r' if n.endswith('_l') else '_l')] if n[-2:] in ('_l', '_r') else i for i, n in enumerate(NAMES)]
+s01 = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
+def other_side(L): M_ = np.diag([-1.0, 1, 1]); return M_ @ L[:, SWAP] @ M_
+def ring_(T, parts, fade):
+    """pieces of movement one after the other, each overlapping the next, the last one the first: goes round without a seam"""
+    A = np.zeros((T,) + parts[0].shape[1:]); done = np.zeros(T, bool); p = 0
+    for L in parts:
+        n = len(L); k = np.arange(n)
+        for a, b, up in ((0, n - fade, True), (n - fade, n, False)):
+            j = k[a:b]; ix = (p + j) % T; old = done[ix]; w = s01(0, 1, j / fade) if up else s01(0, 1, (n - 1 - j) / fade); A[ix[~old]] = L[j[~old]]
+            if old.any(): A[ix[old]] = blend(A[ix[old]], L[j[old]], w[old][:, None])
+            done[ix] = True
+        p += n - fade
+    return A
+def chat(t):
+    """name, (standing take, from), gestures [(take, from, to, mirrored)], how much of them, further wishes"""
+    name, (bn, b0), seg, amp, o = t
+    try:
+        fade = 26; parts, hts = [], []
+        for n, a, b, mir in seg:
+            c, _ = take(n, a, b); L = c.local(); Q = c.joints(); h = np.stack([Q[:, BI['hand_' + q], 1] - Q[:, BI['uarm_' + q], 1] for q in 'lr'], 1)
+            if mir: L, h = other_side(L), h[:, ::-1]
+            m = mean_rot_all(L); d = np.swapaxes(np.broadcast_to(m, L.shape), 2, 3) @ L          # trunk and head: only what belongs to the gesture, not the walking
+            for i in SPINE_ + HEAD_: v = Rot.from_matrix(d[:, i]).as_rotvec(); L[:, i] = Rot.from_rotvec(gfe(v, 20 if i in SPINE_ else 5) * (0.6 if i in SPINE_ else 0.55)).as_matrix()
+            parts.append(L); hts.append(h)
+        T = sum(len(L) - fade for L in parts) if parts else int(o['secs'] * 60); F = 60; B, _ = take(bn, b0, b0 + (T + F + 8) / 60)
+        if B.T < T + F: raise ValueError('standing take too short: %d of %d' % (B.T, T + F))
+        Q = B.joints(); y = B.yaw(); f = Q[:, [BI['foot_l'], BI['foot_r']]]; B.turn(-float(np.median(y))); Q = B.joints(); f = Q[:, [BI['foot_l'], BI['foot_r']]]; A = np.median(f, 0); wide = np.linalg.norm((A[0] - A[1])[[0, 2]]); k = min(1.0, 0.27 / wide); mid = A.mean(0)
+        L, P = B.local(), B.P.copy(); w = s01(0, 1, np.arange(F) / F); L[:F] = blend(L[T:T + F], L[:F], w[:, None]); P[:F] = P[T:T + F] * (1 - w[:, None]) + P[:F] * w[:, None]; L, P = L[:T], P[:T]
+        for i in SPINE_ + [0] + HEAD_: L[:, i] = blend(np.broadcast_to(mean_rot_all(L[:, i][:, None])[0], L[:, i].shape), L[:, i], o.get('calm', 0.8))
+        hb = np.stack([Q[:, BI['hand_' + q], 1] - Q[:, BI['uarm_' + q], 1] for q in 'lr'], 1)[:B.T]; rest = L.copy()
+        for q, i in (('l', 0), ('r', 1)):                                                      # hanging arms of the one who stands
+            low = hb[:T, i] < -0.49; m = mean_rot_all(L[low]) if low.sum() > 20 else mean_rot_all(L)
+            wl = gfe(low.astype(float), 10)
+            for b in ARMB[q]: rest[:, b] = blend(np.broadcast_to(m[b], L[:, b].shape), L[:, b], wl * 0.8)
+        if o.get('arms'):                                                                      # a pose of the arms from elsewhere (folded, on the hips)
+            import m2m
+            mocap.FPS = 30; g = m2m.load(o['arms']); mocap.FPS = 60; gl = mean_rot_all(g.local())
+            for b in ARMB['l'] + ARMB['r']: rest[:, b] = np.broadcast_to(gl[b], rest[:, b].shape) @ (np.swapaxes(np.broadcast_to(mean_rot_all(rest[:, b][:, None])[0], rest[:, b].shape), 1, 2) @ rest[:, b])
+        for b in ARMB['l'] + ARMB['r']: L[:, b] = rest[:, b]
+        if parts:
+            G = ring_(T, parts, fade); H_ = ring_(T, [np.repeat(np.eye(3)[None, None], len(h), 0) for h in hts], fade); h = np.zeros((T, 2)); W_ = np.zeros(T); p = 0
+            for q in hts: n = len(q); ix = (p + np.arange(n)) % T; u = np.minimum(s01(0, 1, np.arange(n) / fade), s01(0, 1, (n - 1 - np.arange(n)) / fade)) + 1e-3; np.add.at(h, ix, q * u[:, None]); np.add.at(W_, ix, u); p += n - fade
+            h /= W_[:, None]
+            for q, i in (('l', 0), ('r', 1)):
+                g = np.tile(s01(-0.50, -0.41, h[:, i]), 3); g = gfe(g, 9)[T:2 * T] * amp
+                for b in ARMB[q]: L[:, b] = blend(L[:, b], G[:, b], g)
+            for b in SPINE_ + HEAD_: L[:, b] = L[:, b] @ blend(np.broadcast_to(np.eye(3), G[:, b].shape), G[:, b], np.full(T, 1.0))
+        if o.get('lean'): L[:, SPINE_[1]] = rx(o['lean']) @ L[:, SPINE_[1]]
+        g_ = Clip.of(L, P).G; hd, nk, ch = BI['head'], BI['neck'], SPINE_[2]; m = mean_rot_all(g_[:, hd][:, None])[0]; I_ = np.broadcast_to(np.eye(3), (T, 3, 3)); H2 = blend(I_, m.T @ g_[:, hd], np.full(T, 0.7)); N2 = blend(g_[:, ch], H2, np.full(T, 0.55)); L[:, nk] = np.swapaxes(g_[:, ch], 1, 2) @ N2; L[:, hd] = np.swapaxes(N2, 1, 2) @ H2          # the head upright, looking ahead
+        P[:, [0, 2]] = (P[:, [0, 2]] - mid[[0, 2]]) * [k, 1]; P[:, 0] = np.mean(P[:, 0]) * 0.5 + (P[:, 0] - np.mean(P[:, 0])) * o.get('sway', 1.0); A[:, [0, 2]] = (A[:, [0, 2]] - mid[[0, 2]]) * [k, 1]; c = Clip.of(L, P); A0 = {'l': np.tile(A[0], (T, 1)), 'r': np.tile(A[1], (T, 1))}; Q = c.joints(); L_ = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); drop = np.zeros(T)
+        for q in 'lr': u = Q[:, BI['thigh_' + q]] - A0[q]; drop = np.maximum(drop, u[:, 1] - np.sqrt(np.maximum((0.995 * L_) ** 2 - u[:, 0] ** 2 - u[:, 2] ** 2, 0)))
+        c.P[:, 1] -= gfe(np.tile(drop, 3), 6)[T:2 * T]; legs_to(c, A0); c = Clip(c.G[::2].copy(), c.P[::2].copy()); return clip30(name, c, True), None
+    except Exception: import traceback; return None, name + ' ' + traceback.format_exc()[-500:]
+CHATS = [('talk', ('18_08', 2.6), [('138_13', 0.0, 3.6, False), ('138_42', 0.0, 3.5, False), ('138_46', 0.0, 2.6, True)], 0.95, {}),
+         ('talk_b', ('113_21', 0.2), [('138_33', 0.0, 6.4, False), ('138_46', 0.0, 2.6, False)], 0.95, dict(sway=0.6)),
+         ('talk_c', ('111_28', 5.0), [('138_27', 0.0, 7.0, False), ('138_49', 0.0, 2.4, True)], 0.95, dict(sway=0.7)),
+         ('talk_d', ('18_08', 4.0), [('138_14', 1.3, 3.5, False), ('138_16', 0.0, 2.4, False), ('138_41', 0.0, 2.5, True), ('138_13', 0.0, 3.6, True)], 1.0, {}),
+         ('talk_e', ('111_28', 5.6), [('138_39', 0.0, 2.1, False), ('138_54', 1.5, 4.2, False), ('138_18', 0.0, 2.5, True), ('138_39', 2.8, 4.8, True)], 1.0, dict(sway=0.7)),
+         ('talk_x', ('113_21', 0.6), [('18_11', 2.0, 6.0, False), ('19_11', 3.0, 7.0, False)], 1.0, dict(lean=5, sway=0.4)),
+         ('hear', ('18_08', 2.6), [], 1.0, dict(secs=7.6)), ('hear_b', ('113_21', 0.2), [], 1.0, dict(secs=9.2, arms='idle-foldarms', sway=0.6)), ('hear_c', ('111_28', 5.0), [], 1.0, dict(secs=9.2, sway=0.8)), ('hear_d', ('77_02', 0.2), [], 1.0, dict(secs=6.4, sway=0.7))]
 if __name__ == '__main__' and '--men' in sys.argv:
     import m2m
     T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
     with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1); Hr = p.map(job_m, HAND, chunksize=4)
-    with Pool(4) as p: Jr = p.map(hop, HOPS, chunksize=1) + p.map(climb, CLIMBS, chunksize=1)
-    for e, x in Rr + Hr + Jr:
+    with Pool(4) as p: Jr = p.map(hop, HOPS, chunksize=1) + p.map(climb, CLIMBS, chunksize=1); Cr = p.map(chat, CHATS, chunksize=1)
+    for e, x in Rr + Hr + Jr + Cr:
         if x: print(x[-300:])
     HC = [{**e, 'name': 'm_' + e['name']} for e, x in Hr if e]
-    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; k = m2m.load('crouch-idle'); k.ground(3); write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL | DRUNK | GUT, -0.2) + ducked(k, 'duck', CROUCH) + HC + [e for e, x in Jr if e] + old_clips(), OUT)
+    mocap.FPS = 30; c = m2m.load('idle-subtle'); c.ground(3); E_ = [e if e['tags'] & RUN else slim(e) for e, x in Rr if e]; k = m2m.load('crouch-idle'); k.ground(3); write(E_ + quicker(E_) + stances(c, 'stand', MEN | OLD | HURT | SIDE | CASUAL | DRUNK | GUT, -0.2) + ducked(k, 'duck', CROUCH) + HC + [e for e, x in Jr + Cr if e] + [e for e in old_clips() if e['name'] not in {e_['name'] for e_, x in Cr if e_}], OUT)
 if __name__ == '__main__' and '--test' in sys.argv:
     k = sys.argv.index('--test'); MM = [x[2:] for x in sys.argv[k + 1:] if x.startswith('m:')]; T_ = [(x.split('@')[0], *(map(float, x.split('@')[1].split('-')) if '@' in x else (0, None)), MEN, MATCHF | MIRF) for x in sys.argv[k + 1:] if not x.startswith('m:')]
     subs = sorted({t[0].split('_')[0] for t in T_})

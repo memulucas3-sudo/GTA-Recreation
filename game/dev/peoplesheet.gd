@@ -32,6 +32,8 @@ func _ready() -> void:
 					var ez := z.split("="); var n := mi.find_blend_shape_by_name(ez[0])
 					if ez[0] == "gx": mi.set_instance_shader_parameter("i_gaze", Vector4(float(ez[1]), 0.0, 0, 0))
 					elif ez[0] == "gy": mi.set_instance_shader_parameter("i_gaze", Vector4(0.0, float(ez[1]), 0, 0))
+					elif ez[0] == "jaw":                 # 0 ... 1 as in RigMod: the mouth of a talking person
+						Rig.setup(); var fem := M.get_aabb().end.y < 1.76 and ("_f" in q[0] or "head_f" in q[0] or "abena" in q[0] or "wren" in q[0] or "haran" in q[0] or "nadia" in q[0] or "mama" in q[0]); var sk := Rig.skeleton(fem); mi.add_child(sk); mi.skin = Rig.skin(fem); mi.skeleton = mi.get_path_to(sk); sk.set_bone_pose_rotation(6, Quaternion(Vector3.RIGHT, float(ez[1]) * 0.30) * sk.get_bone_rest(6).basis.get_rotation_quaternion())
 					elif n >= 0: mi.set_blend_shape_value(n, float(ez[1]))
 			var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var smt := StandardMaterial3D.new(); smt.albedo_color = Color(0.27, 0.27, 0.27); fl.material_override = smt; fl.position = o; add_child(fl)
 			var vc := SubViewportContainer.new(); vc.position = Vector2((i % cols) * W.x / cols, (i / cols) * W.y / rows); vc.size = Vector2(W.x / cols, W.y / rows); vc.stretch = true; cl.add_child(vc); var vp := SubViewport.new(); vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vc.add_child(vp); var cam := Camera3D.new(); vp.add_child(cam); var top := M.get_aabb().end.y

@@ -11,15 +11,55 @@ def rat(o, keep=0.4, chroma=0.8, amp=1.0, s=0.14): return P.ratio(P.even(o['alb'
 def lin(h): return to_lin(np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]))
 def tone(alb, col, k=1.0): m = alb.mean((0, 1)); return alb * ((1 - k) + k * lin(col) / m)
 def out(i, alb, nor, ro, ao, h): P.save(O, i, alb, h, nor, ro, ao); print('ground', i, np.round(to_srgb(alb.mean((0, 1))) * 255).astype(int), flush=True)
+TK = '/opt/src/ph/tex2k'
+def fine(n, res=R, metres=5.0, rot=0, seed=1):
+    """A photograph at its real size on a tile of `metres`, without a seam: the photo is laid out several times, each time from another place and turned, and the pieces run into each other along a wavy border."""
+    q = P._info[n]['dimensions'][0] / 1000.0; s = int(round(res * q / metres)); D0 = P.D; o = {}
+    im = {m: Image.open(f'{TK}/{n}_{m}.jpg') for m in ('diff', 'nor', 'rough', 'ao', 'disp')}
+    for m, mode in (('diff', 'RGB'), ('nor', 'RGB'), ('rough', 'L'), ('ao', 'L'), ('disp', 'L')): a = np.asarray(im[m].convert(mode)).astype('f4') / 255; a = to_lin(a) if m == 'diff' else a; o[m] = P._rs(a, s)
+    r = np.random.default_rng(seed); g = np.arange(res); X, Y = np.meshgrid(g, g); w = [blur(r.standard_normal((res, res)), res * 0.045) for _ in range(5)]; w = np.stack([v / v.std() for v in w]); w = np.exp(w * 11.0 - (w * 11.0).max(0)); w /= w.sum(0); out_ = {}
+    pl = [(int(r.integers(s)), int(r.integers(s)), int(r.integers(4))) for _ in w]
+    per = res / max(1, round(res / s)) / s          # the photo repeats a whole number of times across the tile, so that it closes on itself
+    for m, a in o.items():
+        t = 0
+        for k, (dx, dy, q_) in enumerate(pl):
+            b = np.rot90(a, q_).copy()
+            if m == 'nor':
+                for _ in range(q_ % 4): x, y = b[..., 0].copy(), b[..., 1].copy(); b[..., 0], b[..., 1] = 1 - y, x
+            u = ((X / per + dx) % s).astype(int) % s; v = ((Y / per + dy) % s).astype(int) % s; c = b[v, u]; t = t + c * (w[k] if c.ndim == 2 else w[k][..., None])
+        out_[m] = t
+    n_ = out_['nor'] * 2 - 1; n_[..., 2] = np.maximum(n_[..., 2], 0.2); return dict(alb=out_['diff'], nor=n_ / np.linalg.norm(n_, axis=-1, keepdims=True), ro=out_['rough'], ao=out_['ao'], h=(lambda h: np.clip((h - np.percentile(h, 1)) / max(np.percentile(h, 99) - np.percentile(h, 1), 1e-4), 0, 1))(out_['disp']))
+def noise(seed, s): g = blur(np.random.default_rng(seed).standard_normal((R, R)), R * s); return g / g.std()
+def grit(c, keep, chroma, amp): return np.clip(rat(c, keep, chroma, amp, 0.10) / 0.4, 0.30, 2.6)          # around 1
 def asphalt(i, col, k2):
-    o = old(i); c = P.load('clean_asphalt', R, 2); a = P.load('asphalt_02', R, 2); g = P.load('worn_asphalt', R, 2); f = rat(c, 0.3, 0.6, 1.7) * (1 + (rat(g, 0.2, 0.6, 1.0) - 1) * 0.30); crk = np.clip(rat(a, 0.3, 0.5, 1.0) @ LUM, 0.25, 1.4)[..., None]
-    q = o['alb'] / o['alb'].mean((0, 1)); alb = tone(q * f * (1 + (crk - 1) * k2), col); out(i, alb, lay(lay(o['nor'], c['nor'], 1.0), a['nor'], 0.7 * k2), 0.5 * o['ro'] + 0.5 * c['ro'] - 0.02, o['ao'] * (0.6 + 0.4 * a['ao']), np.clip(0.6 * o['h'] + 0.4 * a['h'], 0, 1))
+    """0 = a sound road surface, 1 = an old one: greyer, stones laid bare. No cracks here, they would come back every five metres: cracks and patches are marks of their own (marks.py)."""
+    a = fine('asphalt_pit_lane', seed=3 + i); b = fine('asphalt_07' if not i else 'asphalt_04', seed=13 + i); t = np.clip(0.5 + 0.55 * noise(5 + i, 0.035) + (0.05 if i else -0.15), 0, 1)[..., None]; top = lambda q, n: (lambda g: np.clip((g - blur(g, 10)) / (g - blur(g, 10)).std(), -2.6, 3.0))((q[n] @ LUM) if n == 'alb' else q[n])
+    # the stones themselves: light ones, dark binder between them; the photograph's own colour differences and its relief decide which is which
+    s_ = top(a, 'alb') * (1 - t[..., 0]) + top(b, 'alb') * t[..., 0]; g_ = top(a, 'h') * (1 - t[..., 0]) + top(b, 'h') * t[..., 0]; r = np.random.default_rng(70 + i); peb = blur(r.standard_normal((R, R)), 0.75); peb /= peb.std(); f = 1 + (0.140 if i else 0.105) * s_ + (0.030 if i else 0.020) * g_ + (0.105 if i else 0.080) * np.clip(peb, -1.6, 3.0)
+    f = f * (1 + 0.028 * noise(25 + i, 0.09) + 0.030 * noise(35 + i, 0.022)); f = np.clip(f, 0.45, 1.95); hue = 1 + np.array([0.030, 0.004, -0.045]) * (0.32 * np.clip(peb, -2, 2) + 0.30 * noise(45 + i, 0.02))[..., None]; alb = tone(f[..., None] * hue, col)
+    t = t[..., 0]; nor = a['nor'] * (1 - t[..., None]) + b['nor'] * t[..., None]; nor /= np.linalg.norm(nor, axis=-1, keepdims=True); gy, gx = np.gradient(blur(peb, 0.5)); nor = lay(nor, np.dstack([-gx, gy, np.ones_like(gx)]) / np.sqrt(1 + gx * gx + gy * gy)[..., None], 0.20 if i else 0.14)
+    ro = np.clip(0.86 - 0.035 * np.clip(peb, -1, 2) + 0.03 * noise(55 + i, 0.05), 0.55, 0.97); ao = np.clip(0.86 + 0.07 * np.clip(peb, -1.5, 1.5) + 0.03 * g_, 0.5, 1); h = np.clip(0.42 + 0.06 * g_ + 0.05 * peb + 0.14 * noise(65 + i, 0.07), 0, 1); m = alb @ LUM; print('  spread', round(float(m.std() / m.mean()), 3), 'mean', round(float(m.mean()), 4)); out(i, alb, P.tilt(nor, 1.5 if i else 1.2), ro, ao, h)
+def slabs(i, ph, col, n, size, joint=0.008, var=0.07, seed=5, gum=0, res='tex', chroma=0.35, amp=1.0, nk=1.0, cols=None):
+    """Paving of n x n slabs on a tile of `size` metres: every slab is cut from another place of the photograph, turned, a shade lighter or darker, its edges rounded, the joints full of dirt."""
+    p = {m: Image.open(f'/opt/src/ph/{res}/{ph}_{m}.jpg') for m in ('diff', 'nor', 'rough')}; q = P._info[ph]['dimensions'][0] / 1000.0; s_ = int(round(R * q / size)); A = to_lin(P._rs(np.asarray(p['diff'].convert('RGB')).astype('f4') / 255, s_)); A = P.even(A, 0.42, 0.12); A = np.clip(P.ratio(A, chroma, amp, 1.0), 0.45, 1.7)
+    Nn = P._rs(np.asarray(p['nor'].convert('RGB')).astype('f4') / 255, s_) * 2 - 1; Ro = P._rs(np.asarray(p['rough'].convert('L')).astype('f4') / 255, s_); r = np.random.default_rng(seed); w = R // n; alb = np.zeros((R, R, 3)); nor = np.zeros((R, R, 3)); ro = np.zeros((R, R)); lev = np.zeros((R, R))
+    for y in range(n):
+        for x in range(n):
+            k = int(r.integers(4)); dx, dy = r.integers(0, max(1, s_ - w), 2) if s_ > w else (0, 0); ix, iy = (np.arange(w) + dx) % s_, (np.arange(w) + dy) % s_; a, m, o = [np.rot90(v[np.ix_(iy, ix)], k) for v in (A, Nn, Ro)]; m = m.copy()
+            for _ in range(k): u, v = m[..., 0].copy(), m[..., 1].copy(); m[..., 0], m[..., 1] = -v, u
+            sl = np.s_[y * w:(y + 1) * w, x * w:(x + 1) * w]; f = 1 + var * r.normal(); f = f * (0.80 if r.random() < 0.07 else 1.0); alb[sl] = a * f * (1 + np.array([0.016, 0.0, -0.020]) * r.normal()); tx, ty = r.normal(0, 0.012, 2); m[..., 0] += tx; m[..., 1] += ty; nor[sl] = m; ro[sl] = o; lev[sl] = r.random()
+    g = (np.arange(R) + 0.5) / R * size; e = size / n; wob = 0.0022 * noise(seed + 1, 0.006); d1 = lambda t: np.abs((t + e / 2) % e - e / 2); X, Y = np.meshgrid(g, g); D = np.minimum(d1(X + wob), d1(Y + wob)); sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); jo = 1 - sm(joint * 0.40, joint * 1.05, D); near = np.exp(-(D / 0.045) ** 2)
+    alb = alb * (1 - 0.10 * near * (0.6 + 0.4 * np.clip(noise(seed + 2, 0.02), -1, 1)))[..., None]; alb = alb * (1 + 0.035 * noise(seed + 3, 0.05) + 0.02 * noise(seed + 4, 0.16))[..., None]
+    for _ in range(gum):          # trodden-in chewing gum
+        cx, cy, rr = *r.uniform(0, size, 2), r.uniform(0.010, 0.022); dx, dy = (np.abs(X - cx) + size / 2) % size - size / 2, (np.abs(Y - cy) + size / 2) % size - size / 2; b = sm(rr * 1.15, rr * 0.8, np.hypot(dx, dy * r.uniform(0.75, 1.3)) + 0.003 * noise(seed + 6, 0.004)); alb = alb * (1 - b * r.uniform(0.18, 0.42))[..., None]
+    dirt = np.array([0.52, 0.48, 0.40]) * (1 + 0.25 * noise(seed + 7, 0.004))[..., None]; alb = alb * (1 - jo[..., None]) + dirt * jo[..., None]; h = np.clip(0.70 + 0.12 * (lev - 0.5) - 0.55 * jo - 0.10 * near + 0.05 * noise(seed + 8, 0.03), 0, 1); hh = blur(-sm(0, 1, jo) * 1.0, 0.8); gy, gx = np.gradient(hh); nor = P.tilt(nor / np.linalg.norm(nor, axis=-1, keepdims=True), nk); nor = lay(nor, np.dstack([-gx, gy, np.ones_like(gx)]) / np.sqrt(1 + gx * gx + gy * gy)[..., None], 0.9)
+    out(i, tone(alb, col), nor, np.clip(0.35 * ro + 0.52 + 0.08 * jo, 0.45, 0.97), 1 - 0.45 * jo - 0.10 * near, h)
 def over(i, ph, col, reps=1, keep=0.4, chroma=0.5, amp=1.0, nk=0.9, mixin=1.0, rot=0, ok=1.0):
     """Own layout x photographed matter."""
     o = old(i); p = P.load(ph, R, reps, rot); q = (o['alb'] / o['alb'].mean((0, 1))) ** ok; alb = tone(q * (1 + (rat(p, keep, chroma, amp) - 1) * mixin), col); out(i, alb, lay(o['nor'], p['nor'], nk), 0.4 * o['ro'] + 0.6 * p['ro'], o['ao'] * (0.5 + 0.5 * p['ao']), np.clip(0.7 * o['h'] + 0.3 * p['h'], 0, 1))
 def pure(i, ph, col, reps=1, keep=0.45, chroma=0.8, amp=1.0, nk=1.1, rot=0, k=1.0):
     p = P.load(ph, R, reps, rot); alb = tone(rat(p, keep, chroma, amp) * p['alb'].mean((0, 1)), col, k); out(i, alb, P.tilt(p['nor'], nk), p['ro'], p['ao'], p['h'])
-JOB = {0: lambda: asphalt(0, '#4a4947', 0.25), 1: lambda: asphalt(1, '#504e4a', 0.8), 2: lambda: over(2, 'dirty_concrete', '#8a857b', 2, 0.45, 0.4, 0.75, 1.0), 3: lambda: over(3, 'concrete_floor_worn_001', '#837e74', 2, 0.6, 0.6, 1.3, 1.1),
+JOB = {0: lambda: asphalt(0, '#5b5957', 0.25), 1: lambda: asphalt(1, '#69655e', 0.8), 2: lambda: slabs(2, 'concrete_floor_worn_001', '#87837a', 4, 6.0, 0.008, 0.055, 5, 46, amp=1.15), 3: lambda: slabs(3, 'hangar_concrete_floor', '#807b72', 2, 6.0, 0.011, 0.030, 9, 0, amp=0.9),
        4: lambda: pure(4, 'herringbone_brick_03', '#75574c', 1, 0.6, 0.85, 1.1), 5: lambda: pure(5, 'cobblestone_05', '#6d6960', 1, 0.5, 0.75, 1.0, 1.0), 6: lambda: grass(), 7: lambda: over(7, 'withered_grass', '#7d7352', 1, 0.5, 0.7, 0.8, 0.8, ok=0.55),
        8: lambda: over(8, 'dirt', '#6d5b47', 2, 0.5, 0.9, 1.3, 1.2, ok=0.7), 9: lambda: over(9, 'sand_01', '#b8a67f', 2, 0.45, 0.5, 0.75, 0.8), 10: lambda: rock(), 11: lambda: over(11, 'asphalt_02', '#5b5751', 2, 0.35, 0.4, 0.8, 0.8),
        12: lambda: pure(12, 'old_planks_02', '#7e7264', 2, 0.55, 0.7, 1.05, 1.0, 1), 13: lambda: over(13, 'dirt', '#6a5842', 2, 0.5, 0.8, 1.3, 1.0), 14: lambda: over(14, 'sandstone_blocks_04', '#958c7d', 1, 0.6, 0.5, 1.3, 1.0), 15: lambda: over(15, 'granite_tile_04', '#7d7a75', 1, 0.35, 0.4, 0.8, 0.7)}

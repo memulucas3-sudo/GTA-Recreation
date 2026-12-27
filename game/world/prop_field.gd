@@ -6,7 +6,7 @@ var world: CityWorld; var kinds := {}; var q := 1.0; var col_r := 46.0; var tree
 var bodies := {}; var rid_id := {}; var hurt := {}; var gone := {}; var loose: Array[LooseProp] = []; var max_loose := 28
 var _task := -1; var _t := 0.0; var _f := Vector3.ZERO; var _snap := []; var _out := {}; var _col := PackedInt64Array(); var _dirty := false
 class Kind:
-	var name: String; var res: PropKind; var meta: Dictionary; var mm: Array = [null, null, null]; var cur: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]; var d0 := 18.0; var d1 := 45.0; var d2 := 100.0; var solid := false; var tree := false; var soft := false; var shadow := 1; var shapes := {}
+	var name: String; var res: PropKind; var meta: Dictionary; var mm: Array = [null, null, null]; var sh: MultiMeshInstance3D = null; var cur: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]; var d0 := 18.0; var d1 := 45.0; var d2 := 100.0; var solid := false; var tree := false; var soft := false; var shadow := 1; var shapes := {}
 func setup() -> void:
 	for f in ResourceLoader.list_directory("res://art/props/"):
 		if not f.ends_with(".res"): continue
@@ -90,10 +90,14 @@ func _apply() -> void:
 			K.cur[l] = a.duplicate(); var c := a.size() / 16
 			if K.mm[l] == null: K.mm[l] = _make(K, l)
 			var mi: MultiMeshInstance3D = K.mm[l]; mi.visible = c > 0
+			if l == 0 and K.tree and K.sh == null: K.sh = _make(K, 1); K.sh.name = K.name + "_shade"; K.sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF          # near trees throw the shadow of their lighter model
+			if l == 0 and K.sh: K.sh.visible = c > 0
 			if c == 0: continue
 			var mm := mi.multimesh; var cap := maxi(nearest_po2(c), 8)
 			if mm.instance_count < cap or mm.instance_count > cap * 4: mm.instance_count = cap
 			a.resize(mm.instance_count * 16); mm.buffer = a; mm.visible_instance_count = c; mm.custom_aabb = AABB(_f - Vector3(260, 90, 260), Vector3(520, 220, 520))
+			if l == 0 and K.sh: var sm := K.sh.multimesh; if sm.instance_count != mm.instance_count: sm.instance_count = mm.instance_count
+			if l == 0 and K.sh: K.sh.multimesh.buffer = a; K.sh.multimesh.visible_instance_count = c; K.sh.multimesh.custom_aabb = mm.custom_aabb
 	_bodies()
 func _make(K: Kind, l: int) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = K.res.lods[l]; var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.name = "%s_%d" % [K.name, l]; mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

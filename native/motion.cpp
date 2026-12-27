@@ -146,7 +146,7 @@ struct Actor {
 	Q off[NB]; V3 offw[NB], hoff, hoffv; Q base[NB], prev[NB]; V3 hip, phip; f32 pdt;
 	V3 body, bv; f32 byaw; f32 ax, az, ayaw, rvx, rvz, rvy;                                          // body, figure, left-over path speed
 	f32 svx, svz, sax, saz, syaw, sw, gx, gz, gyaw, hm, ht, pgx, pgz; f32 timer, hold; u32 mask; f32 lastcost; i32 hops; u32 dice; f32 linger, sty; f32 rate, rest, cvx, cvz;
-	Up up; f32 par[MO_PARAMS]; bool gz_on; V3 gzp; f32 gx_, gy_, gvx, gvy; f32 grip[12]; f32 ik; V3 jo, jv, jh, jw; f32 kick, kicku, jaw, slump, lean, twist;
+	Up up; f32 par[MO_PARAMS]; bool gz_on; Q fin[2][15]; f32 tw[4], ext[28 * 4]; bool fin_on; V3 gzp; f32 gx_, gy_, gvx, gvy; f32 grip[12]; f32 ik; V3 jo, jv, jh, jw; f32 kick, kicku, jaw, slump, lean, twist;
 	Lock lk[2]; f32 gw, gh[2]; V3 gn[2]; f32 foot[2], drop, dip, dipv; V3 nrm[2]; f32 bank, pitch; i32 strike; f32 lw[2];
 	Q out[NB]; f32 res[NB * 4 + 16];
 };
@@ -291,6 +291,27 @@ static void feet(Actor &a, f32 dt, Q *G, V3 *P, Q *L, u8 con) {
 		reach(S, E, W, a2[s], pole, u, l); L[b] = nq(inv(G[0]) * u); L[b + 1] = nq(inv(u) * l); L[b + 2] = nq(inv(l) * f2[s]); f32 pt = a.lw[s]; V3 toe = rot(f2[s], v3(0, 0, 1)); f32 down = toe.y; if (pt > 0.02f && down < 0) L[b + 3] = nq(axis(v3(1, 0, 0), at2(down, rt(1 - down * down)) * pt * 0.9f) * nlerp(L[b + 3], q4(0, 0, 0, 1), pt));
 	}
 }
+// ---- hands with every finger and arms that twist along their length: bones of their own, derived from the recorded pose
+static struct { i32 n; Q q[48][15]; } HP;          // poses of the left hand: 0 open, 1 at rest, 2 fist, then whatever is held (tools/art/handpose.py); thumb 3, index 3, middle 3, ring 3, little finger 3
+void mo_hands(const f32 *p, int n) { HP.n = n > 48 ? 48 : n; for (i32 i = 0; i < HP.n; i++) for (i32 k = 0; k < 15; k++, p += 4) HP.q[i][k] = nq(q4(p[0], p[1], p[2], p[3])); }
+const f32 *mo_extra(int i) { return i >= 0 && i < MO_ACTORS && A[i].used && A[i].fin_on && A[i].par[MO_FINE] > 0.5f ? A[i].ext : 0; }
+static void fine(Actor &a, f32 dt, Q *L) {
+	f32 go = a.fin_on ? 1 - damp(0.05f, dt) : 1.0f; const f32 G1 = 0.0174533f; const V3 *J = D.jt[a.fem];
+	for (i32 h = 0; h < 2; h++) {
+		i32 b = h ? 19 : 10, w = (i32)(a.par[h ? MO_RHAND : MO_LHAND] + 0.5f); Q t[15];
+		if (w > 0 && w <= HP.n) for (i32 k = 0; k < 15; k++) t[k] = HP.q[w - 1][k];
+		else {          // the recordings only know "index finger" and "the other three"
+			f32 x[2] = { wrap(2 * at2(dot(v3(L[b + 2].x, L[b + 2].y, L[b + 2].z), D.curl[b + 2]), L[b + 2].w)) - 18 * G1, wrap(2 * at2(dot(v3(L[b + 4].x, L[b + 4].y, L[b + 4].z), D.curl[b + 4]), L[b + 4].w)) - 26 * G1 };
+			for (i32 z = 0; z < 2; z++) x[z] = cl(x[z] > 0 ? x[z] / (44 * G1) : x[z] / ((z ? 20 : 14) * G1), -1.0f, 1.0f);
+			for (i32 k = 0; k < 15; k++) { f32 v = x[k >= 3 && k < 6 ? 0 : 1]; t[k] = v >= 0 ? nlerp(HP.q[1][k], HP.q[2][k], v) : nlerp(HP.q[1][k], HP.q[0][k], -v); } }
+		Q *f = a.fin[h]; for (i32 k = 0; k < 15; k++) { if (h) { t[k].y = -t[k].y; t[k].z = -t[k].z; } f[k] = a.fin_on ? nq(nlerp(f[k], t[k], go)) : t[k]; }
+		Q o[14]; o[2] = f[0]; o[3] = f[2]; o[4] = f[5]; for (i32 k = 0; k < 9; k++) o[5 + k] = f[6 + k]; L[b + 1] = f[1]; L[b + 2] = f[3]; L[b + 3] = f[4];
+		// the skin of the forearm follows the wrist half way, that of the shoulder keeps back
+		i32 u = h ? 17 : 8; for (i32 z = 0; z < 2; z++) { V3 ax = nz(J[u + z + 1] - J[u + z]); Q q = L[z ? u + 2 : u]; f32 d = dot(v3(q.x, q.y, q.z), ax), m = rt(d * d + q.w * q.w), &s = a.tw[h * 2 + z], T = wrap(2 * at2(d, q.w)); T = s + wrap(T - s); if (ab(T) > 4.0f) T = wrap(T); T *= sm(cl((m - 0.25f) / 0.3f, 0, 1)); s = a.fin_on ? s + (T - s) * go : T; o[z] = axis(ax, (z ? 0.6f : -0.6f) * s); }
+		f32 *e = a.ext + 56 * h; for (i32 k = 0; k < 14; k++) { e[k * 4] = o[k].x; e[k * 4 + 1] = o[k].y; e[k * 4 + 2] = o[k].z; e[k * 4 + 3] = o[k].w; }
+	}
+	a.fin_on = true;
+}
 void mo_step(int i, f32 dt) {
 	OK(i); Actor &a = A[i]; if (dt < 0) return; if (a.mode == 1) match(a, dt); if (a.clip < 0) return; const Clip &c = D.c[a.clip]; f32 k = D.sc[a.fem];
 	// ---- time and path
@@ -339,13 +360,13 @@ void mo_step(int i, f32 dt) {
 		Q s = xp(a.jo * (1.0f / 3)), hd = xp(a.jh * 0.5f); for (i32 b = 1; b < 4; b++) L[b] = s * L[b]; L[4] = hd * L[4]; L[5] = hd * L[5];
 	} else a.jo = a.jv = a.jh = a.jw = v3(0, 0, 0);
 	a.jaw += (a.par[MO_TALK] - a.jaw) * (1 - damp(0.032f, dt)); if (a.jaw > 0.01f) L[6] = axis(v3(1, 0, 0), a.jaw * 0.30f) * L[6];
-	if (a.par[MO_HANDS] > 0.01f) { static const f32 C[NB] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.35f, 0.75f, 0.80f, 0.75f, 0.80f, 0, 0, 0, 0, 0.35f, 0.75f, 0.80f, 0.75f, 0.80f, 0, 0, 0, 0, 0, 0, 0, 0 }; for (i32 b = 11; b < 25; b++) if (C[b] > 0) L[b] = nlerp(L[b], axis(D.curl[b], C[b] * 1.15f), a.par[MO_HANDS]); }
 	for (i32 b = 0; b < NB; b++) L[b] = nq(L[b]); chain(L, hip, D.of[a.fem], NB - 1, G, P);
 	// ---- left hand on a long gun
 	{ f32 w = a.par[MO_IK] > 0.5f && u.want > 0.5f ? 1.0f : 0.0f; a.ik = a.ik < w ? mn(a.ik + dt * 6, w) : mx(a.ik - dt * 6, w); f32 e = a.ik * u.w;
 		if (e > 0.01f) { const f32 *m = a.grip; V3 g = P[19] + rot(G[19], v3(m[9], m[10], m[11])); V3 bx = v3(m[0], m[1], m[2]), by = v3(m[3], m[4], m[5]), bz = v3(m[6], m[7], m[8]); f32 tr = bx.x + by.y + bz.z; Q r; if (tr > 0) { f32 s = rt(tr + 1) * 2; r = q4((by.z - bz.y) / s, (bz.x - bx.z) / s, (bx.y - by.x) / s, 0.25f * s); } else if (bx.x > by.y && bx.x > bz.z) { f32 s = rt(1 + bx.x - by.y - bz.z) * 2; r = q4(0.25f * s, (by.x + bx.y) / s, (bz.x + bx.z) / s, (by.z - bz.y) / s); } else if (by.y > bz.z) { f32 s = rt(1 + by.y - bx.x - bz.z) * 2; r = q4((by.x + bx.y) / s, 0.25f * s, (bz.y + by.z) / s, (bz.x - bx.z) / s); } else { f32 s = rt(1 + bz.z - bx.x - by.y) * 2; r = q4((bz.x + bx.z) / s, (bz.y + by.z) / s, 0.25f * s, (bx.y - by.x) / s); }
 			Q hq = slerp(G[10], nq(G[19] * r), e); V3 T = lerp(P[10], g, e), S = P[8], E = P[9], W = P[10]; Q ua = G[8], fa = G[9]; V3 d = nz(T - S), pole = E - S; pole = pole - d * dot(pole, d); reach(S, E, W, T, pole, ua, fa); L[8] = nq(inv(G[7]) * ua); L[9] = nq(inv(ua) * fa); L[10] = nq(inv(fa) * hq); } }
 	u8 con = contact(c, a.t, a.mir); feet(a, dt, G, P, L, con);
+	if (a.par[MO_FINE] > 0.5f && HP.n > 2) fine(a, dt, L);
 	for (i32 b = 0; b < NB; b++) { a.out[b] = L[b]; a.res[b * 4] = L[b].x; a.res[b * 4 + 1] = L[b].y; a.res[b * 4 + 2] = L[b].z; a.res[b * 4 + 3] = L[b].w; } f32 *r = a.res + NB * 4; r[0] = P[0].x; r[1] = P[0].y; r[2] = P[0].z; f32 dx = a.ax - a.body.x, dz = a.az - a.body.z, s = sn(-a.byaw), o = cs(-a.byaw); r[3] = dx * o + dz * s; r[4] = -dx * s + dz * o; r[5] = wrap(a.ayaw - a.byaw); r[6] = (f32)a.strike; r[7] = (f32)con;
 	V3 ank[2], toe[2]; legs_of(L, P[0], D.of[a.fem], ank, toe, 0); for (i32 z = 0; z < 2; z++) { r[8 + z * 3] = ank[z].x; r[9 + z * 3] = ank[z].y; r[10 + z * 3] = ank[z].z; }
 }

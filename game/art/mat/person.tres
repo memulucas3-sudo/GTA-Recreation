@@ -1,9 +1,13 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://shaders/person.gdshader" id="1_75w0b"]
-[ext_resource type="CompressedTexture2DArray" path="res://art/hero/fabric.png" id="2_13wjn"]
+[ext_resource type="Shader" path="res://shaders/person.gdshader" id="1_qn54x"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/people/people_a.ctexarray" id="2_b6egy"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/people/people_b.ctexarray" id="3_20w5l"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/hero/fabric.png" id="4_b0qsb"]
 
 [resource]
 render_priority = 0
-shader = ExtResource("1_75w0b")
-shader_parameter/tf = ExtResource("2_13wjn")
+shader = ExtResource("1_qn54x")
+shader_parameter/ta = ExtResource("2_b6egy")
+shader_parameter/tb = ExtResource("3_20w5l")
+shader_parameter/tf = ExtResource("4_b0qsb")

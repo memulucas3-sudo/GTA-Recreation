@@ -11,6 +11,10 @@ global uniform vec4 g_l0; global uniform vec4 g_l0c; global uniform vec4 g_l1; g
 global uniform vec4 g_spot; global uniform vec4 g_spotd;                                                              // headlamps: middle + half spacing, direction + strength
 global uniform vec4 g_in; global uniform vec4 g_inb; global uniform vec4 g_ind;                                       // lamplit room around the player: colour + ceiling height; middle x z + long axis / half length; cross axis / half width + floor height
 global uniform vec4 g_au; global uniform vec4 g_ah; global uniform vec4 g_ad; global uniform vec4 g_ax;                  // light from all round: sky above + sun direction x, level + sun direction z, thrown up by the street, thrown back by the sunny side
+global uniform vec4 g_cloud;                                                                                         // shade of the clouds: how far they have drifted x z, how much of the sky they cover, how deep their shade is
+// 1 = full sun, less under a cloud. Looked up per corner: the clouds are hundreds of metres wide
+float cloud_light(vec2 p) { if (IN_SHADOW_PASS) return 1.0; float n = textureLod(g_noise, (p + g_cloud.xy) * 0.00083, 0.0).r; return 1.0 - g_cloud.w * smoothstep(0.0, 0.16, n - 1.0 + g_cloud.z); }
+#define CALM(s) { s -= dFdx(s) * (mod(floor(FRAGCOORD.x), 2.0) - 0.5); s -= dFdy(s) * (mod(floor(FRAGCOORD.y), 2.0) - 0.5); s = clamp(s, 0.0, 1.0); }
 const float WORLD = 3072.0; const float COUNTY = 6144.0; const vec2 CORNER = vec2(1536.0, 4608.0);
 bool home(vec2 p) { return max(abs(p.x), abs(p.y)) < 1536.0; }                 // Port Maren has its own, finer pictures
 vec2 county_uv(vec2 p) { return (p + CORNER) / COUNTY; }
@@ -29,14 +33,18 @@ vec3 dyn_sparks(vec3 p, vec3 n) {
 	}
 	return c;
 }
-vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); vec2 q = p.xz - g_inb.xy; if (p.y < g_in.w && p.y > g_ind.z && abs(dot(q, g_inb.zw)) < 1.0 && abs(dot(q, g_ind.xy)) < 1.0) c += g_in.rgb * (0.40 + 0.60 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); return c; }
-#define DYN(a) { vec3 dyn_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz); EMISSION += (a) * dyn_light(wp, dyn_n); IRRADIANCE = vec4(hemi(dyn_n), 1.0); }
+// the lamplit room round the camera: does this place lie in it, how much of its light reaches a side that faces n, and what a gloss mirrors in it (walls in the middle, the ceiling with its lamps above)
+bool indoors(vec3 p) { if (p.y > g_in.w || p.y < g_ind.z) return false; vec2 q = p.xz - g_inb.xy; return abs(dot(q, g_inb.zw)) < 1.0 && abs(dot(q, g_ind.xy)) < 1.0; }
+vec3 room_light(vec3 n) { return g_in.rgb * (mix(0.30, 0.80, n.y * 0.5 + 0.5) + 0.62 * max(n.y * 0.80 + n.x * 0.30 + n.z * 0.38, 0.0)); }
+vec3 room_gloss(vec3 r) { return g_in.rgb * (mix(0.10, 0.42, smoothstep(-0.7, 0.2, r.y)) + 1.5 * smoothstep(0.30, 0.92, r.y)); }
+vec3 dyn_light(vec3 p, vec3 n) { vec3 c = dyn_sparks(p, n); if (indoors(p)) c += room_light(n); return c; }
+#define DYN(a) { vec3 dyn_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz); vec3 dyn_c = dyn_sparks(wp, dyn_n); float dyn_o = 1.0; if (indoors(wp)) { dyn_c += room_light(dyn_n); dyn_o = g_ind.w; } EMISSION += (a) * dyn_c; IRRADIANCE = vec4(hemi(dyn_n) * dyn_o, 1.0); }          // g_ind.w: how much of the daylight finds its way into the room
 // what the surroundings throw back at a flat angle: the light of this street, not that of an open field
-#define SHEEN(k) RADIANCE = vec4(mix(g_ah.rgb, g_au.rgb, 0.35) * (k), 1.0);
-// lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder: between two lamps the pavement keeps about half the light it has under them.
+#define SHEEN(k) { RADIANCE = vec4(mix(g_ah.rgb, g_au.rgb, 0.35) * (k), 1.0); if (indoors(wp)) RADIANCE.rgb = RADIANCE.rgb * g_ind.w + room_gloss((INV_VIEW_MATRIX * vec4(reflect(normalize(VERTEX), NORMAL), 0.0)).xyz); }
+// lamp light at a place on the ground (rgb) and how much open sky there is above it (a). Soft shoulder under the lamps; between two of them it is a third to a quarter as bright.
 // Lamps in the ground that shine up the walls of a landmark: pools of warm light, brightest on what looks down or sideways
 vec3 flood_light(vec3 p, vec3 n) { float u = p.x * 0.62 + p.z * 0.79; return vec3(1.0, 0.76, 0.46) * (0.74 + 0.26 * sin(u * 0.9 + sin(u * 0.23) * 2.0)) * (0.66 - 0.44 * n.y) * g_night * 1.25; }
-vec4 street_light(vec2 xz) { vec4 l = lamp_map(xz, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); float v = pow(m, 1.9) * 1.30; l.rgb *= vec3(1.17, 0.87, 0.57) * v / (m * (1.0 + 0.58 * v)); return l; }
+vec4 street_light(vec2 xz) { vec4 l = lamp_map(xz, 0.0); l.rgb *= l.rgb * 1.6; float m = max(max(l.r, max(l.g, l.b)), 1e-4); l.rgb *= vec3(1.07, 0.93, 0.74) * 1.42 * pow(m, 0.30) / (1.0 + 0.22 * m); return l; }
 // the same light on something that stands there: n = its normal in the world, h = metres above the street
 // The same light on a body: the map gets brighter towards the lamp, so its slope tells where the lamp stands. The side turned to it is lit, the other falls into shade
 vec3 lamp_on(vec4 L, vec2 xz, vec3 n) {

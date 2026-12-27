@@ -79,10 +79,32 @@ def lattice_cuts(a, b):
         for q in getattr(g, 'geoms', [g]):
             if q.geom_type == 'LineString' and q.length > 1e-4: r += cross(*[np.array(c) for c in (q.coords[0], q.coords[-1])], G)
     d = (b - a) / max(np.hypot(*(b - a)), 1e-9); r = sorted(r, key=lambda p: (p - a) @ d); return [p for i, p in enumerate(r) if i == 0 or np.hypot(*(p - r[i - 1])) > 0.004]
+RCLS = ['blvd', 'ave', 'st', 'lane', 'rural', 'hwy', 'ramp', 'trunk']; _RI = None
+def on_road(V, I):
+    """Splits a piece of road by the street it belongs to: (corners, triangles, kind of road 1-8, distance to the right of its middle line, how far out of the junctions 0-1). Wheel tracks and oil are drawn from that (ground.gdshader)."""
+    global _RI
+    if _RI is None:
+        Q, J, S_ = [], [], []
+        for n, e in enumerate(TE + NE):
+            if e['elev'] is not None: continue
+            P = e['pts']; s0 = 0.0; L_ = float(np.hypot(*np.diff(P, axis=0).T).sum())
+            for a, b in zip(P, P[1:]):
+                l = float(np.hypot(*(b - a)))
+                if l < 1e-3: continue
+                t = (np.arange(max(1, int(l / 2))) + 0.5) / max(1, int(l / 2)); Q.append(a + (b - a) * t[:, None]); J += [len(S_)] * len(t); S_.append((RCLS.index(e['cls']) + 1, *a, *((b - a) / l), s0, L_, trims.get((e['id'], 0), 0) if len(deg.get(e['a'], ())) > 2 else -99, trims.get((e['id'], 1), 0) if len(deg.get(e['b'], ())) > 2 else -99, e['hw'])); s0 += l
+        _RI = (cKDTree(np.vstack(Q)), np.array(J), np.array(S_, float))
+    T, J, S_ = _RI; m = V[I].mean(1); d, j = T.query(m, k=8); g = J[j]; best = g[np.arange(len(m)), np.argmin(d / S_[g, 9], axis=1)]
+    for q in np.unique(best):
+        F = I[best == q]; u, inv = np.unique(F, return_inverse=True); X = V[u]; r, ax, az, vx, vz, s0, L_, ta, tb, hw = S_[q]; dx, dz = X[:, 0] - ax, X[:, 1] - az; s = s0 + dx * vx + dz * vz; sd = np.clip(dz * vx - dx * vz, -24, 24)
+        yield X, inv.reshape(-1, 3), int(r), sd, np.clip((s - ta - 0.5) / 6, 0, 1) * np.clip((L_ - tb - 0.5 - s) / 6, 0, 1)
 @late
-def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None):
+def ground(poly, layer, lift=0.0, ang=0.0, shade=1.0, walk=True, hfn=None, lanes=False):
     k = 1 / GM[GL[layer]]; c, s = math.cos(ang), math.sin(ang)
     for V, I in pieces(poly):
+        if lanes:
+            m = V.mean(0); o = cell(*m)
+            for V2, I2, rd, sd, us in on_road(V, I): x, z = V2[:, 0], V2[:, 1]; P = np.column_stack([x, H(x, z) + lift, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, np.column_stack([np.full(len(x), GL[layer] + 16.0 * rd), sd]), np.column_stack([np.full((len(x), 3), shade), us]), I2); o.collide(P, I2)
+            continue
         m = V.mean(0); o = cell(*m); x, z = V[:, 0], V[:, 1]; y = (H(x, z) if hfn is None else hfn(x, z)) + lift; P = np.column_stack([x, y, z]); o.ground.add(P, nrm(x, z), np.column_stack([x * c + z * s, -x * s + z * c]) * k, (GL[layer], 0), (shade, shade, shade, 1), I)
         if walk: o.collide(P, I)
 SKIRT = []                                                      # outer edges of the built-up ground; solid where they stand high enough (see city_export)
@@ -118,7 +140,7 @@ old = shapely.union_all([b['poly'].buffer(12) for b in blocks if b['dist'] in ('
 R = road.difference(ramp); setts = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 7) for e in edges if e['cls'] == 'st' and LY.district(*e['pts'][len(e['pts']) // 2]) == 'oldquay' and e['a'][0] == e['b'][0]]).buffer(-6.5)
 COBB = shapely.union_all([sg.LineString(e['pts']).buffer(e['hw'] + 1.2) for e in NE if not e['rural'] and TOWNS['alder']['core'].buffer(9).contains(sg.Point(e['pts'][len(e['pts']) // 2]))]); setts = shapely.union_all([setts, COBB])
 if WIN is not None: R = R.intersection(WIN)
-ground(R.intersection(setts), 'setts'); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old'); ground(R2.difference(old), 'asphalt')
+ground(R.intersection(setts), 'setts', lanes=True); R2 = R.difference(setts); ground(R2.intersection(old), 'asphalt_old', lanes=True); ground(R2.difference(old), 'asphalt', lanes=True)
 RB = R.buffer(0.35); shapely.prepare(RB)
 def is_road(x, z): return shapely.contains_xy(RB, x, z)
 for b in blocks:
@@ -163,7 +185,10 @@ def stripe(e, off, s0, s1, w=0.12, col=WHITE_, dash=None, yf=None, a=0.9):
         q = min(s + (dash[0] if dash else 7.0), s1); p, v = along(e, (s + q) / 2); r_ = np.array([-v[1], v[0]]); decal('paint', p + r_ * off, v, q - s, w, col, a, yf, rep=True); s = q + (dash[1] if dash else 0)
 xy = cKDTree(XP); 
 def deck(x, z): d_, i = xy.query((x, z)); i0 = max(0, min(i, len(XP) - 2)); a, b_ = XP[i0], XP[i0 + 1]; v = b_ - a; t = float(np.clip(np.dot((x, z) - a, v) / (v @ v), -1, 1)); t = t if t >= 0 or i0 == 0 else t; j = i0 if t >= 0 else i0 - 1; t = t if t >= 0 else 1 + t; j = max(j, 0); c = XP[j] + (XP[j + 1] - XP[j]) * t; return float(H(*c) + XL[j] + (XL[j + 1] - XL[j]) * t)
-MANH = []
+MANH = []; rng3 = np.random.default_rng(303)                    # and this one for marks that came later still
+def lane_mid(e, q):
+    """The middle of the lane nearest to q metres right of the middle line."""
+    c0 = {'st': 1.95, 'lane': 1.9, 'rural': 2.15, 'ramp': 0.0}.get(e['cls']); c0 = [c0] if c0 is not None else [e['med'] + 0.35 + e['lw'] * (i + 0.5) for i in range(2)]; return (1 if q >= 0 else -1) * min(c0, key=lambda c: abs(c - abs(q)))
 for e in TE + NE:
     L_ = elen(e); ta = trims.get((e['id'], 0), 0); tb = trims.get((e['id'], 1), 0); e['ta'], e['tb'], e['len'] = ta, tb, L_; cl = e['cls']; hw = e['hw']; yf = deck if e['elev'] is not None else None; s0, s1 = ta + 4.6, L_ - tb - 4.6; urban = isinstance(e['a'], tuple) and isinstance(e['b'], tuple) and not e['rural']; rg_ = rng2 if e.get('new') else rng; old_ = COBB.intersects(sg.Point(e['pts'][len(e['pts']) // 2]))      # no paint on old setts
     if e['elev'] is not None: s0, s1 = 0, L_
@@ -187,15 +212,24 @@ for e in TE + NE:
             s = t + 2.0; s = s if end == 0 else L_ - s; p, v = along(e, s); v = v if end == 0 else -v; r_ = np.array([-v[1], v[0]]); k = int((2 * hw - 0.8) / 1.0)      # v points away from the junction
             if cl != 'lane': [decal('paint', p + r_ * ((i + 0.5) * (2 * hw - 0.8) / k - hw + 0.4), v, 2.6, 0.48, WHITE_, 0.85, rep=True) for i in range(k)]
             c, v2 = along(e, (t + 4.2) if end == 0 else L_ - t - 4.2); w = hw - 0.3 - e['med']; decal('paint', c - r_ * (e['med'] + w / 2) * 1.0, r_, w, 0.42, WHITE_, 0.9, rep=True)          # stop bar, incoming side
+            for ln in range(2 if cl in ('ave', 'blvd') else 1):      # and where the first cars wait, oil
+                if rng3.random() < 0.72: c, v2 = along(e, (t + rng3.uniform(5.8, 7.6)) if end == 0 else L_ - t - rng3.uniform(5.8, 7.6)); decal('stain0', c - r_ * abs(lane_mid(e, 1.0 if not ln else 99.0)), v, rng3.uniform(2.4, 3.6), rng3.uniform(1.1, 1.6), a=0.85)
             if cl in ('ave', 'blvd') and L_ > 60:
                 for ln in range(2): c, _ = along(e, (t + 11) if end == 0 else L_ - t - 11); decalV(('ar_l' if ln == 0 else 'ar_sr'), c - r_ * (e['med'] + 0.35 + e['lw'] * (ln + 0.5)), -v, 4.2, 1.7)
     if e['elev'] is None:                                    # wear and ironwork
         for _ in range(int(L_ / 15)):
             p, v = along(e, rg_.uniform(ta, max(L_ - tb, ta + 1))); r_ = np.array([-v[1], v[0]]); q = rg_.uniform(-hw * 0.75, hw * 0.75); k = rg_.random()
             if k < 0.16 and urban: decal('manhole', p + r_ * q, v, 0.8, 0.8); MANH.append([round(float(p[0] + r_[0] * q), 2), round(float(p[1] + r_[1] * q), 2)])
-            elif k < 0.4 and not old_: decal('crack%d' % rg_.integers(2), p + r_ * q, v, 3.4, 3.4, a=0.8)
-            elif k < 0.72: decal('stain%d' % rg_.integers(2), p + r_ * q, v, rg_.uniform(1.5, 4), rg_.uniform(1.2, 2.4), a=0.8)
-            elif k < 0.86 and urban and not old_: decal('patch', p + r_ * q, v, rg_.uniform(1.8, 5), rg_.uniform(1.4, 2.6), a=0.8)
+            elif k < 0.4 and not old_:                       # cracks, most of them already closed with tar
+                j = int(rg_.integers(2)); f_ = (k - 0.16) / 0.24
+                if f_ < 0.22: decalV('crack0', p + r_ * q, v, 4.4, 4.4, a=0.85)
+                elif f_ < 0.40 and cl != 'ave': decal('crack1', p + r_ * lane_mid(e, q), v, 3.6, 2.6, a=0.8)
+                elif f_ < 0.82: decalV('tar%d' % j, p + r_ * q, v, 4.6, 3.1, a=0.95)
+            elif k < 0.72:                                   # oil where engines drip, a dried-up puddle in the gutter
+                j = int(rg_.integers(2)); l_, w_ = rg_.uniform(1.5, 4), rg_.uniform(1.2, 2.4)
+                if j: decal('stain0', p + r_ * lane_mid(e, q), v, l_ * 1.2, min(w_, 1.7), a=0.75)
+                elif abs(q) > hw * 0.4: decal('stain1', p + r_ * np.sign(q) * (hw - w_ * 0.55 - 0.1), v, l_, w_, a=0.8)
+            elif k < 0.86 and urban and not old_: decal('patch', p + r_ * q, v, rg_.uniform(1.8, 5), rg_.uniform(1.4, 2.6), a=0.9)
         if urban and cl != 'lane':
             for q in (-1, 1): p, v = along(e, min(ta + 7, L_ / 2)); r_ = np.array([-v[1], v[0]]); decal('drain', p + r_ * q * (hw - 0.4), v, 0.95, 0.7)
 print('markings', round(time.time() - t0, 1), 's  signals', len(sig), flush=True)

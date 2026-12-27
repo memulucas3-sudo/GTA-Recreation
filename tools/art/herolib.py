@@ -90,7 +90,7 @@ class Mesh:
 def join_mesh(L):
     P, F, T, U, W, G = [], [], [], [], [], []; o = q = 0
     for m in L: P.append(m.P); F.append(m.F + o); T.append(m.T + q); U.append(m.U); W.append(m.W); G.append(m.tag); o += len(m.P); q += len(m.U)
-    return Mesh(np.vstack(P), np.vstack(F), np.vstack(T), np.vstack(U), np.vstack(W), np.concatenate(G))
+    n = max(w.shape[1] for w in W); W = [w if w.shape[1] == n else np.column_stack([w, np.zeros((len(w), n - w.shape[1]))]) for w in W]; return Mesh(np.vstack(P), np.vstack(F), np.vstack(T), np.vstack(U), np.vstack(W), np.concatenate(G))
 def from_asset(a, V, W, isles=None):
     """a fitted MakeHuman piece as Mesh; U in pixels of its own picture (size 1 = whole picture)"""
     F, T, Q = a.tris(); m = Mesh(a.fit(V), F, T, np.column_stack([a.T[:, 0], 1 - a.T[:, 1]]), a.weights(W), a.islands()[Q]); return m if isles is None else m.sub(np.isin(m.tag, isles))

@@ -11,9 +11,11 @@ uniform float street = 1.0;       // how much of the street lamps' light reaches
 const float DIRT[16] = { 0.62, 0.95, 0.55, 0.90, 0.80, 0.65, 1.0, 0.70, 0.5, 0.55, 0.4, 0.95, 0.55, 1.0, 0.7, 1.0 };
 const float RUST[16] = { 0.22, 1.0, 0.0, 0.42, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0 };
 varying vec3 wp; varying vec3 col; varying flat float layer; varying flat vec2 prm; varying flat vec4 inst; varying flat float flag; varying float ao; varying vec4 lp; varying flat float rnd;
+varying float sunny;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float c = floor(UV2.x + 0.5); flag = floor(c / 16.0); layer = c - flag * 16.0; prm = UV2; inst = INSTANCE_CUSTOM; col = COLOR.rgb * COLOR.rgb; ao = COLOR.a;
 	lp = vec4(VERTEX, NORMAL.y); rnd = 0.5 + 0.5 * sin(MODEL_MATRIX[3].x * 1.7 + MODEL_MATRIX[3].z * 2.3);
+	sunny = cloud_light(wp.xz);
 }
 void fragment() {
 	vec4 A = texture(ta, vec3(UV, layer)); vec4 B = texture(tb, vec3(UV, layer)); vec3 N = normalize(NORMAL); vec3 V = normalize(VERTEX); int li = int(layer);
@@ -44,3 +46,4 @@ void fragment() {
 	ALBEDO = alb; ROUGHNESS = r; METALLIC = m; SPECULAR = 0.42; AO = ao * B.w * mix(0.52, 1.0, L.a); AO_LIGHT_AFFECT = 0.35; EMISSION = em; DYN(alb)
 	if (m > 0.3) { vec3 Rw = (INV_VIEW_MATRIX * vec4(reflect(V, NORMAL), 0.0)).xyz; RADIANCE = vec4(street_env(normalize(Rw), wp, L.a, r * 6.5) * mix(0.6, 1.0, L.a), 1.0); } else SHEEN(L.a)
 }
+#include "res://shaders/sunlight.gdshaderinc"

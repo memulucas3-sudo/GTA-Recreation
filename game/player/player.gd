@@ -25,7 +25,7 @@ var solid_in := 0
 var faded := false
 func fade(on: bool) -> void:
 	if on == faded: return
-	faded = on; rig.mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	faded = on; rig.ghost(on)
 	if gun_node: gun_node.visible = not on
 func warp(p: Vector3, y := 0.0) -> void:
 	if not cs.disabled: solid()
@@ -223,6 +223,7 @@ func _anim_foot(dt: float, hv: Vector3) -> void:
 ## The same on the motion core: it knows where the body is and wants to go, and finds the steps for it
 func _anim_core(dt: float, hv: Vector3) -> void:
 	lift0 = lift; lift = lerpf(lift, 0.0, 1.0 - exp(-12.0 * dt)); var u := rig.upper(); var sky := air > 0.12 or not feet.on and hop != ""; var on := not sky
+	rig.fist = 1.0 if gun == "fist" and (fight_t > 0.0 or guard or swing.size()) and act == "" else 0.0
 	u.plant(dt, on and act != "roll", global_position.y + lift); rig.core.put(rig.k, Moves.BANK, clampf(turn * speed * 0.009, -0.16, 0.16) if on and mo == "" and act == "" and speed > 1.8 else 0.0)
 	if act_t > 0.0:
 		act_t -= dt

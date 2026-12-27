@@ -17,7 +17,10 @@ def hand_piece(B, F, at=(6, 6)):
 def neck_piece(B, chest):
     lo, hi = np.array([.200, .770]), np.array([.562, .974]); return B.piece(chest, lambda t: np.column_stack([(t[:, 0] - lo[0]) * 1345 + 8, (hi[1] - t[:, 1]) * 1345 + 742]), NECK)
 def mirrored(m):
-    W = m.W.copy(); W[:, 7:16], W[:, 16:25] = m.W[:, 16:25], m.W[:, 7:16]; o = Mesh(m.P * [-1, 1, 1], m.F[:, ::-1].copy(), m.T[:, ::-1].copy(), m.U, W, m.tag); o.nor = m.nor * [-1, 1, 1]; o.N = lambda: o.nor; o.v, o.bt = m.v, m.bt; return o
+    W = H.swap(m.W); o = Mesh(m.P * [-1, 1, 1], m.F[:, ::-1].copy(), m.T[:, ::-1].copy(), m.U, W, m.tag); o.nor = m.nor * [-1, 1, 1]; o.N = lambda: o.nor; o.v, o.bt = m.v, m.bt; return o
+def rigged(m, V):
+    """a finished left hand (and collar bones) with a bone for every finger joint: weights of the nearest place of the smooth body"""
+    B = Body(V, H.fine()); d, i = cKDTree(B.P).query(m.P, k=4); w = 1 / (d + 1e-5); w /= w.sum(1, keepdims=True); m.W = np.einsum('ij,ijk->ik', w, B.W[i]); return m
 def heal(col, mask, s=16, lo=0.80):
     """dark or bright specks that the photograph shows at its borders take the tone of their surroundings"""
     m = mask.astype('f4'); f = lambda a, w: gaussian_filter(a * w, s) / (gaussian_filter(w, s) + 1e-4); L = lum(col); q = f(L, m); bad = mask & ((L < lo * q) | (L > q / lo)); bad = gaussian_filter(bad.astype('f4'), 1.5) > 0.12; w = m * (~bad); fill = np.dstack([f(col[..., i], w) for i in range(3)]); k = np.clip(gaussian_filter(bad.astype('f4'), 1.2) * 1.6, 0, 1)[..., None] * m[..., None]; return col * (1 - k) + fill * k

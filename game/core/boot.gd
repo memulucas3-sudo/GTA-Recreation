@@ -25,11 +25,15 @@ static func warm() -> void:
 	order()
 ## The mobile renderer sorts solid surfaces by this number and then by material, not by distance, and it has no depth pass beforehand. What usually stands in
 ## front is therefore painted first and hides the rest before it costs anything: people, cars, shop fronts, houses, then the ground, trees, sea and sky.
-const FIRST := {"person": -60, "held": -56, "car": -52, "hair": -48, "trim": -42, "room": -20, "bark": -28, "ground": -18, "terrain": -16, "atlas": -12, "chain": -11, "leaf": -10, "far": 0}
+const FIRST := {"person": -60, "held": -56, "car": -52, "trim": -42, "room": -20, "bark": -28, "ground": -18, "terrain": -16, "atlas": -12, "chain": -11, "leaf": -10, "far": 0}
 static var mats: Array[Material] = []
 static func order() -> void:
 	if mats.size(): return
 	for k: String in FIRST: var m: Material = load("res://art/mat/%s.tres" % k); m.render_priority = FIRST[k]; mats.append(m)
+	for f in ResourceLoader.list_directory("res://art/mat"):          # the leading characters have materials of their own
+		if not f.ends_with(".tres"): continue
+		var p := -61 if f.begins_with("skin_") else (-62 if f.begins_with("garb_") else (-48 if f.begins_with("strand") else 0))
+		if p < 0: var m: Material = load("res://art/mat/" + f); m.render_priority = p; mats.append(m)
 static func build(f: String) -> Shader: var s: Shader = load(f); s.get_rid(); return s
 static func done() -> void:
 	if on == null or not is_instance_valid(on): return

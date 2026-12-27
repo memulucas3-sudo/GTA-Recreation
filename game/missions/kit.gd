@@ -217,20 +217,25 @@ func ask(who_: String, opts: Array) -> int:
 	if auto: return mini(auto_pick, opts.size() - 1)
 	return await H.screens.choose(name_of(who_), opts)
 # ------------------------------------------------------------------ cutscenes
+## How somebody moves while saying a line, by its feeling (people/feel.json), and how the others stand there
+const ACT := {"A": "talk_x talk_e", "X": "talk_x", "P": "talk_e talk_x", "F": "talk_c talk_d", "B": "talk_d talk_e", "H": "talk_d talk_b talk_e", "G": "hear_d talk_c", "K": "hear_d", "O": "hear_d", "U": "talk_e talk_d", "S": "hear_b talk_b", "C": "hear_b talk_c", "V": "talk_d talk_b", "M": "talk_c hear_b", "T": "talk_b talk_d hear_b", "W": "talk talk_c", "D": "talk_c talk hear_b", "E": "talk talk_b talk_c", "N": "talk talk_c"}
+const HEAR := ["hear", "hear_c", "hear_d", "hear_b"]
 ## marks: name → [position, yaw, clip]. "lead" is the player. o: open (stay in the scene afterwards), still (no fade in)
 func scene(key: String, marks := {}, o := {}) -> void:
 	var r := clock(); if not in_scene: await _open(marks, o)
 	elif marks.size(): _place(marks)
-	var L: Array = script_[key]; var prev := ""; var clips := ["talk", "talk_b", "talk_c", "talk", "point", "talk_b", "shrug", "talk_c"]
+	var L: Array = script_[key]; var prev := ""
 	for i in L.size():
 		var q := line(key, i); var sp := who(q[0]); var li: Node3D = null
 		if prev != "" and prev != q[0]: li = who(prev)
 		for z in range(i + 1, L.size()): if li == null and L[z][0] != q[0]: li = who(L[z][0])
 		for n in _cast(): if li == null and n != sp: li = n
 		if sp: _cutto(sp, li, i, L.size(), q[1])
-		for n in _cast():
-			var rg: Rig = n.rig; if n == sp: rg.play(clips[(i + hash(key)) % clips.size()], 0.3, 1.0, true)
-			elif rg.clip not in ["listen", "idle", "idle_b", "idle_f", "idle_old", "lean", "sit"]: rg.play("idle", 0.4)
+		var cast := _cast(); var moves: PackedStringArray = ACT.get(feeling(key, i), "talk talk_c").split(" ")
+		for nr in cast.size():
+			var n: Node3D = cast[nr]; var rg: Rig = n.rig
+			if n == sp: rg.play(moves[(i + hash(key)) % moves.size()], 0.45, 1.0, true)
+			elif not rg.clip.begins_with("hear") and rg.clip not in ["listen", "idle", "idle_b", "idle_f", "idle_old", "lean", "sit"]: rg.play(HEAR[(nr + hash(key)) % HEAR.size()], 0.6)
 			rg.upper().gaze = ((sp if n != sp else li) as Node3D).global_position + Vector3(0, 1.58, 0) if (sp if n != sp else li) else Vector3.INF
 			rg.feel(feeling(key, i), n != sp)
 		if i == 0 and not auto: H.hint("Tap to go on. Hold to skip." if P.input.touch else "Space: next line. Hold to skip.", 3.0)
@@ -244,7 +249,7 @@ func _cast() -> Array:
 	return a
 func _place(marks: Dictionary) -> void:
 	for n in marks:
-		var m: Array = marks[n]; var clip: String = m[2] if m.size() > 2 else "idle"
+		var m: Array = marks[n]; var clip: String = m[2] if m.size() > 2 else HEAR[(hash(n) + marks.size()) % 3]
 		if n == "lead":
 			if P.seated(): P.leave_car(true)
 			if P.down: P.revive(P.global_position, P.yaw)
