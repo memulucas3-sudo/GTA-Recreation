@@ -79,7 +79,7 @@ func _slump(dt: float) -> void:
 		if e.get_angle() > 0.05: b.angular_velocity = b.angular_velocity.lerp(a.angular_velocity + (a.global_basis * e.get_axis() * e.get_angle() * 6.0).limit_length(7.0), 0.14)
 func hips() -> Vector3: return parts[0].global_position if parts.size() else rig.global_position
 func _physics_process(dt: float) -> void:
-	if not live: return
+	if not live or parts.is_empty(): return
 	t += dt; var m := 0.0; _unsink(0.55); _muscles(); if parts.size(): _slump(dt)
 	for b in parts: m = maxf(m, b.linear_velocity.length_squared())
 	rest_t = rest_t + dt if m < 0.09 else 0.0; var p := parts[0].global_position; ped.global_position = Vector3(p.x, ped.global_position.y, p.z) if absf(ped.global_position.y - p.y) < 0.6 else p - Vector3(0, 0.1, 0)
@@ -134,6 +134,6 @@ func rise() -> void:
 	clear_bodies(); lay(ped, clip, hip, hd); var inv := (ped.global_transform * Transform3D(Basis(), Vector3(0, Rig.SOLE, 0))).affine_inverse(); var g := {}
 	for q in PIECE.size(): g[PIECE[q][0]] = (inv * (w[q] as Transform3D)).basis.get_rotation_quaternion()
 	from = {r = [], p = inv * hip}; var glob := []; var par: Array = Rig.skel.parents
-	for i in sk.get_bone_count():
+	for i in par.size():
 		var pg: Quaternion = glob[int(par[i])] if int(par[i]) >= 0 else Quaternion(); var me: Quaternion = g.get(i, pg); glob.append(me); from.r.append(pg.inverse() * me)
 	blend = 1.0; create_tween().tween_property(self, "blend", 0.0, 0.45).finished.connect(queue_free)

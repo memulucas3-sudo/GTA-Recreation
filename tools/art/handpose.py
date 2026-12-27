@@ -14,7 +14,11 @@ def chain(f, r):
     R = np.eye(3); P = [J[f][0]]
     for k in range(3): R = R @ Rt.from_rotvec(r[k]).as_matrix(); P.append(P[-1] + R @ (J[f][k + 1] - J[f][k]))
     return np.array(P), R
-def flex(f, a, side=0.0): return [F.bend[f] * rad(a[0]) + F.back[f] * rad(side), F.bend[f] * rad(a[1]), F.bend[f] * rad(a[2])]
+def flex(f, a, side=0.0, tilt=0.0):
+    """side = spread of the straight finger; tilt = a bent finger leans over to its neighbour (round the length of the hand)"""
+    r = F.bend[f] * rad(a[0]) + F.back[f] * rad(side)
+    if not tilt: return [r, F.bend[f] * rad(a[1]), F.bend[f] * rad(a[2])]
+    l = nz(J[f][2] - J[f][1]); return [(Rt.from_rotvec(F.fwd * rad(tilt)) * Rt.from_rotvec(r)).as_rotvec(), (Rt.from_rotvec(F.bend[f] * rad(a[1])) * Rt.from_rotvec(l * rad(tilt))).as_rotvec(), F.bend[f] * rad(a[2])]
 def thumb(q):
     """q = opposition round the length of the hand, swing across the palm, roll of the ball, bends of the two joints (degrees)"""
     m = nz(J[1][1] - J[1][0]); R = Rt.from_rotvec(F.fwd * rad(q[0]) * OPP) * Rt.from_rotvec(F.palm * rad(q[1]) * ADD) * Rt.from_rotvec(m * rad(q[2])); return [R.as_rotvec(), F.bend[1] * rad(q[3]), F.bend[1] * rad(q[4])]
@@ -47,6 +51,22 @@ def wrap_thumb(tree, q0, want=(1.0, 0.6), w=(0.010, 0.010, 0.02, 0.012, 0.012), 
         return np.r_[np.minimum(d + 0.001, 0) * 900, (tree.query(tip)[0] - RAD[1][2]) * 260 * want[0], (tree.query(P[2])[0] - RAD[1][1]) * 120 * want[1], (q - q0) * np.array(w)]
     lo = np.array([-25, -30, -35, -25, -15.0]); hi = np.array([75, 45, 45, 65, 80.0]); return least_squares(cost, np.clip(q0, lo + 1, hi - 1), bounds=(lo, hi), diff_step=0.01).x
 def pose(fing, th): r = [Rt.from_rotvec(v) for v in thumb(th)]; return r + [Rt.from_rotvec(v) for f in (2, 3, 4, 5) for v in flex(f, *fing[f])]
+def palm_skin():
+    """the skin in front of the bones of the palm, from the finished hand of the men"""
+    import struct
+    b = open(R_ + '/build/people/hands_jude.bin', 'rb').read(); n = struct.unpack('<I', b[4:8])[0]; S = json.loads(b[8:8 + n])['lods'][-1]; s = S[[k for k in S if not k.startswith('shape')][0]]; g = lambda k, t, w: np.frombuffer(b, t, s[k][1] // np.dtype(t).itemsize, 8 + n + s[k][0]).reshape(-1, w)
+    P, B, W, I = g('P', '<f4', 3).astype('f8'), g('B', '<i4', 4), g('W', '<f4', 4), g('I', '<i4', 3); w = (W * (B == 10)).sum(1); T = I[(w[I] > 0.45).all(1)]; N = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; m = np.abs(N @ F.palm) > 0.5; X = surface(P, T[m].reshape(-1)); q = (X - F.wr) @ F.palm; return X[(q > 0.003) & ((X - F.wr) @ F.fwd > 0.02)]
+def make_fist():
+    """fingers side by side, their tips pressed into the palm"""
+    t = cKDTree(palm_skin()); fs = (2, 3, 4, 5); q0 = np.array([[80, 96, 50, 0.0], [82, 98, 52, 0.0], [84, 98, 52, 0.0], [84, 96, 50, 0.0]])
+    def cost(q):
+        q = q.reshape(4, 4); C = {f: chain(f, flex(f, q[i, :3], 0.0, q[i, 3]))[0] for i, f in enumerate(fs)}; r = []
+        for i, f in enumerate(fs):
+            P = C[f]; mid = (P[1] + P[2]) / 2; tip = P[3] - (P[3] - P[2]) * 0.25; r += [(t.query(tip)[0] - RAD[f][2] + 0.0025) * 420, (t.query(P[2])[0] - RAD[f][1] - 0.004) * 120, ((P[2] - P[1]) @ F.palm) * 25, ((P[3] - P[2]) @ F.side) * 60, ((P[2] - P[1]) @ F.side) * 30]
+            if i < 3: g = C[fs[i + 1]]; r += [(np.linalg.norm(mid - (g[1] + g[2]) / 2) - (RAD[f][1] + RAD[fs[i + 1]][1]) * 0.97) * 340, ((P[1] - g[1]) @ F.palm) * 40]
+        return np.r_[r, ((q - q0) * [.010, .010, .014, .012]).ravel()]
+    lo = np.tile([60, 70, 30, -20.0], 4); hi = np.tile([98, 108, 74, 20.0], 4); s = least_squares(cost, q0.ravel(), bounds=(lo, hi), diff_step=0.01); q = s.x.reshape(4, 4)
+    for i, f in enumerate(fs): FIST[f] = (tuple(q[i, :3]), 0.0, q[i, 3]); P = chain(f, flex(f, *FIST[f]))[0]; print('fist finger', f, q[i].round(0), 'tip to palm mm', round((t.query(P[3] - (P[3] - P[2]) * 0.25)[0] - RAD[f][2]) * 1000, 1), 'place', ((P - F.wr) @ np.array([F.fwd, F.side, F.palm]).T * 1000).round(0).tolist())
 def fist_thumb():
     """across the middle links of index and middle finger"""
     g = {f: chain(f, flex(f, *FIST[f]))[0] for f in (2, 3)}; c2, c3 = (g[2][1] + g[2][2]) / 2, (g[3][1] * 0.6 + g[3][2] * 0.4); up = F.palm; ip, tip = c2 + up * 0.0175 + F.side * 0.004, c3 + up * 0.0165 - F.side * 0.003
@@ -65,7 +85,7 @@ def on_trigger(at, across):
         P, _ = chain(2, flex(2, q[:3], q[3])); m = (P[2] + P[3]) / 2; return np.r_[(m - at) * 260, (nz(P[3] - P[2]) - across) * 0.55, (q - np.array([18, 48, 26, 0])) * np.array([.006, .006, .010, .03])]
     return least_squares(cost, [18, 48, 26, 0], bounds=([-20, 0, 0, -12], [70, 95, 60, 12])).x
 def main():
-    ft = fist_thumb(); names, Q = ['open', 'rest', 'fist', 'cup', 'wheel'], [pose(OPEN, (-6, -10, 0, -8, -10)), pose(REST, (10, 8, 6, 4, 8)), pose(FIST, ft), pose(CUP, (22, 0, 5, 8, 14)), pose(WHEEL, (32, 6, 5, 18, 26))]; at = {}
+    make_fist(); ft = fist_thumb(); names, Q = ['open', 'rest', 'fist', 'cup', 'wheel'], [pose(OPEN, (-6, -10, 0, -8, -10)), pose(REST, (10, 8, 6, 4, 8)), pose(FIST, ft), pose(CUP, (22, 0, 5, 8, 14)), pose(WHEEL, (32, 6, 5, 18, 26))]; at = {}
     G = json.load(open(R_ + '/build/people/grips.json')); AX = json.load(open(R_ + '/build/people/gripax.json'))
     for n, g in G.items():
         I = np.array(g['i']); gun = n in ('pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'marksman', 'launcher')

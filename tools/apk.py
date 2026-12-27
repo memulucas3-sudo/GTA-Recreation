@@ -1,15 +1,16 @@
 """Builds the Android app: exports from a copy of the project whose big files are written plain, packs those files as a whole, aligns and signs.
-   python3 tools/apk.py [out/saltline.apk]      needs: godot on the path, JAVA_HOME, and the SDK and keystore that Godot's editor settings name"""
+   python3 tools/apk.py [out/saltline.apk] [--debug]      needs: godot on the path, JAVA_HOME, and the SDK and keystore that Godot's editor settings name
+   The engine goes in as its release version (smaller, scripts run a good deal faster); --debug takes the one that writes script errors to the phone's log."""
 import os, sys, shutil, subprocess, zipfile, zlib, struct, glob, re, time
 from multiprocessing import Pool
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); GAME = ROOT + '/game'; TMP = ROOT + '/build/apk'; OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT + '/out/saltline.apk'; t0 = time.time()
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); GAME = ROOT + '/game'; TMP = ROOT + '/build/apk'; ARG = [a for a in sys.argv[1:] if not a.startswith('--')]; DEBUG = '--debug' in sys.argv; OUT = os.path.abspath(ARG[0]) if ARG else ROOT + '/out/saltline.apk'; t0 = time.time()
 def say(*a): print('%6.1f s ' % (time.time() - t0), *a, flush=True)
 def run(c, **k):
     r = subprocess.run(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **k)
     if r.returncode: print(r.stdout[-3000:]); sys.exit('failed: ' + ' '.join(c[:4]))
     return r.stdout
 def setting(n, d=''): m = re.search(r'export/android/%s = "([^"]*)"' % n, open(sorted(glob.glob(os.path.expanduser('~/.config/godot/editor_settings-4*.tres')))[-1]).read()); return m.group(1) if m else d
-PACK = ('.res', '.ctex')
+PACK = ('.res', '.ctex', '.ctexarray', '.bin')
 def squeeze(a):
     apk, n = a; d = zipfile.ZipFile(apk).read(n); c = zlib.compressobj(9, zlib.DEFLATED, -15, 9); b = c.compress(d) + c.flush(); return n, zlib.crc32(d), len(d), b
 if __name__ == '__main__':
@@ -17,7 +18,7 @@ if __name__ == '__main__':
     L = [os.path.relpath(p, GAME) for p in glob.glob(GAME + '/**/*.res', recursive=True) if not p.startswith((GAME + '/dev', GAME + '/android')) and open(p, 'rb').read(4) == b'RSCC']; open(TMP + '/list.txt', 'w').write('\n'.join(sorted(L)))
     print(run(['godot', '--headless', '--path', GAME, '-s', 'dev/unpack.gd', '--', TMP + '/list.txt', TMP + '/plain']).strip().split('\n')[-1])
     for p in L: q = TMP + '/game/' + p; os.remove(q); os.rename(TMP + '/plain/' + p, q)          # the copy shares its files with the project: take the link away first
-    say('plain files ready'); raw = TMP + '/raw.apk'; run(['godot', '--headless', '--path', TMP + '/game', '--export-debug', 'Android', raw]); say('exported', os.path.getsize(raw) >> 20, 'MiB')
+    say('plain files ready'); raw = TMP + '/raw.apk'; env = dict(os.environ, GODOT_ANDROID_KEYSTORE_RELEASE_PATH=setting('debug_keystore'), GODOT_ANDROID_KEYSTORE_RELEASE_USER=setting('debug_keystore_user', 'androiddebugkey'), GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=setting('debug_keystore_pass', 'android')); run(['godot', '--headless', '--path', TMP + '/game', '--export-debug' if DEBUG else '--export-release', 'Android', raw], env=env); say('exported', os.path.getsize(raw) >> 20, 'MiB')
     Z = zipfile.ZipFile(raw); N = [i.filename for i in Z.infolist() if i.filename.startswith('assets/') and i.filename.endswith(PACK) and i.compress_type == 0 and i.file_size > 2000]
     with Pool(4) as pool: Q = {n: q for n, *q in pool.imap_unordered(squeeze, [(raw, n) for n in N], chunksize=8)}
     say('packed', len(Q), 'files'); un = TMP + '/unsigned.apk'

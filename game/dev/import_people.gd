@@ -58,7 +58,7 @@ func _slim(meta: Dictionary, a: Array) -> void:
 		var arm := 0.0; var head := 0.0
 		for q in 4:
 			var b := B[i * 4 + q]; var w := W[i * 4 + q]
-			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24): arm += w
+			if (b >= 8 and b <= 15) or (b >= 17 and b <= 24) or b >= 33: arm += w
 			elif b == 5 or b == 6: head += w
 		var p := P[i]; var x := absf(p.x); var g := smoothstep(0.05, 0.185, x) * smoothstep(1.16, 1.40, p.y) * (1.0 - head); var k := maxf(minf(arm, 1.0), g)
 		if k <= 0.0: continue
