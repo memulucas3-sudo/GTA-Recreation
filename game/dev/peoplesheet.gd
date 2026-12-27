@@ -2,13 +2,16 @@ extends Node3D
 ## People studio. args: out hour cols lod views "part+part+...;skin;hair;top;bot;ext" ...  views: h head 3/4, f face front, s face side, k head back, b body 3/4, r body rear, l body side, c close body front
 func _ready() -> void:
 	get_tree().create_timer(70.0).timeout.connect(func(): push_error("sheet timed out"); get_tree().quit()); var a := OS.get_cmdline_user_args(); var cols := int(a[2]); var lod := int(a[3]); var views := a[4]; var ks := a.slice(5); var W := get_viewport().get_visible_rect().size; var w := CityWorld.new(); add_child(w); w.active = false; var rows := ceili(ks.size() * views.length() / float(cols)); var sky := SkyRig.new(); sky.fixed = true; sky.hour = float(a[1]); w.add_child(sky); w.sky = sky
-	var cl := CanvasLayer.new(); add_child(cl); var src := ProjectSettings.globalize_path("res://").path_join("../build/people/"); var ia := []; var ib := []; var layer := {}; var blank_a := Image.create(512, 512, false, Image.FORMAT_RGBA8); blank_a.fill(Color(0.5, 0.5, 0.5, 1)); var blank_b := Image.create(512, 512, false, Image.FORMAT_RGBA8); blank_b.fill(Color(0.5, 0.5, 1.0, 0.8))
+	var cl := CanvasLayer.new(); add_child(cl); var src := ProjectSettings.globalize_path("res://").path_join("../build/people/"); var ia := []; var ib := []; var layer := {}; var blank_a := Image.create(1024, 1024, false, Image.FORMAT_RGBA8); blank_a.fill(Color(0.5, 0.5, 0.5, 1)); var blank_b := Image.create(1024, 1024, false, Image.FORMAT_RGBA8); blank_b.fill(Color(0.5, 0.5, 1.0, 0.8))
 	for k in ks:
 		for n in k.split(";")[0].split("+"):
 			if layer.has(n): continue
-			var tn := n if FileAccess.file_exists(src + n + "_a.png") else str(PeopleLib.part(n).meta.get("tex", "")); layer[n] = ia.size(); var x := Image.load_from_file(src + tn + "_a.png") if tn else blank_a.duplicate(); x.convert(Image.FORMAT_RGBA8); x.generate_mipmaps(); ia.append(x); var y := Image.load_from_file(src + tn + "_b.png") if tn else blank_b.duplicate(); y.convert(Image.FORMAT_RGBA8); y.generate_mipmaps(); ib.append(y); PeopleLib.part(n).layer = layer[n]
+			var tn := n if FileAccess.file_exists(src + n + "_a.png") else str(PeopleLib.part(n).meta.get("tex", "")); layer[n] = ia.size(); var x := Image.load_from_file(src + tn + "_a.png") if tn else blank_a.duplicate(); x.convert(Image.FORMAT_RGBA8); if x.get_width() != 1024: x.resize(1024, 1024, Image.INTERPOLATE_CUBIC)
+			x.generate_mipmaps(); ia.append(x); var y := Image.load_from_file(src + tn + "_b.png") if tn else blank_b.duplicate(); y.convert(Image.FORMAT_RGBA8); if y.get_width() != 1024: y.resize(1024, 1024, Image.INTERPOLATE_CUBIC)
+			y.generate_mipmaps(); ib.append(y); PeopleLib.part(n).layer = layer[n]
 	var A := Texture2DArray.new(); A.create_from_images(ia); var B := Texture2DArray.new(); B.create_from_images(ib)
 	for m: ShaderMaterial in PeopleLib.mats().values(): m.set_shader_parameter("ta", A); m.set_shader_parameter("tb", B)
+	PeopleLib.mats()["body"].set_shader_parameter("tf", load("res://dev/plain.gd").plain(load("res://art/hero/fabric.png"), {}))
 	var pl: GDScript = load("res://dev/plain.gd"); var dn := {}; DirAccess.make_dir_recursive_absolute("user://plain")
 	for k in ks: PeopleLib.own(Array(k.split(";")[0].split("+")))
 	for sf: String in PeopleLib.mats():
@@ -44,5 +47,6 @@ func _ready() -> void:
 			var t := Label.new(); var nt := 0
 			for s in M.get_surface_count(): nt += M.surface_get_array_index_len(s) / 3
 			t.text = "%s %d" % [q[0].left(34), nt]; t.position = vc.position + Vector2(5, 2); t.add_theme_font_size_override("font_size", 12); cl.add_child(t); t.visible = not OS.has_environment("CLEAN"); i += 1
+	if OS.has_environment("NOSH"): sky.sun.shadow_enabled = false          # a look without cast shadows
 	for z in 8: await get_tree().process_frame
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(a[0]); get_tree().quit()

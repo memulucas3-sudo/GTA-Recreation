@@ -29,6 +29,7 @@ static func plain(v: Texture, done: Dictionary) -> Texture:
 			var im: Image = v.get_layer_data(i) if v is CompressedTexture2DArray else v.get_image()
 			if im.is_compressed(): im.decompress()
 			if im.get_format() != Image.FORMAT_RGBA8: im.convert(Image.FORMAT_RGBA8)
+			if n > 40 and im.get_width() > 512 and not OS.has_environment("FULL"): im.clear_mipmaps(); im.shrink_x2()
 			if not im.has_mipmaps(): im.generate_mipmaps()
 			L.append(im)
 		w = L[0].get_width(); h = L[0].get_height(); var o := FileAccess.open(f, FileAccess.WRITE); o.store_32(n); o.store_32(w); o.store_32(h); o.store_32(L[0].get_data().size())

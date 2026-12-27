@@ -1,6 +1,6 @@
 extends Node3D
 ## Animation contact sheet. args: out hour cols yaw clip[@upper][:t0-t1] ...   env OUT_FIT="look;look" ; every row is one clip sampled over time
-const LOOKS := [{parts = ["head_jude", "hair_quiff", "jude_m", "hands_m", "jeans_m", "boot_m"], col = ["#b98262", "#241710", "#33475c", "#31435c", "#5a3d28"]}, {parts = ["head_wren", "hair_pony", "wren_f", "hands_f", "jeans_f", "boot_f"], col = ["#c78e6c", "#3a1d12", "#2c211c", "#26303f", "#2a1d16"]}]
+const LOOKS := [{parts = ["head_jude", "hair_jude", "jude_m", "hands_jude", "jeans_jude", "boot_jude"], col = ["#bd8c6e", "#2f221b", "#33475c", "#31435c", "#5a3d28"]}, {parts = ["head_wren", "hair_wren", "wren_f", "hands_wren", "jeans_f", "boot_f"], col = ["#c99c80", "#532a16", "#2c211c", "#26303f", "#2a1d16"]}]
 func _ready() -> void:
 	get_tree().create_timer(70.0).timeout.connect(func(): push_error("sheet timed out"); get_tree().quit()); var a := OS.get_cmdline_user_args(); var cols := int(a[2]); var yaw := float(a[3]); var cl := a.slice(4); var w := CityWorld.new(); add_child(w); w.active = false; var sky := SkyRig.new(); sky.fixed = true; sky.hour = float(a[1]); w.add_child(sky); w.sky = sky; var o := Vector3(-900, 0, -1500); var dx := 1.5; var dy := 2.3; var fl := StandardMaterial3D.new(); fl.albedo_color = Color(0.3, 0.3, 0.31); var ov := CanvasLayer.new(); add_child(ov); var W := get_viewport().get_visible_rect().size
 	for r in cl.size():

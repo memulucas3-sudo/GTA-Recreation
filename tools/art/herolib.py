@@ -57,7 +57,14 @@ class Mesh:
         src = np.array(src); o = Mesh(Pn, np.array(OF), np.array(OT), Un, None if s.W is None else mean(s.W), s.tag[src]); return o if not len(more) else (o, [mean(A) if A.ndim > 1 else mean(A[:, None])[:, 0] for A in more])
     def lods(s, goals, w=None, lock=None):
         """-> list of meshes with fewer triangles; texture places follow the kept vertices"""
-        R = H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True); isl = s.isle(); at = {}; per = {}
+        return s.placed(H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True))
+    def coarse(s, goal, small=0.012, w=None):
+        """the shape seen from far away: small loose pieces (flaps, buttons) go, and the seams of the texture hold nothing in place any more"""
+        import scipy.sparse as sps; from scipy.sparse.csgraph import connected_components as cc
+        q = np.round(s.P * 2e3).astype(np.int64); _, one, inv = np.unique(q, axis=0, return_index=True, return_inverse=True); inv = np.asarray(inv).ravel(); e = np.vstack([s.F[:, [0, 1]], s.F[:, [1, 2]]]); n = len(s.P); lab = cc(sps.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)[1][s.F[:, 0]]; X = s.P[s.F]; ar = np.linalg.norm(np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]), axis=1); per = np.bincount(lab, ar); keep = per[lab] > small * ar.sum(); G = one[inv[s.F]]; keep &= (G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2]); m = Mesh(s.P, G[keep], s.T[keep], s.U, s.W, s.tag[keep]); return m.placed(H.reduce(m.P, m.F, goal, w, None, None, (), True))[0]
+    def placed(s, R):
+        """reduced triangles (with the number of the triangle they come from) -> meshes with texture places"""
+        isl = s.isle(); at = {}; per = {}
         for f, t, i in zip(s.F, s.T, isl[s.T[:, 0]]):
             for a, b in zip(f, t):
                 q = at.setdefault((a, i), [])
@@ -91,6 +98,20 @@ class Bake:
     """Everything known about every texel of a sheet region: place, normal, the two texture directions"""
     def __init__(s, m, size, N=None, grow=8, extra=None):
         w, h = size if isinstance(size, tuple) else (size, size); s.w, s.h = w, h; vi, ui, F = m.corners(); s.vi, s.ui, s.F = vi, ui, F; N = m.N() if N is None else N; U = m.U[ui] / [w, h]; T, B = H.tangents(m.P[vi], F, m.U[ui]); s.T, s.B = T, B; col = [m.P[vi], N[vi], T, B] + ([extra[vi]] if extra is not None else []); im, cov = H.raster(U, F, np.hstack(col), (h, w), grow); s.p, s.n, s.t, s.b = im[..., :3], nz(im[..., 3:6]), im[..., 6:9], im[..., 9:12]; s.x = im[..., 12:]; s.cov = cov; s.mm = None
+def fitted(m, full, lam=0.10):
+    """normals for the corners of a reduced mesh that, spread over its triangles, come closest to the normals of the full surface (full.P, full.F, full.nor)"""
+    import scipy.sparse as sps; from scipy.sparse.linalg import spsolve; from mathutils import Vector; from mathutils.bvhtree import BVHTree
+    v, inv = np.unique(m.F, return_inverse=True); G = np.asarray(inv).reshape(-1, 3); P = m.P[v]; X = full.P[full.F]; c = X.mean(1); fn = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); ar = np.linalg.norm(fn, axis=1) / 2; Nc = nz(full.nor[full.F].mean(1)); n0 = full.nor[cKDTree(full.P).query(P)[1]]; t = BVHTree.FromPolygons(P.tolist(), G.tolist()); Y = P[G]; gn = nz(np.cross(Y[:, 1] - Y[:, 0], Y[:, 2] - Y[:, 0])); R, C, D, rhs, w = [], [], [], [], []; k = 0
+    for q, n, a_ in zip(c, Nc, ar):
+        h = t.find_nearest(Vector(q))
+        if h[2] is None or gn[h[2]] @ n < 0.25: continue
+        A, B, C_ = Y[h[2]]; e1, e2, e0 = B - A, C_ - A, np.array(h[0]) - A; d11, d12, d22, d01, d02 = e1 @ e1, e1 @ e2, e2 @ e2, e0 @ e1, e0 @ e2; d = d11 * d22 - d12 * d12
+        if d < 1e-18: continue
+        b1, b2 = (d22 * d01 - d12 * d02) / d, (d11 * d02 - d12 * d01) / d; R += [k] * 3; C += list(G[h[2]]); D += [1 - b1 - b2, b1, b2]; rhs.append(n); w.append(a_); k += 1
+    n_ = len(v); S = sps.csr_matrix((D, (R, C)), (k, n_)); W_ = sps.diags(w); L = S.T @ W_ @ S; dg = np.asarray(L.diagonal()); mu = lam * np.maximum(dg, dg[dg > 0].mean() * 0.05); N = spsolve((L + sps.diags(mu)).tocsc(), S.T @ W_ @ np.array(rhs) + mu[:, None] * n0); O = np.zeros_like(m.P); O[v] = nz(np.asarray(N)); m.nor = O; m.N = lambda: O; return m
+def rebaked(low, full, nmap):
+    """normal map for the reduced mesh: the painted relief of the full surface plus everything the reduction took away. nmap: along +u and +v, 0.5 = none"""
+    h, w = nmap.shape[:2]; a, b = Bake(full, (w, h), full.nor), Bake(low, (w, h), low.nor); o = lambda t, n: nz(t - n * (t * n).sum(-1, keepdims=True)); q = nmap[..., :2] * 2 - 1; z = np.sqrt(np.clip(1 - (q ** 2).sum(-1, keepdims=True), 0.05, 1)); d = nz(o(a.t, a.n) * q[..., :1] + o(a.b, a.n) * q[..., 1:2] + a.n * z); x, y, z = (d * o(b.t, b.n)).sum(-1), (d * o(b.b, b.n)).sum(-1), (d * b.n).sum(-1); bad = z < 0.10; l = np.hypot(x, y); k = np.where(l > 0.94, 0.94 / np.maximum(l, 1e-6), 1.0); r = nmap.copy(); ok = a.cov & b.cov & ~bad; r[..., 0] = np.where(ok, 0.5 + 0.5 * x * k, r[..., 0]); r[..., 1] = np.where(ok, 0.5 + 0.5 * y * k, r[..., 1]); return r
 def local(n, b): return (n * b.t).sum(-1), (n * b.b).sum(-1)                       # a direction in space -> along u and v
 def bring(src, su, dst, du, size, im, bake=None, nor=None, grow=8):
     """Copies a picture that lies on `src` (texture places su in pixels of im) over to the layout du of the same triangles. nor: normal map, turned into the new directions."""
@@ -248,6 +269,7 @@ def _search(a):
         if len(at) == len(L_): at, _ = _layout(g, np.r_[o, S_[np.argsort(-area[S_])]], x[1], x[2], FT, N); s = sum(area[i] for i in at)
         if best is None or s >= best[0]: best = (s, x, at)
         if len(at) == len(Ms): open(stop, 'w').close(); break
+    if best is None: return 0.0, False, 0, {}
     return best[0] / area.sum(), len(best[2]) == len(Ms), n, best[2]
 def pack(m, size, pad=5, cell=4, turn=(), secs=60, seed=0):
     """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side, every piece may stand on its head. Four searches side by side, known layouts are remembered."""

@@ -2,6 +2,7 @@ class_name PeopleLib extends RefCounted
 ## Joins body parts into one skinned mesh per detail level. Outfits are sewn on a helper thread before anybody wears them; the last MOST stay in store.
 const MOST := 44
 const EXPR := ["blink", "smile", "mad", "fear"]
+const RIM := {"cap": [0.046, 0.016], "copcap": [0.046, 0.016], "beanie": [0.052, 0.0], "hardhat": [0.050, 0.026]}          # lower edge of every hat above the eyes: at the front, at the back
 static var _parts := {}
 static var _cache := {}
 static var _mats := {}
@@ -68,6 +69,15 @@ static func _sew(names: Array, faces: bool) -> Array:
 	var cuff := 99.0           # and long trousers hide the shaft of a boot
 	for n in names: cuff = minf(cuff, part(n).meta.get("hem", 99.0))
 	var worn := names.any(func(n): return part(n).meta.kind == "hair" and n != "hair_thinning" and not part(n).meta.has("strands"))          # under hair the scalp lies deeper and in the dark, so that no skin pokes through
+	var under: Array = []; var nk := Vector2(1.5761, 0.0134)          # where a top hides the skin of neck and chest: 24 directions with 24 heights each (tools/art/under.py)
+	for n in names:
+		if part(n).meta.has("under"): under = part(n).meta.under; nk = nk if float(part(n).meta.get("sex", 1.0)) > 0.5 else Vector2(1.4884, -0.0006)
+	var hid := func(v: Vector3) -> bool: return v.y < nk.x + 0.10 and (int(under[clampi(int((atan2(v.x, v.z - nk.y) + PI) / TAU * 24.0), 0, 23)]) >> clampi(int((v.y - nk.x + 0.18) / 0.015), 0, 23)) & 1 == 1
+	var rim: Array = []; var ey: Array = [0.0, 1.7, 0.13]          # a hat presses the hair flat and swallows the locks above its edge
+	for n in names:
+		if part(n).meta.kind == "hat": rim = RIM.get(n.get_slice("_", 0), RIM.cap)
+		if part(n).meta.has("eye") and part(n).meta.eye is Array: ey = part(n).meta.eye
+	var edge := func(v: Vector3) -> float: return float(ey[1]) + lerpf(rim[1], rim[0], clampf((v.z - float(ey[2]) + 0.17) / 0.19, 0.0, 1.0))
 	var kinds := ["body", "hair"]; var levels := 3          # a fourth level is the one for close-ups
 	for n in names:
 		if faces and part(n).lods.size() > 3: levels = 4
@@ -94,6 +104,10 @@ static func _sew(names: Array, faces: bool) -> Array:
 					for i in mini(sc.size(), pv.size()):
 						var k := smoothstep(3.0, 13.0, float(sc[i]))
 						if k > 0.0: pv[i] -= nv[i] * 0.010 * k; var dk := lerpf(1.0, 0.40, k) * lerpf(1.0, 0.38, smoothstep(10.0, 20.0, float(sc[i]))); cv[i] = Color(cv[i].r * dk, cv[i].g * dk, cv[i].b * dk, cv[i].a)
+				if rim.size() and sf == "body" and p.meta.has("lift"):
+					var lf: Array = p.meta.lift[mini(l, p.meta.lift.size() - 1)]; var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate()
+					for i in mini(lf.size(), pv.size()):
+						if float(lf[i]) > 0.0: var e: float = edge.call(pv[i]); pv[i] -= nv[i] * float(lf[i]) * 0.0001 * smoothstep(e - 0.012, e + 0.004, pv[i].y)
 				V.append_array(pv); N.append_array(a[Mesh.ARRAY_NORMAL]); U.append_array(a[Mesh.ARRAY_TEX_UV]); C.append_array(cv); B.append_array(a[Mesh.ARRAY_BONES]); W.append_array(a[Mesh.ARRAY_WEIGHTS]); var q := Vector2(p.layer * 8.0 if sf in ["body", "hair"] else 0.0, 0)
 				if a[Mesh.ARRAY_TANGENT] != null: T.append_array(a[Mesh.ARRAY_TANGENT])
 				for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q)
@@ -109,6 +123,15 @@ static func _sew(names: Array, faces: bool) -> Array:
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 					for i in range(0, ix.size(), 3):
 						if cv[ix[i]].r8 == 255 or cv[ix[i + 1]].r8 == 255 or cv[ix[i + 2]].r8 == 255: I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
+				elif under.size() and p.meta.kind == "head" and sf != "strand":
+					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+					for i in range(0, ix.size(), 3):
+						if not (hid.call(pv[ix[i]]) and hid.call(pv[ix[i + 1]]) and hid.call(pv[ix[i + 2]])): I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
+				elif rim.size() and p.meta.has("strands"):
+					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+					for i in range(0, ix.size(), 3):
+						var g := (pv[ix[i]] + pv[ix[i + 1]] + pv[ix[i + 2]]) / 3.0
+						if g.y < float(edge.call(g)) + 0.004: I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
 				else:
 					for i: int in a[Mesh.ARRAY_INDEX]: I.append(i + o)
 				if expr:

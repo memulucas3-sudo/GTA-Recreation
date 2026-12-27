@@ -103,7 +103,7 @@ func look_of(n: String) -> Dictionary:
 		"tallya": return Looks.tallyman(11)
 		"tallyb": return Looks.tallyman(24)
 		"sib": return Looks.cast(sib())
-		"mama": return {parts = ["head_f2", "hair_bun", "blouse_f", "hands_f", "skirt_f", "legs_f", "flat_f"], col = ["#6b4230", "#a7a199", "#b8742c", "#3b2c4a", "#2a1c16"], sex = 0, name = "Mrs Osei", old = true, seed = 77, kind = "ped"}
+		"mama": var d := Looks.cast("mama"); d.kind = "ped"; return d
 	return Looks.cast(n)
 ## Stand somebody somewhere, ready for a scene
 func put(n: String, p: Vector3, yaw := 0.0, clip := "idle") -> Ped:

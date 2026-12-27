@@ -249,9 +249,9 @@ func _forget(R: Room, p: Ped) -> void:
 	R.stay.erase(p); for k in R.used.keys(): if R.used[k] == p: R.used.erase(k)
 	if R.keeper == p: R.keeper = null
 func _keeper(R: Room) -> void:
-	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()))
+	var q: Array = R.K.meta.keeper; var cop := R.sig == 45; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()), -1, "keeper")
 	if R.poi.get("name", "") == "Osei's Kitchen" and Game.story: lk = Game.story.look_of("mama")
-	if not PeopleLib.ready_(lk.parts): return                         # still being dressed; asked again in a moment
+	lk.face = true; if not PeopleLib.ready_(lk.parts, true): return                         # still being dressed; asked again in a moment
 	R.staffed = true; var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)
 	p.brave = (0.9 if (R.i + n) % 3 != 1 else 0.1) if R.kind in ["guns", "bar", "pawn"] else (0.75 if (R.i + n * 2) % 7 in ([2] if n == 0 else [2, 3, 5]) else 0.1); if cop: p.team = "police"; p.tag = ""
 	if R.poi.get("name", "") == "Osei's Kitchen": p.floor_hp = 1.0                    # Abena's mother gets up again

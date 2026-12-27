@@ -4,24 +4,38 @@ import os
 from herolib import *
 import herohead as HH, hair as HR
 from groom import Head, run, zone, lens, v3, tg
-AT = 1024; HERO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'hero') + '/'
+AT = 1024; AH = 2048; AS = np.array([1024.0, 2048.0]); HERO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'hero') + '/'
 def tiles():
     """name -> list of (x, y, w, h) in pixels; the root is at the top edge"""
-    T = {}; T['thick'] = [(i * 128, 0, 128, 384) for i in range(3)]; T['front'] = [(384, 0, 128, 384)]; T['frontlo'] = [(512, 0, 128, 384)]; T['mid'] = [(640 + i * 128, 0, 128, 384) for i in range(2)]; T['loose'] = [(896, 0, 128, 384)]; T['short'] = [(i * 128, 384, 128, 256) for i in range(5)]; T['shortlo'] = [(640 + i * 128, 384, 128, 256) for i in range(3)]; T['lashup'] = [(0, 640, 512, 128)]; T['lashlo'] = [(512, 640, 512, 128)]; T['brow'] = [(i * 128, 768, 128, 128) for i in range(4)]; T['fuzz'] = [(512 + i * 128, 768, 128, 128) for i in range(4)]; T['cap'] = [(0, 896, 512, 128)]; return T
+    T = {}; T['thick'] = [(i * 128, 0, 128, 384) for i in range(3)]; T['front'] = [(384, 0, 128, 384)]; T['frontlo'] = [(512, 0, 128, 384)]; T['mid'] = [(640 + i * 128, 0, 128, 384) for i in range(2)]; T['loose'] = [(896, 0, 128, 384)]; T['short'] = [(i * 128, 384, 128, 256) for i in range(5)]; T['shortlo'] = [(640 + i * 128, 384, 128, 256) for i in range(3)]; T['lashup'] = [(0, 640, 512, 128)]; T['lashlo'] = [(512, 640, 512, 128)]; T['brow'] = [(i * 128, 768, 128, 128) for i in range(4)]; T['fuzz'] = [(512 + i * 128, 768, 128, 128) for i in range(4)]; T['cap'] = [(0, 896, 512, 128)]
+    # lower half: long hair (locks that keep their roots, a dense curtain, single hairs), waves, corkscrews, tufts of tight curls, a closed coat for tails and buns
+    T['long'] = [(i * 128, 1024, 128, 640) for i in range(4)]; T['longthin'] = [(512 + i * 128, 1024, 128, 640) for i in range(2)]; T['curtain'] = [(768, 1024, 256, 640)]; T['coat'] = [(0, 1664, 256, 384)]; T['curl'] = [(256 + i * 128, 1664, 128, 256) for i in range(4)]; T['coil'] = [(256 + i * 128, 1920, 128, 128) for i in range(4)]; T['wave'] = [(768 + i * 128, 1664, 128, 384) for i in range(2)]; T['stray'] = [(512, 896, 128, 128), (640, 896, 128, 128)]; T['hem'] = [(768, 896, 256, 128)]; return T
 def stroke_(XY, w, a, v, W, H_, out, col):
     L = HH.lib(); n, m, _ = XY.shape; f = lambda x: np.ascontiguousarray(x, 'f4'); L.strokes(n, m, f(XY), f(w), f(a), f(v), W, H_, out, col)
-def hairs(w, h, n, r, tips=3, gather=0.65, ln=(0.72, 1.0), wide=(0.8, 1.35), start=0.0, bend=0.05, edge=0.07, lean=0.0, SS=2, m=15, deep=0.5, fine=0.0, depth=1.0):
+def hairs(w, h, n, r, tips=3, gather=0.65, ln=(0.72, 1.0), wide=(0.8, 1.35), start=0.0, bend=0.05, edge=0.07, lean=0.0, SS=2, m=15, deep=0.5, fine=0.0, depth=1.0, core=False):
     """n hairs in one lock on a tile of w x h pixels -> (h, w, 4)"""
-    W, H_ = w * SS, h * SS; t = np.linspace(0, 1, m)[None]; x0 = r.uniform(edge, 1 - edge, n); c = np.sort(r.uniform(0.18, 0.82, tips)); g = np.abs(x0[:, None] - c[None] + r.normal(0, 0.10, (n, tips))).argmin(1); xt = x0 * (1 - gather) + (c[g] + r.normal(0, 0.055, n)) * gather + lean; y0 = start * r.random(n) ** 1.0; le = r.uniform(*ln, n) * (1 - y0) * (0.88 + 0.12 * r.random(tips)[g]); f = r.uniform(0.5, 1.25, n); ph = r.uniform(0, 6.28, tips)[g] + r.normal(0, 0.5, n)
-    x = x0[:, None] + (xt - x0)[:, None] * t ** 1.25 + bend * (np.sin(ph[:, None] + t * f[:, None] * 5) - np.sin(ph[:, None])) * t; x = np.clip(x, 0.02, 0.98); y = y0[:, None] + le[:, None] * t; d = r.random(n); o = np.argsort(d); XY = np.stack([x * W, y * (H_ - 3 * SS) + SS], -1)[o]; wd = (r.uniform(*wide, n)[:, None] * (1 - 0.72 * t ** 2.2) * (1 - fine * np.exp(-(t / 0.16) ** 2)) * SS)[o] * 0.5 * 1.6; sl = ((x[:, 9] - x[:, 3]) * w / np.maximum((y[:, 9] - y[:, 3]) * h, 1))[o]; d = d[o]; val = np.clip(r.normal(1.0, 0.17, n) * r.normal(1.0, 0.10, tips)[g[o]], 0.55, 1.45) * (deep + (1 - deep) * d); R_ = []
+    W, H_ = w * SS, h * SS; m = max(m, h // 14); i3, i9 = m // 5, m * 3 // 5; t = np.linspace(0, 1, m)[None]; x0 = r.uniform(edge, 1 - edge, n); c = np.sort(r.uniform(0.18, 0.82, tips)); g = np.abs(x0[:, None] - c[None] + r.normal(0, 0.10, (n, tips))).argmin(1); xt = x0 * (1 - gather) + (c[g] + r.normal(0, 0.055, n)) * gather + lean; y0 = start * r.random(n) ** 1.0; le = r.uniform(*ln, n) * (1 - y0) * (0.88 + 0.12 * r.random(tips)[g]); f = r.uniform(0.5, 1.25, n); ph = r.uniform(0, 6.28, tips)[g] + r.normal(0, 0.5, n)
+    x = x0[:, None] + (xt - x0)[:, None] * t ** 1.25 + bend * (np.sin(ph[:, None] + t * f[:, None] * 5) - np.sin(ph[:, None])) * t; x = np.clip(x, 0.02, 0.98); y = y0[:, None] + le[:, None] * t; d = np.clip(1.05 - np.abs(x0 - 0.5) * 2 + r.normal(0, 0.20, n), 0, 1) if core else r.random(n); o = np.argsort(d); XY = np.stack([x * W, y * (H_ - 3 * SS) + SS], -1)[o]; wd = (r.uniform(*wide, n)[:, None] * (1 - 0.72 * t ** 2.2) * (1 - fine * np.exp(-(t / 0.16) ** 2)) * SS)[o] * 0.5 * 1.6; sl = ((x[:, i9] - x[:, i3]) * w / np.maximum((y[:, i9] - y[:, i3]) * h, 1))[o]; d = d[o]; val = np.clip(r.normal(1.0, 0.17, n) * r.normal(1.0, 0.10, tips)[g[o]], 0.55, 1.45) * (deep + (1 - deep) * d); R_ = []
     for v in (val / 1.5, 1 - (1 - d) * depth, np.clip(np.arctan(sl) / (np.pi / 2) + 0.5, 0, 1)):
         out, col = np.zeros((H_, W), 'f4'), np.full((H_, W), float(np.mean(v)), 'f4'); stroke_(XY, wd, np.ones(n), v, W, H_, out, col); R_.append(col)
     im = np.dstack(R_ + [out]); q = im.reshape(h, SS, w, SS, 4); a = q[..., 3:]; c = (q[..., :3] * a).sum((1, 3)) / np.maximum(a.sum((1, 3)), 1e-4); a = a.mean((1, 3)); c = np.where(a > 1e-3, c, [[np.mean(val) / 1.5, 0.5, 0.5]]); return np.dstack([c, a])
 def lash(w, h, n, r, up=True, SS=2):
     """a row of eyelashes, inner corner on the left"""
     W, H_ = w * SS, h * SS; m = 12; t = np.linspace(0, 1, m)[None]; s = np.sort(r.uniform(0.02, 0.985, n)); k = np.round(s * n / 3.4) * 3.4 / n; s0 = s; L = (0.50 + 0.42 * sm(0.05, 0.62, s) - 0.14 * sm(0.85, 1.0, s)) * r.uniform(0.72, 1.06, n) * (1.0 if up else 0.92); fan = (s - 0.42) * (0.10 if up else 0.08); tip = s + (k - s) * 0.75 + fan + r.normal(0, 0.0035, n); x = s0[:, None] + (tip - s0)[:, None] * t ** 1.4; y = L[:, None] * t; XY = np.stack([x * W, y * (H_ - 2 * SS) + SS], -1); wd = np.repeat((r.uniform(1.0, 1.5, n)[:, None] * (1 - 0.84 * t ** 1.5) * SS) * 0.5 * (2.0 if up else 1.4), 1, 0); out, col = np.zeros((H_, W), 'f4'), np.full((H_, W), 0.35, 'f4'); stroke_(XY, wd, np.ones(n), r.uniform(0.25, 0.42, n), W, H_, out, col); a = out.reshape(h, SS, w, SS).mean((1, 3)); return np.dstack([np.full_like(a, 0.33), np.full_like(a, 0.8), np.full_like(a, 0.5), a])
+def corkscrew(w, h, r, turns=2.6, n=74, SS=2):
+    """a curl: a bundle of hairs wound round an axis, the far side of the winding in the shade"""
+    W, H_ = w * SS, h * SS; m = 40; t = np.linspace(0, 1, m)[None]; ph = r.uniform(0, 6.28); d = np.sort(r.random(n)); o_ = (r.uniform(-0.5, 0.5, n))[:, None]; le = r.uniform(0.72, 1.0, n)[:, None]; rad = (0.29 * (1 - 0.30 * t) * sm(-0.06, 0.12, t)) * r.uniform(0.55, 1.12, n)[:, None]; a = ph + 6.283 * turns * t * le * r.uniform(0.93, 1.07, n)[:, None] + o_ * 2.7 + 0.5 * np.sin(t * 5 + ph + 1.5 * o_); x = 0.5 + rad * np.cos(a) + 0.10 * o_ * (0.4 + t); y = 0.02 + 0.94 * t * le + 0.055 * np.sin(a) + 0.05 * o_ * (1 - t); front = 0.5 + 0.5 * np.sin(a)
+    out, col = np.zeros((H_, W), 'f4'), np.zeros((H_, W), 'f4'); o2, hi = np.zeros((H_, W), 'f4'), np.zeros((H_, W), 'f4'); o3, sl = np.zeros((H_, W), 'f4'), np.full((H_, W), 0.5, 'f4'); seg = []
+    for i in range(n):
+        for j in range(m - 1): seg.append((front[i, j], i, j))
+    seg.sort(); I = np.array([(i, j) for _, i, j in seg]); XY = np.stack([np.stack([x[I[:, 0], I[:, 1] + q] * W, y[I[:, 0], I[:, 1] + q] * H_], -1) for q in (0, 1)], 1); f = front[I[:, 0], I[:, 1]]; wd = np.repeat((1.15 * SS * (1 - 0.5 * t[0, I[:, 1]]))[:, None], 2, 1) * 0.62; val = (0.42 + 0.90 * f ** 1.3) * r.normal(1, 0.14, n)[I[:, 0]]; dx, dy = (XY[:, 1] - XY[:, 0]).T; an = np.arctan(dx / np.where(np.abs(dy) < 1e-3, 1e-3, dy)) / np.pi + 0.5
+    op = np.ones(len(I)); stroke_(XY, wd, op, np.clip(val, 0.15, 1.5) / 1.5, W, H_, out, col); stroke_(XY, wd, op, f, W, H_, o2, hi); stroke_(XY, wd, op, np.clip(an, 0, 1), W, H_, o3, sl); q = np.dstack([col, hi, sl, out]).reshape(h, SS, w, SS, 4); a_ = q[..., 3:]; c = (q[..., :3] * a_).sum((1, 3)) / np.maximum(a_.sum((1, 3)), 1e-4); a_ = a_.mean((1, 3)); return np.dstack([np.where(a_ > 1e-3, c, [[0.55, 0.5, 0.5]]), a_])
+def tuft(w, h, r, n=330, SS=2):
+    """tight curls seen from the side: small rings, thinning out to the top"""
+    W, H_ = w * SS, h * SS; m = 14; t = np.linspace(0, 1, m)[None]; cx = r.uniform(0.07, 0.93, n); up = r.random(n) ** 1.55 * (0.78 + 0.22 * np.sin(cx * 11 + r.uniform(0, 6))) * (1 - 0.55 * (2 * cx - 1) ** 4); cy = 0.05 + 0.80 * up; o = np.argsort(cy)[::-1]; cx, cy = cx[o], cy[o]; R = r.uniform(0.022, 0.050, n) * (1.15 - 0.3 * cy); a = r.uniform(0, 6.28, n)[:, None] + 6.283 * r.uniform(0.35, 1.25, n)[:, None] * t * r.choice([-1, 1], n)[:, None]; gr = 0.55 + 0.6 * t; x = cx[:, None] + R[:, None] * gr * np.cos(a); y = cy[:, None] + R[:, None] * gr * np.sin(a) * 0.9; XY = np.stack([x * W, y * H_], -1); wd = np.full((n, m), 0.66 * SS); out, col = np.zeros((H_, W), 'f4'), np.zeros((H_, W), 'f4'); v = r.uniform(0.60, 1.25, n) * (0.55 + 0.60 * np.clip(cy, 0, 1)); stroke_(XY, wd, np.ones(n), v / 1.5, W, H_, out, col)
+    q = np.dstack([col, out]).reshape(h, SS, w, SS, 2); a_ = q[..., 1:]; c = (q[..., :1] * a_).sum((1, 3)) / np.maximum(a_.sum((1, 3)), 1e-4); a_ = a_.mean((1, 3)); return np.dstack([np.where(a_ > 1e-3, c, 0.55), 0.35 + 0.65 * np.broadcast_to(np.arange(h)[:, None, None] / h, (h, w, 1)), np.full((h, w), 0.5), a_])
 def sheet(seed=11):
-    r = np.random.default_rng(seed); A = np.zeros((AT, AT, 4), 'f4'); A[..., :3] = 0.5; T = tiles()
+    r = np.random.default_rng(seed); A = np.zeros((AH, AT, 4), 'f4'); A[..., :3] = 0.5; T = tiles()
     def put(n, i, im): x, y, w, h = T[n][i]; A[y:y + h, x:x + w] = im
     # sparse: the body of hair lies behind them, a full tile would look like a leaf
     for i in range(3): put('thick', i, hairs(128, 384, 50, r, tips=3 + i % 2, gather=0.50, ln=(0.45, 1.0), start=0.35, wide=(0.8, 1.35)))
@@ -33,7 +47,17 @@ def sheet(seed=11):
     la_ = lash(512, 128, 118, r); g_ = np.arange(128)[:, None] / 128; x_ = np.arange(512)[None] / 512; ln_ = sm(0.085, 0.045, g_ + 0.03 * np.sin(x_ * 160) * np.sin(x_ * 73)) * sm(0.01, 0.10, x_) * sm(0.995, 0.96, x_); la_[..., 3] = np.maximum(la_[..., 3], ln_ * (1.0 if la_.max() <= 1.001 else 255)); put('lashup', 0, la_); put('lashlo', 0, lash(512, 128, 62, r, False))
     for i in range(4): put('brow', i, hairs(128, 128, 17, r, tips=4, gather=0.35, ln=(0.55, 0.98), start=0.30, bend=0.05, wide=(1.4, 2.1)))
     for i in range(4): put('fuzz', i, hairs(128, 128, 8, r, tips=6, gather=0.15, ln=(0.35, 0.75), start=0.55, bend=0.04, wide=(0.7, 1.1)))
-    A[896:1024, 0:512] = [0.5, 0.2, 0.5, 1.0]; return A
+    A[896:1024, 0:512] = [0.5, 0.2, 0.5, 1.0]
+    for i in range(4): put('long', i, hairs(128, 640, 58, r, tips=2 + i % 3, gather=0.42 + 0.08 * (i % 2), ln=(0.72, 1.0), start=0.05, wide=(0.8, 1.4), bend=0.05, deep=0.45))
+    for i in range(2): put('longthin', i, hairs(128, 640, 13, r, tips=3, gather=0.40, ln=(0.60, 1.0), start=0.06, wide=(0.7, 1.15), bend=0.10, deep=0.7))
+    put('curtain', 0, hairs(256, 640, 230, r, tips=9, gather=0.30, ln=(0.80, 1.0), start=0.02, wide=(0.9, 1.6), bend=0.02, edge=0.02, deep=0.30))
+    a = hairs(256, 384, 520, r, tips=1, gather=0.0, ln=(1.4, 1.6), start=0.0, wide=(0.9, 1.7), bend=0.012, edge=0.0, deep=0.35); a[..., 0] = np.where(a[..., 3] > 0.3, a[..., 0], 0.18); a[..., 3] = 1.0; put('coat', 0, a)
+    a = hairs(256, 128, 400, np.random.default_rng(77), tips=13, gather=0.16, ln=(0.52, 1.06), start=0.0, wide=(0.9, 1.7), bend=0.020, edge=0.0, deep=0.35); a[..., 0] = np.where(a[..., 3] > 0.3, a[..., 0], 0.18); a[..., 3] = np.maximum(a[..., 3], sm(0.44, 0.24, np.arange(128) / 128)[:, None]); put('hem', 0, a)          # the ends of a closed body of hair
+    for i in range(4): put('curl', i, hairs(128, 256, 74, r, tips=1 + (i == 3), gather=0.70, ln=(0.74, 1.0), start=0.0, wide=(0.8, 1.35), bend=0.05, edge=0.06, deep=0.40, core=True))
+    for i in range(4): put('coil', i, tuft(128, 128, r))
+    for i in range(2): put('wave', i, hairs(128, 384, 40, r, tips=3, gather=0.45, ln=(0.70, 1.0), start=0.08, wide=(0.8, 1.35), bend=0.16, deep=0.5))
+    for i in range(2): put('stray', i, hairs(128, 128, 4, r, tips=4, gather=0.0, ln=(0.7, 1.0), start=0.2, bend=0.22, wide=(0.7, 0.9)))
+    return A
 class Own(Head):
     """the scalp of one particular head"""
     def __init__(s, V, sex, hair_h, peak):
@@ -47,7 +71,7 @@ class Ribbons:
     def add(s, G, nn, wide, kind, r, twist=0.25, round_=0.55, shade=None, tip=0.86, ao=(0.45, 1.0), up=None, v1=1.0):
         """G (n, m, 3) guides, nn (n, m, 3) direction away from the skin, wide per ribbon"""
         n, m, _ = G.shape; T = nz(np.gradient(G, axis=1)); sd = nz(np.cross(T, nn)); fn = np.cross(sd, T); a = r.normal(0, twist, n)[:, None, None]; sd, fn = sd * np.cos(a) + fn * np.sin(a), fn * np.cos(a) - sd * np.sin(a); t = np.linspace(0, 1, m); w = np.broadcast_to(np.asarray(wide, float), (n,))[:, None] * (1 - (1 - tip) * t[None] ** 2) * 0.5; L_, R_ = G - sd * w[..., None], G + sd * w[..., None]; soft = nz(nn * 0.65 + fn * 0.35); NL, NR = nz(soft - sd * round_), nz(soft + sd * round_); T_ = np.array(tiles()[kind], float)[r.integers(0, len(tiles()[kind]), n)]; fl = r.random(n) < 0.5; u0, u1 = np.where(fl, T_[:, 0] + T_[:, 2] - 1, T_[:, 0] + 1), np.where(fl, T_[:, 0] + 1, T_[:, 0] + T_[:, 2] - 1); v = T_[:, 1:2] + 1 + (T_[:, 3:4] - 2) * t[None] * v1
-        c = np.ones((n, 3)) if shade is None else shade; c = np.broadcast_to(c[:, None], (n, m, 3)); al = np.broadcast_to((ao[0] + (ao[1] - ao[0]) * sm(0, 0.75, t))[None], (n, m)); P = np.stack([L_, R_], 2).reshape(-1, 3); s.P.append(P); s.N.append(np.stack([NL, NR], 2).reshape(-1, 3)); s.U.append(np.stack([np.stack([np.broadcast_to(u0[:, None], (n, m)), v], -1), np.stack([np.broadcast_to(u1[:, None], (n, m)), v], -1)], 2).reshape(-1, 2) / AT); s.C.append(np.repeat(np.concatenate([c, al[..., None]], -1).reshape(-1, 4), 2, 0)); i = np.arange(n * m).reshape(n, m)[:, :-1].ravel() * 2 + s.n; s.F.append(np.stack([np.stack([i, i + 1, i + 3], 1), np.stack([i, i + 3, i + 2], 1)], 1).reshape(-1, 3)); s.n += len(P); return s
+        c = np.ones((n, 3)) if shade is None else shade; c = np.broadcast_to(c[:, None], (n, m, 3)); al = np.broadcast_to((ao[0] + (ao[1] - ao[0]) * sm(0, 0.75, t))[None], (n, m)); P = np.stack([L_, R_], 2).reshape(-1, 3); s.P.append(P); s.N.append(np.stack([NL, NR], 2).reshape(-1, 3)); s.U.append(np.stack([np.stack([np.broadcast_to(u0[:, None], (n, m)), v], -1), np.stack([np.broadcast_to(u1[:, None], (n, m)), v], -1)], 2).reshape(-1, 2) / AS); s.C.append(np.repeat(np.concatenate([c, al[..., None]], -1).reshape(-1, 4), 2, 0)); i = np.arange(n * m).reshape(n, m)[:, :-1].ravel() * 2 + s.n; s.F.append(np.stack([np.stack([i, i + 1, i + 3], 1), np.stack([i, i + 3, i + 2], 1)], 1).reshape(-1, 3)); s.n += len(P); return s
     def done(s): s.P, s.N, s.U, s.C, s.F = [np.vstack(q) for q in (s.P, s.N, s.U, s.C, s.F)]; return s
 def even_roots(S, n, seed, where, r): return S.roots(n, seed, -0.003, where)
 def quiff(V, sex, k, q=0, seed=5, skin=None):
@@ -136,7 +160,7 @@ def lashes(L):
         sg = np.sign(c[0]); X = L.xs[i]
         for up in (True,):                                   # the short lower ones are painted on the skin
             y_, z_ = (L.up[i], L.zu[i]) if up else (L.lo[i], L.zl[i]); x = np.linspace(X[0] + (0.0035 if up else 0.0075), X[-1] - 0.0010, m); z = c + np.column_stack([sg * x, np.interp(x, X, y_), np.interp(x, X, z_)]); t = np.linspace(0, 1, m)[:, None]; upv = np.array([0, 1.0 if up else -1.0, 0]); n0 = nz((z - c) * [1.0, 0.25, 1.0]); fan = np.array([sg, 0, 0]) * (-0.30 + 0.95 * t); l = (0.0056 + 0.0020 * t) if up else (0.0034 + 0.0006 * t)
-            root = z + n0 * 0.0001 - upv * 0.00015; a = nz(n0 + upv * (-0.10 if up else 0.30) + fan * 0.5); b = nz(n0 * 0.90 + upv * (0.55 if up else 0.75) + fan); e = nz(n0 * 0.45 + upv * 1.0 + fan); P = np.stack([root, root + a * l * 0.34, root + a * l * 0.34 + b * l * 0.36, root + a * l * 0.34 + b * l * 0.36 + e * l * 0.30], 1); q = P.shape[1]; X_, Y_, w, h = T['lashup' if up else 'lashlo'][0]; U = np.stack(np.broadcast_arrays((X_ + 2 + (w - 4) * t[:, 0])[:, None], (Y_ + 1 + (h - 2) * np.array([0, 0.34, 0.70, 1.0]))[None]), -1) / AT; g = np.arange(m - 1); F = []
+            root = z + n0 * 0.0001 - upv * 0.00015; a = nz(n0 + upv * (-0.10 if up else 0.30) + fan * 0.5); b = nz(n0 * 0.90 + upv * (0.55 if up else 0.75) + fan); e = nz(n0 * 0.45 + upv * 1.0 + fan); P = np.stack([root, root + a * l * 0.34, root + a * l * 0.34 + b * l * 0.36, root + a * l * 0.34 + b * l * 0.36 + e * l * 0.30], 1); q = P.shape[1]; X_, Y_, w, h = T['lashup' if up else 'lashlo'][0]; U = np.stack(np.broadcast_arrays((X_ + 2 + (w - 4) * t[:, 0])[:, None], (Y_ + 1 + (h - 2) * np.array([0, 0.34, 0.70, 1.0]))[None]), -1) / AS; g = np.arange(m - 1); F = []
             for j in range(q - 1): A_ = g * q + j; B_ = A_ + q; F += [np.stack([A_, B_, B_ + 1], 1), np.stack([A_, B_ + 1, A_ + 1], 1)]
             F = np.vstack(F); F = F if (sg > 0) == up else F[:, ::-1]; out.append((P.reshape(-1, 3), np.repeat(nz(n0 + upv * 0.5), q, 0), U.reshape(-1, 2), np.tile([1, 1, 1, 0.95], (m * q, 1)), F, np.repeat(z, q, 0)))
     n = 0; F = []
@@ -147,8 +171,8 @@ def mips(A, edge=0.40):
     edge = ALPHA_SCISSOR_THRESHOLD + ALPHA_ANTIALIASING_EDGE of strands.gdshader; the engine multiplies cover by 1 + level / 4 before it compares"""
     import struct
     thin_ = dict(short=0.60, shortlo=0.55, fuzz=0.4, front=0.88, frontlo=0.72, loose=0.85); rc = [(*r_, thin_.get(n_, 1.0)) for n_, t in tiles().items() for r_ in t]; o = [A]; a = A; l = 0          # locks at the edges may thin out with distance, the rest keeps its cover
-    while a.shape[0] > 1:
-        h = a.shape[0] // 2; q = a.reshape(h, 2, h, 2, 4); w = q[..., 3:]; c = (q[..., :3] * (w + 1e-4)).sum((1, 3)) / (w + 1e-4).sum((1, 3)); a = np.dstack([c, w.mean((1, 3))]); l += 1; b = a.copy(); k = 2 ** l
+    while a.shape[0] > 1 or a.shape[1] > 1:
+        h, wi = max(a.shape[0] // 2, 1), max(a.shape[1] // 2, 1); q = (a if a.shape[1] > 1 else np.repeat(a, 2, 1)).reshape(h, 2, wi, 2, 4); w = q[..., 3:]; c = (q[..., :3] * (w + 1e-4)).sum((1, 3)) / (w + 1e-4).sum((1, 3)); a = np.dstack([c, w.mean((1, 3))]); l += 1; b = a.copy(); k = 2 ** l
         for x, y, ww, hh, th_ in rc:
             if ww // k < 2 or hh // k < 2: continue
             z = np.s_[y // k:(y + hh) // k, x // k:(x + ww) // k]; goal = (A[y:y + hh, x:x + ww, 3] > edge).mean() * th_ ** l; v = a[z][..., 3]; soft = 0.10 + 0.08 * l
@@ -158,6 +182,6 @@ def mips(A, edge=0.40):
             b[z][..., 3] = np.clip(v * m, 0, 1)
         if h < 32: b[..., 3] = np.clip(b[..., 3] * 1.6, 0, 1)
         o.append(b)
-    open(HERO + 'strands.mip', 'wb').write(struct.pack('<I', A.shape[0]) + b''.join((np.clip(q, 0, 1) * 255 + 0.5).astype('u1').tobytes() for q in o)); return o
+    open(HERO + 'strands.mip', 'wb').write(struct.pack('<II', A.shape[1], A.shape[0]) + b''.join((np.clip(q, 0, 1) * 255 + 0.5).astype('u1').tobytes() for q in o)); return o
 if __name__ == '__main__':
     A = sheet(); os.makedirs(HERO, exist_ok=True); Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype('u1'), 'RGBA').save(HERO + 'strands.png'); mips(A); print('sheet', A.shape, 'cover', {n: round(float(np.mean([A[y:y + h, x:x + w, 3].mean() for x, y, w, h in t])), 2) for n, t in tiles().items()})

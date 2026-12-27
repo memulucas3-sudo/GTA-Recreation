@@ -1,15 +1,17 @@
 extends SceneTree
 ## build/people/*.bin -> res://art/people/*.res (parts) plus the two people materials
 func _init() -> void:
-	var src := ProjectSettings.globalize_path("res://").path_join("../build/people/"); var only := OS.get_cmdline_user_args(); var lay: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src + "layers.json")) if FileAccess.file_exists(src + "layers.json") else {}; var rep := 0
+	var src := ProjectSettings.globalize_path("res://").path_join("../build/people/"); var only := OS.get_cmdline_user_args(); var lay: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src + "layers.json")) if FileAccess.file_exists(src + "layers.json") else {}; var rep := 0; var und: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(src + "under.json")) if FileAccess.file_exists(src + "under.json") else {}
 	for n in ["person", "hair"]:
 		var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n)
 		for t in ["a", "b"]:
-			if ResourceLoader.exists("res://art/tex/people_%s.png" % t): m.set_shader_parameter("t" + t, load("res://art/tex/people_%s.png" % t))
+			if FileAccess.file_exists("res://art/people/people_%s.ctexarray" % t): m.set_shader_parameter("t" + t, load("res://art/people/people_%s.ctexarray" % t))
+		if n == "person": m.set_shader_parameter("tf", load("res://art/hero/fabric.png"))
 		ResourceSaver.save(m, "res://art/mat/%s.tres" % n)
 	for fn in DirAccess.get_files_at(src):
 		if not fn.ends_with(".bin") or fn == "anims.bin" or (only.size() and not only.has(fn.get_basename())): continue
-		var f := FileAccess.open(src + fn, FileAccess.READ); f.get_32(); var hn := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(hn).get_string_from_utf8()); var base := 8 + hn; var K := PersonPart.new(); K.meta = h.meta; K.layer = int(lay.get(fn.get_basename(), 0))
+		var f := FileAccess.open(src + fn, FileAccess.READ); f.get_32(); var hn := f.get_32(); var h: Dictionary = JSON.parse_string(f.get_buffer(hn).get_string_from_utf8()); var base := 8 + hn; var K := PersonPart.new(); K.meta = h.meta; if und.has(fn.get_basename()): K.meta.under = und[fn.get_basename()]
+		K.layer = int(lay.get(fn.get_basename(), 0))
 		for lod in h.lods:
 			var d := {}
 			for nm in lod:

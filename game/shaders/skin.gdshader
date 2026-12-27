@@ -13,8 +13,8 @@ void fragment() {
 	vec3 V = normalize(-VERTEX), N0 = normalize(NORMAL), T = normalize(TANGENT), Q = normalize(BINORMAL); vec4 L = street_light(wp.xz); vec3 em = vec3(0.0), alb, N; float r, a, sp = 0.36;
 	if (eye > 0.5) {
 		vec2 c = UV - vec2(0.9375, 0.125); vec2 g = vec2(i_gaze.x, -i_gaze.y) * vec2(0.0508, 0.1017); vec2 vt = vec2(dot(V, T), dot(V, Q)) * vec2(0.5, 1.0); c -= g; float q = length(c * vec2(2.0, 1.0)); c -= vt * 0.0085 * smoothstep(0.046, 0.030, q);      // the iris lies behind the cornea
-		vec4 A = texture(ta, vec2(0.9375, 0.125) + clamp(c, vec2(-0.0605, -0.121), vec2(0.0605, 0.121))); alb = A.rgb * mix(0.35, 1.0, ao) * 0.84; N = N0; a = ao; r = 0.12; sp = 0.5; thin = 0.25; fur = 0.0; lie = T;
-		vec3 rv = reflect(-V, N); vec3 R = (INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz; float f = 0.028 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); em += street_env(R, wp, L.a, 1.5) * f * ao * mix(0.5, 1.0, L.a) * 1.6;
+		vec4 A = texture(ta, vec2(0.9375, 0.125) + clamp(c, vec2(-0.0605, -0.121), vec2(0.0605, 0.121))); alb = A.rgb * mix(0.35, 1.0, ao) * mix(1.30, 0.84, smoothstep(0.036, 0.046, q)); N = N0; a = ao; r = 0.12; sp = 0.5; thin = 0.25; fur = 0.0; lie = T;
+		vec3 rv = reflect(-V, N); vec3 R = (INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz; float f = 0.028 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); em += street_env(R, wp, L.a, 1.5) * f * ao * mix(0.5, 1.0, L.a) * mix(0.55, 1.5, smoothstep(-0.05, 0.45, R.y));
 		float cl = smoothstep(0.978, 0.990, dot(rv, vec3(-0.27, 0.36, 0.893))) * 0.80 + 0.10 * smoothstep(0.975, 0.992, dot(rv, vec3(0.34, -0.16, 0.927))); em += cl * (mix(g_au.rgb * 0.55 + 0.10, L.rgb * 0.9 + vec3(0.05, 0.055, 0.07), g_night)) * mix(0.55, 1.0, ao);          // the bright sky (or the next lamp) mirrored in the wet cornea: without it eyes look dead
 	} else {
 		vec2 way = vc.gb * 2.0 - 1.0; lie = normalize(T * way.x + Q * way.y + N0 * 0.001);          // the way the hair lies
@@ -23,12 +23,12 @@ void fragment() {
 	}
 	float nv = clamp(dot(N, V), 0.0, 1.0); vec3 nw = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; soft_n = normalize(mix(N, N0, 0.72)); occ = a; vec3 b = bounce(a, alb);
 	em += alb * lamp_on(L, wp.xz, nw) * g_night * (0.35 + 0.65 * b); em += (alb * 0.7 + 0.018) * (L.rgb * 0.55 + vec3(0.050, 0.062, 0.095)) * g_night * pow(1.0 - nv, 3.0) * (0.55 + 0.45 * nw.y) * a; em += alb * i_fx.w;
-	em += (alb * 0.55 + 0.02) * hemi(nw) * pow(1.0 - nv, 4.0) * a * 0.55 * (1.0 - eye) * (1.0 - fur) * (1.0 - i_fx.z);          // the fine down on skin catches light at the edge
+	em += (alb * 0.55 + 0.02) * hemi(nw) * pow(1.0 - nv, 4.0) * a * a * 0.55 * smoothstep(-0.45, 0.35, nw.y) * (1.0 - eye) * (1.0 - fur) * (1.0 - i_fx.z);          // the fine down on skin catches light at the edge, not under the jaw
 	if (fur > 0.01) {          // the body of hair shines like the locks that lie over it (strands.gdshader)
-		vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), h = normalize(up + V); float g = clamp(dot(alb, vec3(12.0)), 0.25, 1.5), th = dot(lie, h), s1 = pow(max(1.0 - th * th, 0.0), 22.0) * g * g, fr = pow(1.0 - nv, 3.0); vec3 tone = alb / max(g, 0.3); vec3 env = mix(g_zen.rgb, L.rgb * 1.2, g_night) * mix(0.6, 1.0, L.a), round_ = mix(mix(g_sky.rgb, g_zen.rgb, 0.18) * vec3(1.06, 1.0, 0.92), L.rgb * 0.8 + vec3(0.05), g_night) * mix(0.45, 1.0, L.a);
+		vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), h = normalize(up + V); float g = clamp(dot(alb, vec3(0.3, 0.5, 0.2)) / max(dot(i_hair.rgb, vec3(0.3, 0.5, 0.2)), 0.004) * 0.70, 0.25, 1.5); lie = normalize(lie + N * (g - 0.75) * 0.34); float th = dot(lie, h), s1 = pow(max(1.0 - th * th, 0.0), 22.0) * g * g, fr = pow(1.0 - nv, 3.0); vec3 tone = alb / max(g, 0.3); vec3 env = mix(g_zen.rgb, L.rgb * 1.2, g_night) * mix(0.6, 1.0, L.a), round_ = mix(mix(g_sky.rgb, g_zen.rgb, 0.18) * vec3(1.06, 1.0, 0.92), L.rgb * 0.8 + vec3(0.05), g_night) * mix(0.45, 1.0, L.a);
 		em += fur * ((tone * 0.9 + 0.006) * env * s1 * 0.30 * a + round_ * (tone * 0.70 + 0.014) * (0.55 + 2.2 * fr) * g * mix(0.30, 1.0, a) * (1.0 - 0.8 * i_fx.z)); occ = a * mix(0.45, 1.0, clamp(g * g, 0.0, 1.0));
 	}
-	NORMAL = N; ALBEDO = alb; ROUGHNESS = r; SPECULAR = sp; AO = 1.0; AO_LIGHT_AFFECT = 0.0; EMISSION = em; DYN(alb * b) SHEEN(L.a * a * a) IRRADIANCE.rgb *= b * mix(0.75, 1.0, L.a);
+	NORMAL = N; ALBEDO = alb; ROUGHNESS = r; SPECULAR = sp; AO = 1.0; AO_LIGHT_AFFECT = 0.0; EMISSION = em; DYN(alb * b) SHEEN(L.a * a * a * (1.0 - eye) * mix(0.25, 1.0, smoothstep(-0.55, 0.25, (INV_VIEW_MATRIX * vec4(reflect(-V, N), 0.0)).y))) IRRADIANCE.rgb *= b * mix(0.75, 1.0, L.a);
 }
 
 float strand(vec3 T, vec3 V, vec3 L, float p) { vec3 h = normalize(L + V); float d = dot(T, h); return smoothstep(-1.0, 0.0, d) * pow(max(1.0 - d * d, 0.0), p); }
@@ -36,9 +36,9 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 void light() {
 	float nl = dot(NORMAL, LIGHT), ns = dot(soft_n, LIGHT); vec3 w = mix(vec3(0.105, 0.036, 0.018), vec3(0.58, 0.19, 0.10), thin); vec3 k = vec3(mix(nl, ns, 0.72), mix(nl, ns, 0.36), mix(nl, ns, 0.20)); vec3 d = clamp((k + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
 	if (fur > 0.01) { float q = clamp((nl + 0.40) / 1.40, 0.0, 1.0); d = mix(d, vec3(q * q), fur); }
-	vec3 sh = LIGHT_IS_DIRECTIONAL ? vec3(pow(ATTENUATION, 0.60), pow(ATTENUATION, 0.92), ATTENUATION) : vec3(ATTENUATION); float o = mix(1.0, occ, 0.50); DIFFUSE_LIGHT += LIGHT_COLOR * sh * d * vec3(sqrt(o), o, o) / PI;
+	vec3 sh = LIGHT_IS_DIRECTIONAL ? vec3(pow(ATTENUATION, 0.80), pow(ATTENUATION, 0.96), ATTENUATION) : vec3(ATTENUATION); float o = mix(1.0, occ, 0.50); DIFFUSE_LIGHT += LIGHT_COLOR * sh * d * vec3(sqrt(o), o, o) / PI;
 	vec3 H = normalize(LIGHT + VIEW); float nh = max(dot(NORMAL, H), 0.0), lh = max(dot(LIGHT, H), 0.0); float a = ROUGHNESS * ROUGHNESS, b = min(a * 2.1 + 0.05, 1.0); float f = 0.028 + 0.972 * pow(1.0 - lh, 5.0); float s = ggx(nh, max(a, 0.012)) / max(4.0 * lh * lh * (ROUGHNESS + 0.5), 0.05);
 	if (eye < 0.5) s = mix(s, ggx(nh, b) / max(4.0 * lh * lh * (sqrt(b) + 0.5), 0.05), 0.40);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * clamp(nl, 0.0, 1.0) * s * f * occ * (1.0 - fur);
-	if (fur > 0.01) { vec3 T1 = normalize(lie + NORMAL * 0.10), T2 = normalize(lie - NORMAL * 0.16); float q = clamp(nl * 2.0 + 0.30, 0.0, 1.0) * occ * fur; SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * q * (strand(T1, VIEW, LIGHT, 80.0) * (ALBEDO * 0.28 + 0.0080) + strand(T2, VIEW, LIGHT, 20.0) * (ALBEDO * 0.80 + 0.0018)); }
+	if (fur > 0.01) { vec3 T1 = normalize(lie + NORMAL * 0.10), T2 = normalize(lie - NORMAL * 0.16); float q = clamp(nl * 2.0 + 0.30, 0.0, 1.0) * occ * fur; SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * q * (strand(T1, VIEW, LIGHT, 60.0) * (ALBEDO * 0.24 + 0.0070) + strand(T2, VIEW, LIGHT, 11.0) * (ALBEDO * mix(0.60, 0.20, smoothstep(0.015, 0.10, ALBEDO.r)) + 0.0014)); }
 }

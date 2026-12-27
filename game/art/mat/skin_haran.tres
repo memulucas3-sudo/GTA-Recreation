@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/skin.gdshader" id="1_w3hx4"]
+[ext_resource type="Texture2D" path="res://art/hero/haran_skin_a.png" id="2_2xt86"]
+[ext_resource type="Texture2D" path="res://art/hero/haran_skin_b.png" id="3_1gfmr"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/hero/fabric.png" id="4_e2pj3"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_w3hx4")
+shader_parameter/ta = ExtResource("2_2xt86")
+shader_parameter/tb = ExtResource("3_1gfmr")
+shader_parameter/tf = ExtResource("4_e2pj3")
