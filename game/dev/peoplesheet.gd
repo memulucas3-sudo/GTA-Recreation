@@ -26,12 +26,14 @@ func _ready() -> void:
 				if q.size() > c + 1 and q[c + 1] != "": mi.set_instance_shader_parameter(cs[c], Color(q[c + 1]))
 			var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(30, 30); fl.mesh = pm; var smt := StandardMaterial3D.new(); smt.albedo_color = Color(0.27, 0.27, 0.27); fl.material_override = smt; fl.position = o; add_child(fl)
 			var vc := SubViewportContainer.new(); vc.position = Vector2((i % cols) * W.x / cols, (i / cols) * W.y / rows); vc.size = Vector2(W.x / cols, W.y / rows); vc.stretch = true; cl.add_child(vc); var vp := SubViewport.new(); vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vc.add_child(vp); var cam := Camera3D.new(); vp.add_child(cam); var top := M.get_aabb().end.y
-			var hd := v in "hfsk"; var c := o + (Vector3(0, top - 0.13, 0.05) if hd else Vector3(0, top * (0.5 if not v in "cgu" else (0.74 if v != "g" else 0.36)), 0.0)); var dir: Vector3 = {h = Vector3(0.55, 0.06, 0.85), f = Vector3(0, 0.0, 1), s = Vector3(1, 0, 0.05), k = Vector3(0.5, 0.25, -0.9), b = Vector3(0.5, 0.12, 0.95), r = Vector3(-0.45, 0.15, -0.95), l = Vector3(1, 0.05, 0), c = Vector3(0.25, 0.05, 1), g = Vector3(0.35, 0.05, 1), u = Vector3(-0.35, 0.3, -1), e = Vector3(0.12, 0.0, 1), a = Vector3(0.95, 0.15, 0.5), o = Vector3(0.7, 0.35, 0.8), n = Vector3(0.8, 0.1, 0.75), t = Vector3(0.2, 0.1, 1)}[v]; cam.fov = 22; var far := 1.05 if hd else (5.4 if not v in "cgu" else 2.6)
+			var hd := v in "hfsk"; var c := o + (Vector3(0, top - 0.13, 0.05) if hd else Vector3(0, top * (0.5 if not v in "cgu" else (0.74 if v != "g" else 0.36)), 0.0)); var dir: Vector3 = {h = Vector3(0.55, 0.06, 0.85), f = Vector3(0, 0.0, 1), s = Vector3(1, 0, 0.05), k = Vector3(0.5, 0.25, -0.9), b = Vector3(0.5, 0.12, 0.95), r = Vector3(-0.45, 0.15, -0.95), l = Vector3(1, 0.05, 0), c = Vector3(0.25, 0.05, 1), g = Vector3(0.35, 0.05, 1), u = Vector3(-0.35, 0.3, -1), e = Vector3(0.12, 0.0, 1), a = Vector3(0.95, 0.15, 0.5), o = Vector3(0.7, 0.35, 0.8), n = Vector3(0.8, 0.1, 0.75), t = Vector3(0.2, 0.1, 1)}.get(v, Vector3(0, 0, 1)); cam.fov = 22; var far := 1.05 if hd else (5.4 if not v in "cgu" else 2.6)
 			if v == "e": c = o + Vector3(0, top - 0.118, 0.10); far = 0.42
 			elif v == "a": c = o + Vector3(0.55, 1.07, 0.29); far = 0.72
 			elif v == "o": c = o + Vector3(0.23, 0.10, 0.08); far = 1.1
 			elif v == "n": c = o + Vector3(0, top - 0.13, 0.05); far = 1.05
 			elif v == "t": c = o + Vector3(0, top - 0.36, 0.05); far = 1.7
+			if v in "0123456789":                       # free places from the environment: CAMS="x,y,z,distance,yaw,pitch,fov;..." (yaw 0 = from the front, 90 = from his left)
+				var fz := OS.get_environment("CAMS").split(";")[int(v)].split_floats(","); c = o + Vector3(fz[0], fz[1], fz[2]); far = fz[3]; var yw := deg_to_rad(fz[4]); var pc := deg_to_rad(fz[5]); dir = Vector3(sin(yw) * cos(pc), sin(pc), cos(yw) * cos(pc)); cam.fov = fz[6] if fz.size() > 6 else 22.0
 			cam.position = c + dir.normalized() * far; cam.look_at(c); cam.near = 0.05; cam.current = true
 			var t := Label.new(); var nt := 0
 			for s in M.get_surface_count(): nt += M.surface_get_array_index_len(s) / 3

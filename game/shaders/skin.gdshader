@@ -18,7 +18,7 @@ void fragment() {
 		float cl = smoothstep(0.978, 0.990, dot(rv, vec3(-0.27, 0.36, 0.893))) * 0.80 + 0.10 * smoothstep(0.975, 0.992, dot(rv, vec3(0.34, -0.16, 0.927))); em += cl * (mix(g_au.rgb * 0.55 + 0.10, L.rgb * 0.9 + vec3(0.05, 0.055, 0.07), g_night)) * mix(0.55, 1.0, ao);          // the bright sky (or the next lamp) mirrored in the wet cornea: without it eyes look dead
 	} else {
 		vec2 way = vc.gb * 2.0 - 1.0; lie = normalize(T * way.x + Q * way.y + N0 * 0.001);          // the way the hair lies
-		vec4 A = texture(ta, UV), B = texture(tb, UV), D = texture(tf, vec3(UV * vec2(2.0, 1.0) * dens, 6.0)); vec2 n = B.xy * 2.0 - 1.0; n += (D.xy * 2.0 - 1.0) * 0.55 * smoothstep(0.0, 0.2, 1.0 - A.a * 0.8); N = normalize(T * n.x + Q * n.y + N0 * sqrt(max(0.1, 1.0 - dot(n, n)))); alb = A.rgb * (0.90 + 0.20 * D.b); a = B.z * ao; r = clamp(B.w + (D.a - 0.5) * 0.35, 0.2, 1.0); thin = A.a; fur = 1.0 - smoothstep(0.02, 0.26, A.a); sp *= 1.0 - fur;
+		vec4 A = texture(ta, UV), B = texture(tb, UV), D = texture(tf, vec3(UV * vec2(2.0, 1.0) * dens, 6.0)); vec2 n = B.xy * 2.0 - 1.0; n += (D.xy * 2.0 - 1.0) * 0.55 * smoothstep(0.0, 0.2, 1.0 - A.a * 0.8); N = normalize(T * n.x + Q * n.y + N0 * sqrt(max(0.1, 1.0 - dot(n, n)))); alb = A.rgb * (0.90 + 0.20 * D.b); a = B.z * ao; r = clamp(B.w + (D.a - 0.5) * 0.35, 0.2, 1.0); thin = smoothstep(0.30, 1.0, A.a); fur = 1.0 - smoothstep(0.02, 0.26, A.a); sp *= 1.0 - fur;
 		alb = gore(alb, rest, r, sp); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.42, i_fx.x);
 	}
 	float nv = clamp(dot(N, V), 0.0, 1.0); vec3 nw = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; soft_n = normalize(mix(N, N0, 0.72)); occ = a; vec3 b = bounce(a, alb);
@@ -34,7 +34,7 @@ void fragment() {
 float strand(vec3 T, vec3 V, vec3 L, float p) { vec3 h = normalize(L + V); float d = dot(T, h); return smoothstep(-1.0, 0.0, d) * pow(max(1.0 - d * d, 0.0), p); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 void light() {
-	float nl = dot(NORMAL, LIGHT), ns = dot(soft_n, LIGHT); vec3 w = mix(vec3(0.20, 0.055, 0.025), vec3(0.62, 0.20, 0.11), thin); vec3 k = vec3(mix(nl, ns, 0.80), mix(nl, ns, 0.38), mix(nl, ns, 0.20)); vec3 d = clamp((k + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
+	float nl = dot(NORMAL, LIGHT), ns = dot(soft_n, LIGHT); vec3 w = mix(vec3(0.105, 0.036, 0.018), vec3(0.58, 0.19, 0.10), thin); vec3 k = vec3(mix(nl, ns, 0.72), mix(nl, ns, 0.36), mix(nl, ns, 0.20)); vec3 d = clamp((k + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
 	if (fur > 0.01) { float q = clamp((nl + 0.40) / 1.40, 0.0, 1.0); d = mix(d, vec3(q * q), fur); }
 	vec3 sh = LIGHT_IS_DIRECTIONAL ? vec3(pow(ATTENUATION, 0.60), pow(ATTENUATION, 0.92), ATTENUATION) : vec3(ATTENUATION); float o = mix(1.0, occ, 0.50); DIFFUSE_LIGHT += LIGHT_COLOR * sh * d * vec3(sqrt(o), o, o) / PI;
 	vec3 H = normalize(LIGHT + VIEW); float nh = max(dot(NORMAL, H), 0.0), lh = max(dot(LIGHT, H), 0.0); float a = ROUGHNESS * ROUGHNESS, b = min(a * 2.1 + 0.05, 1.0); float f = 0.028 + 0.972 * pow(1.0 - lh, 5.0); float s = ggx(nh, max(a, 0.012)) / max(4.0 * lh * lh * (ROUGHNESS + 0.5), 0.05);

@@ -41,6 +41,19 @@ class Mesh:
             if m.T is not None: o2, G2 = subdiv(m.T, len(m.U)); r.T, r.U = G2, np.concatenate([m.U, (m.U[o2[:, 0]] + m.U[o2[:, 1]]) / 2])
             m = r
         return m
+    def round(s, deg=15, least=0.0035, flat=62, where=None, more=()):
+        """splits the edges across which the cloth bends and lays the new points on the curve, so that outlines look round; hard creases stay"""
+        P, F, T = s.P, s.F, s.T; N = s.N(); fn = nz(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])); a = F[:, [0, 1, 2]].ravel(); b = F[:, [1, 2, 0]].ravel(); e, ie = np.unique(np.column_stack([np.minimum(a, b), np.maximum(a, b)]), axis=0, return_inverse=True); ie = np.asarray(ie).ravel(); fi = np.repeat(np.arange(len(F)), 3); n = np.bincount(ie, minlength=len(e)); s0 = np.zeros((len(e), 3)); np.add.at(s0, ie, fn[fi]); bend = np.degrees(2 * np.arccos(np.clip(np.linalg.norm(s0, axis=1) / np.maximum(n, 1), 0, 1))); i, j = e.T; d = P[j] - P[i]; L = np.linalg.norm(d, axis=1); dev = np.zeros(len(P)); np.maximum.at(dev, F.ravel(), np.degrees(np.arccos(np.clip((np.repeat(fn, 3, 0) * N[F.ravel()]).sum(1), -1, 1)))); hard = dev > flat; ang = np.degrees(np.arccos(np.clip((N[i] * N[j]).sum(1), -1, 1))); cut_ = (np.maximum(ang, bend) > deg) & (L > least) & (bend < flat)
+        if where is not None: cut_ = (L > least) & where[i] & where[j]
+        q = (P[i] + P[j]) / 2 - (N[i] * ((d * N[i]).sum(1) * ~hard[i])[:, None] - N[j] * ((d * N[j]).sum(1) * ~hard[j])[:, None]) / 8; ids = np.full(len(e), -1); ids[cut_] = len(P) + np.arange(cut_.sum()); Pn = np.vstack([P, q[cut_]]); mean = lambda A: np.vstack([A, (A[i[cut_]] + A[j[cut_]]) / 2]); m3 = ids[ie].reshape(-1, 3); ta = T[:, [0, 1, 2]].ravel(); tb = T[:, [1, 2, 0]].ravel(); te, it = np.unique(np.column_stack([np.minimum(ta, tb), np.maximum(ta, tb), ie]), axis=0, return_inverse=True); it = np.asarray(it).ravel(); tc = cut_[te[:, 2]]; tid = np.full(len(te), -1); tid[tc] = len(s.U) + np.arange(tc.sum()); Un = np.vstack([s.U, (s.U[te[tc, 0]] + s.U[te[tc, 1]]) / 2]); t3 = tid[it].reshape(-1, 3); OF, OT, src = [], [], []
+        for k in range(len(F)):
+            f, t, mf, mt = F[k], T[k], m3[k], t3[k]; c = [x for x in range(3) if mf[x] >= 0]
+            if not c: OF.append(f); OT.append(t); src.append(k); continue
+            if len(c) == 3: X = [((0, 0), (1, 0), (1, 2)), ((1, 0), (0, 1), (1, 1)), ((1, 2), (1, 1), (0, 2)), ((1, 0), (1, 1), (1, 2))]
+            elif len(c) == 1: x = c[0]; X = [((0, x), (1, x), (0, (x + 2) % 3)), ((1, x), (0, (x + 1) % 3), (0, (x + 2) % 3))]
+            else: x = ({0, 1, 2} - set(c)).pop(); y, z = (x + 1) % 3, (x + 2) % 3; X = [((1, y), (0, z), (1, z)), ((0, x), (0, y), (1, y)), ((0, x), (1, y), (1, z))]
+            for r in X: OF.append([f[v] if w == 0 else mf[v] for w, v in r]); OT.append([t[v] if w == 0 else mt[v] for w, v in r]); src.append(k)
+        src = np.array(src); o = Mesh(Pn, np.array(OF), np.array(OT), Un, None if s.W is None else mean(s.W), s.tag[src]); return o if not len(more) else (o, [mean(A) if A.ndim > 1 else mean(A[:, None])[:, 0] for A in more])
     def lods(s, goals, w=None, lock=None):
         """-> list of meshes with fewer triangles; texture places follow the kept vertices"""
         R = H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True); isl = s.isle(); at = {}; per = {}
@@ -197,25 +210,34 @@ def path(m, a, b, cost):
     e = np.unique(np.sort(np.vstack([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]]), 1), axis=0); c = cost(m.P); l = np.linalg.norm(m.P[e[:, 0]] - m.P[e[:, 1]], axis=1) * (1 + (c[e[:, 0]] + c[e[:, 1]]) / 2); n = len(m.P); G = sp.coo_matrix((np.r_[l, l], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr(); d, p = cg.dijkstra(G, indices=a, return_predecessors=True); o = [b]
     while o[-1] != a and p[o[-1]] >= 0: o.append(p[o[-1]])
     return o[::-1]
-def pack(m, size, pad=5, cell=4, turn=()):
-    """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side."""
+def pack(m, size, pad=5, cell=4, turn=(), tries=80, seed=0):
+    """Places all texture pieces of a mesh (places in pixels) on the sheet without overlap; pieces of the tags in `turn` may lie on their side, every piece may stand on its head. Tries many orders until one fits."""
     from scipy.signal import fftconvolve; from scipy.ndimage import maximum_filter
-    isl = m.isle(); tg = np.zeros(len(m.U), int); tg[m.T.ravel()] = np.repeat(m.tag, 3); L = []; g = size // cell; occ = np.zeros((g, g), 'f4')
+    r = np.random.default_rng(seed); isl = m.isle(); tg = np.zeros(len(m.U), int); tg[m.T.ravel()] = np.repeat(m.tag, 3); L = []; g = size // cell; most = 0
     for k in np.unique(isl):
         t = np.where(isl == k)[0]; q = m.U[t] - m.U[t].min(0)
         if tg[t[0]] in turn and np.ptp(q[:, 0]) > np.ptp(q[:, 1]): q = np.column_stack([q[:, 1], np.ptp(q[:, 0]) - q[:, 0]])
-        L.append((k, t, q))
-    L.sort(key=lambda x: -(np.ptp(x[2][:, 0]) * np.ptp(x[2][:, 1]) + 40 * np.ptp(x[2][:, 1])))
-    if os.environ.get('PACKLOG'): print([(int(tg[t[0]]), *np.ptp(q, axis=0).round().astype(int).tolist()) for k, t, q in L])
-    for k, t, q in L:
         w, h = (np.ceil((q.max(0) + 2 * pad) / cell).astype(int) + 1); im = Image.new('1', (int(w), int(h))); d = ImageDraw.Draw(im); f = isl[m.T[:, 0]] == k; ix = np.full(len(m.U), -1); ix[t] = np.arange(len(t))
         for a in m.T[f]: d.polygon([tuple((q[ix[i]] + pad) / cell) for i in a], fill=1, outline=1)
-        M = np.asarray(im).astype('f4'); M = (maximum_filter(M, 3) > 0).astype('f4')
-        if h > g or w > g: raise ValueError(f'piece too big {w * cell} x {h * cell}')
-        c = fftconvolve(occ, M[::-1, ::-1], 'valid') if occ.any() else np.zeros((g - h + 1, g - w + 1)); free = np.argwhere(c < 0.5)
-        if not len(free): raise ValueError(f'sheet full at piece {k} ({w * cell} x {h * cell}), used {occ.mean():.2f}')
-        y, x = free[np.argmin(free[:, 0] + h + free[:, 1] * 0.25)]; occ[y:y + h, x:x + w] = np.maximum(occ[y:y + h, x:x + w], M); m.U[t] = q + pad + np.array([x, y]) * cell
-    return occ.mean()
+        L.append((t, q, (maximum_filter(np.asarray(im).astype('f4'), 3) > 0).astype('f4')))
+    if os.environ.get('PACKLOG'): print([(int(tg[t[0]]), *np.ptp(q, axis=0).round().astype(int).tolist()) for t, q, M in L])
+    big = np.array([M.shape[0] * M.shape[1] + 10 * M.shape[0] for *_, M in L], float); cover = sum(M.sum() for *_, M in L) / g ** 2
+    if cover > 0.86 or max(max(M.shape) for *_, M in L) > g: raise ValueError(f'too much for the sheet: {cover:.2f}')
+    for it in range(tries):
+        occ = np.zeros((g, g), 'f4'); wx = r.choice([0, 0.1, 0.25, 0.5]) if it else 0.25; at = {}
+        for i in np.argsort(-big * np.exp(r.normal(0, 0.45 if it else 0, len(L)))):
+            t, q, M = L[i]; best = None
+            for z, Q in enumerate((M, M[::-1, ::-1])):
+                h, w = Q.shape; c = fftconvolve(occ, Q[::-1, ::-1], 'valid') if occ.any() else np.zeros((g - h + 1, g - w + 1)); free = np.argwhere(c < 0.5)
+                if len(free): s_ = free[:, 0] + h + free[:, 1] * wx; j = int(np.argmin(s_)); best = (s_[j], z, *free[j]) if best is None or s_[j] < best[0] else best
+                if M.sum() < 400: break
+            if best is None: break
+            _, z, y, x = best; Q = (M, M[::-1, ::-1])[z]; h, w = Q.shape; occ[y:y + h, x:x + w] = np.maximum(occ[y:y + h, x:x + w], Q); at[i] = (z, y, x)
+        most = max(most, len(at))
+        if len(at) == len(L):
+            for i, (z, y, x) in at.items(): t, q, M = L[i]; h, w = M.shape; m.U[t] = (q + pad if z == 0 else np.array([w, h]) * cell - pad - q) + np.array([x, y]) * cell
+            return occ.mean()
+    raise ValueError(f'sheet full, {most} of {len(L)} pieces, cover {cover:.2f}')
 def texel(m, size, data, grow=8):
     """spreads values given per triangle corner (triangles, 3, channels) over the sheet"""
     n = len(m.F); X = np.asarray(data, float).reshape(n * 3, -1); return H.raster(m.U[m.T.ravel()] / size, np.arange(n * 3).reshape(-1, 3), X, (size, size), grow)
