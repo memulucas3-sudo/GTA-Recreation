@@ -43,12 +43,26 @@ class Mesh:
         return m
     def lods(s, goals, w=None, lock=None):
         """-> list of meshes with fewer triangles; texture places follow the kept vertices"""
-        R = H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True); at = {}; isl = s.isle()
+        R = H.reduce(s.P, s.F, goals[0], w, lock, s.seam(), goals[1:], True); isl = s.isle(); at = {}; per = {}
         for f, t, i in zip(s.F, s.T, isl[s.T[:, 0]]):
-            for a, b in zip(f, t): at.setdefault((a, i), b)
-        out = []
+            for a, b in zip(f, t):
+                q = at.setdefault((a, i), [])
+                if b not in q: q.append(b)
+        for i in np.unique(isl[s.T[:, 0]]): k = isl[s.T[:, 0]] == i; v, j = np.unique(s.F[k].ravel(), return_index=True); per[i] = (cKDTree(s.P[v]), s.T[k].ravel()[j])
+        mid = s.U[s.T].mean(1); out = []
+        def place(v, i, c):
+            """texture place of point v on the piece of the sheet around c: both sides of a seam may belong to the same piece, so the nearer one counts"""
+            q = at.get((v, i))
+            if q is None: t, j = per[i]; return j[t.query(s.P[v])[1]]
+            return q[0] if len(q) == 1 else min(q, key=lambda b: ((s.U[b] - c) ** 2).sum())
         for F, fi in R:
-            T = np.array([[at.get((v, isl[s.T[i, 0]]), -1) for v in f] for f, i in zip(F, fi)]); ok = (T >= 0).all(1); m = Mesh(s.P, F[ok], T[ok], s.U, s.W, s.tag[fi[ok]]); out.append(m)
+            T = np.array([[place(v, isl[s.T[i, 0]], mid[i]) for v in f] for f, i in zip(F, fi)])
+            # a corner on a seam goes with the two others of its triangle
+            for _ in range(2):
+                for a in range(3):
+                    c = (s.U[T[:, (a + 1) % 3]] + s.U[T[:, (a + 2) % 3]]) / 2
+                    for j in np.flatnonzero([len(at.get((v, isl[s.T[i, 0]]), (0,))) > 1 for v, i in zip(F[:, a], fi)]): T[j, a] = place(F[j, a], isl[s.T[fi[j], 0]], c[j])
+            out.append(Mesh(s.P, F, T, s.U, s.W, s.tag[fi]))
         return out
     def isle(s):
         a = s.T[:, [0, 1, 2]].ravel(); b = s.T[:, [1, 2, 0]].ravel(); n = len(s.U); return cg.connected_components(sp.coo_matrix((np.ones(len(a)), (a, b)), (n, n)), False)[1]

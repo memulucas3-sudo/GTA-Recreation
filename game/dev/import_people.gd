@@ -14,11 +14,13 @@ func _init() -> void:
 			var d := {}
 			for nm in lod:
 				var s: Dictionary = lod[nm]; var rd := func(r: Array) -> PackedByteArray: f.seek(base + int(r[0])); return f.get_buffer(int(r[1]))
-				var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = rd.call(s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = rd.call(s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = rd.call(s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = rd.call(s.V).to_vector2_array(); a[Mesh.ARRAY_BONES] = rd.call(s.B).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = rd.call(s.W).to_float32_array(); _slim(K.meta, a); a[Mesh.ARRAY_INDEX] = rd.call(s.I).to_int32_array(); var cb: PackedByteArray = rd.call(s.C); var col := PackedColorArray(); col.resize(int(s.n))
+				var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = rd.call(s.P).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = rd.call(s.N).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = rd.call(s.U).to_vector2_array(); a[Mesh.ARRAY_TEX_UV2] = rd.call(s.V).to_vector2_array(); a[Mesh.ARRAY_BONES] = rd.call(s.B).to_int32_array(); a[Mesh.ARRAY_WEIGHTS] = rd.call(s.W).to_float32_array(); _slim(K.meta, a)
+				if s.has("G"): a[Mesh.ARRAY_TANGENT] = rd.call(s.G).to_float32_array()
+				a[Mesh.ARRAY_INDEX] = rd.call(s.I).to_int32_array(); var cb: PackedByteArray = rd.call(s.C); var col := PackedColorArray(); col.resize(int(s.n))
 				for i in int(s.n): col[i] = Color8(cb[i * 4], cb[i * 4 + 1], cb[i * 4 + 2], cb[i * 4 + 3])
 				a[Mesh.ARRAY_COLOR] = col; d[nm] = a
 				for e in ["blink", "smile", "mad", "fear"]:
-					if s.has("X_" + e): d.get_or_add("shapes", {})[e] = rd.call(s["X_" + e]).to_vector3_array()
+					if s.has("X_" + e): d.get_or_add("shapes" if nm == "body" else "shapes:" + nm, {})[e] = rd.call(s["X_" + e]).to_vector3_array()
 			K.lods.append(d)
 		ResourceSaver.save(K, "res://art/people/" + fn.get_basename() + ".res", ResourceSaver.FLAG_COMPRESS); rep += 1
 	# every haircut laid onto every head: only the places of the points differ

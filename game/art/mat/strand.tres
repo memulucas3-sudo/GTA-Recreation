@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/strands.gdshader" id="1_qmpfy"]
+[ext_resource type="Texture2D" path="res://art/hero/strands.res" id="2_frr5l"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_qmpfy")
+shader_parameter/ts = ExtResource("2_frr5l")

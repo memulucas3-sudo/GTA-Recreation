@@ -60,8 +60,8 @@ func dress(lk: Dictionary) -> void:
 	for i in mini(lk.col.size(), 5): if lk.col[i] is Color or str(lk.col[i]) != "": mi.set_instance_shader_parameter(ns[i], Color(lk.col[i]))
 	bear()
 func set_lod(l: int) -> void:
-	l = clampi(l, 0, meshes.size() - 1)
-	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	l = clampi(l, 0, 2) if l < 3 else (3 if meshes.size() > 3 else 0)          # 3 = every detail, for close-ups of the leading characters
+	if l != lod: lod = l; mi.mesh = meshes[l]; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l != 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 func play(c: String, fade := 0.22, speed := 1.0, restart := false) -> void:
 	if core == null and not lib.has_animation(c): c = "walk" if speed_of(c) > 0.3 else "idle"
 	pace = speed * float(info[c][2])
@@ -200,6 +200,6 @@ func heal() -> void:
 	wounds.clear()
 	for i in 4: mi.set_instance_shader_parameter("i_w%d" % i, Vector4.ZERO)
 func face(e: String, v: float) -> void:
-	if fine and lod == 0: var k := PeopleLib.EXPR.find(e); if k >= 0 and mi.mesh.get_blend_shape_count() > k: mi.set_blend_shape_value(k, v)
+	if fine and (lod == 0 or lod == 3): var k := PeopleLib.EXPR.find(e); if k >= 0 and mi.mesh.get_blend_shape_count() > k: mi.set_blend_shape_value(k, v)
 ## Holds something in a hand: node's own origin becomes the grip, +Z along the fingers' pointing direction when aiming
 func hold(n: Node3D, side := "r") -> BoneAttachment3D: var b := BoneAttachment3D.new(); b.bone_name = "hand_" + side; sk.add_child(b); b.add_child(n); return b

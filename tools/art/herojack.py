@@ -1,5 +1,6 @@
 """Jude's denim jacket: cut from a fitted, photo-scanned shirt, opened at the front, with collar, placket, flap pockets, waistband, cuffs and metal buttons."""
 from herolib import *
+import heroboot as BO
 import herogarb as G
 HEM = 0.978
 DJ = 0.00082                                                      # metres per texel
@@ -106,7 +107,7 @@ def tee(V, W, jack, hip, n=56, rows=17, hem_=0.922):
     """white cotton T-shirt: a clean grid hanging from the crew neck; long only where the open jacket shows it. -> [body, collar band]"""
     a = mhclo.Asset('sys/clothes/male_casualsuit06'); m = from_asset(a, V, W, (0, 1)); T = Surf(m); byt = {t: Surf(m.sub(m.tag == t)) for t in (0, 1)}; L = max(loops(m.F), key=lambda l: m.P[l][:, 1].mean()); Q = m.P[L]; c = np.array([0, 0, 0.012]); an = np.arctan2(Q[:, 0] - c[0], Q[:, 2] - c[2]); o = np.argsort(an); A = (np.arange(n) + 0.5) * 2 * np.pi / n - np.pi; f = lambda v: np.interp(A, np.r_[an[o] - 2 * np.pi, an[o], an[o] + 2 * np.pi], np.tile(v[o], 3)); r = gaussian_filter(f(np.hypot(Q[:, 0] - c[0], Q[:, 2] - c[2])), 2.4, mode='wrap'); y = gaussian_filter(f(Q[:, 1]), 3.4, mode='wrap'); r = (r + r[::-1]) / 2; y = (y + y[::-1]) / 2; cols, wc = [], []
     for t, r0, y0 in zip(A, r, y):
-        d = np.array([np.sin(t), 0, np.cos(t)]); p, nn, w = T.near(c + d * r0 + np.array([0, y0, 0])); path_, ws = [p], [w]; dr = nz(d * 0.5 + np.array([0, -0.8, 0])); full = 0.80 * (1 - sm(0.80, 1.20, abs(t))) + 0.050; l = 0
+        d = np.array([np.sin(t), 0, np.cos(t)]); p, nn, w = T.near(c + d * r0 + np.array([0, y0, 0])); path_, ws = [p], [w]; dr = nz(d * 0.5 + np.array([0, -0.8, 0])); full = 0.75 * (1 - sm(0.80, 1.20, abs(t))) + 0.125; l = 0
         while l < full and p[1] > 0.965:
             q, nn, w = T.near(p + dr * 0.007); h = max(np.hypot(q[0] - c[0], q[2] - c[2]), 0.02); q = np.array([c[0] + d[0] * h, q[1], c[2] + d[2] * h]); st = q - p; k = np.linalg.norm(st)
             if k < 1e-4: break
@@ -139,12 +140,35 @@ def outfit(V, W, say=print):
         for i, p in enumerate(L[k]):
             if p.tag[0] == 10: p.tag[:] = 10 + i
             O.append((p, np.zeros((len(p.F), 3, 2)), 0))
-    tt = tee(V, W, L['surf'], L['hip']); O += [(tt[0], tt[0].old, 2), (tt[1], tt[1].old, 0)]; oj = j.U[j.T].copy(); e2 = turned(j, j.tag == 2, -24.5, 0.80, np.zeros(2), 2048); e3 = turned(j, j.tag == 3, -20.0, 0.80, np.zeros(2), 2048); j.tag = np.where(j.tag == 2, 70, 71); O.append((j, oj, 1)); M = join_mesh([o[0] for o in O]); M.old = np.concatenate([o[1] for o in O]); M.src = np.concatenate([np.full(len(o[0].F), o[2]) for o in O]); U0 = M.U.copy(); tv = np.unique(M.T[np.isin(M.tag, (80, 81))])
+    tt = tee(V, W, L['surf'], L['hip']); O += [(tt[0], tt[0].old, 2), (tt[1], tt[1].old, 0)]; oj = j.U[j.T].copy(); e2 = turned(j, j.tag == 2, -24.5, 0.80, np.zeros(2), 2048); e3 = turned(j, j.tag == 3, -20.0, 0.80, np.zeros(2), 2048); j.tag = np.where(j.tag == 2, 70, 71); O.append((j, oj, 1)); own, rest, foot = BO.parts_(V); over_boots(j, own); b0 = len(O); O += [(p, np.zeros((len(p.F), 3, 2)), 0) for p in own]; uo = np.cumsum([0] + [len(o[0].U) for o in O]); M = join_mesh([o[0] for o in O]); M.old = np.concatenate([o[1] for o in O]); M.src = np.concatenate([np.full(len(o[0].F), o[2]) for o in O]); U0 = M.U.copy(); tv = np.unique(M.T[np.isin(M.tag, (80, 81))])
     for q in (1.0, 0.95, 0.90, 0.85, 0.80):
         M.U = U0.copy(); M.U[tv] *= q
         try: u = pack(M, SIZE, turn=(10, 11, 30)); break
         except ValueError as e: say(str(e)[:60], q)
-    L['dt'] = DT / q; say('sheet used', round(float(u), 3), 'triangles', len(M.F)); L['arms'] = arms; L['oldseam'] = np.vstack([P[a] * (1 - t) + P[b] * t for a, b in old if adj.get((min(a, b), max(a, b)), [0])[0] == 1 for t in (0, 0.33, 0.67)]); L['tee'] = tt; L['jeans'] = [j]; return M, L
+    pc = [M]; old_, src_ = [M.old], [M.src]
+    for p, f in rest: p.U = M.U[uo[b0 + f]:uo[b0 + f + 1]].copy(); pc.append(p); old_.append(np.zeros((len(p.F), 3, 2))); src_.append(np.zeros(len(p.F), M.src.dtype))
+    M = join_mesh(pc); M.old, M.src = np.concatenate(old_), np.concatenate(src_); L['foot'] = foot; L['dt'] = DT / q; say('sheet used', round(float(u), 3), 'triangles', len(M.F)); L['arms'] = arms; L['oldseam'] = np.vstack([P[a] * (1 - t) + P[b] * t for a, b in old if adj.get((min(a, b), max(a, b)), [0])[0] == 1 for t in (0, 0.33, 0.67)]); L['tee'] = tt; L['jeans'] = [j]; return M, L
+def over_boots(j, own):
+    """the trouser legs hang over the boots: no leather shows through the denim, the shaft stays inside the leg"""
+    from scipy.spatial import cKDTree
+    e = np.unique(np.sort(np.vstack([j.F[:, [0, 1]], j.F[:, [1, 2]], j.F[:, [2, 0]]]), 1), axis=0); n = len(j.P); A = sp.coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr(); A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    for sd in (1, -1):
+        up = own[0] if sd > 0 else BO.mirrored(own[0]); ax = lambda y: np.array([np.interp(y, [0.09, 0.19], c) for c in zip(*(up.P[np.abs(up.P[:, 1] - h) < 0.012].min(0) / 2 + up.P[np.abs(up.P[:, 1] - h) < 0.012].max(0) / 2 for h in (0.125, up.P[:, 1].max() - 0.012)))])
+        sel = np.flatnonzero((j.P[:, 1] < 0.26) & (j.P[:, 0] * sd > 0)); S = Surf(j)
+        # shaft: at least 5 mm inside the denim, where denim covers it
+        for m, s2 in ((own[0], 1),):
+            if sd < 0: continue
+            for i in np.flatnonzero(m.P[:, 1] > 0.112): c = ax(m.P[i, 1]); c[1] = m.P[i, 1]; d = m.P[i] - c; r = np.linalg.norm(d); h = S.ray(c, d / r); q = (np.linalg.norm(h[0] - c) - 0.006) / r if h is not None else 1; m.P[i] = c + d * np.clip(q, 0.72, 1)
+        B = Surf(BO.mirrored(own[0]) if sd < 0 else own[0])
+        for it in range(6):
+            D = np.zeros_like(j.P); w = np.zeros(n)
+            for i in sel:
+                q, nn, _ = B.near(j.P[i]); a = (j.P[i] - q) @ nn; far = np.linalg.norm(j.P[i] - q)
+                if q[1] < 0.185 and far < 0.03 and a < 0.0065: D[i] = nn * np.array([1, 0.35, 1]) * (0.0065 - a); w[i] = 1
+            if not w.any(): break
+            Q = D.copy()
+            for _ in range(8): Q = np.where(w[:, None] > 0, np.where((np.linalg.norm(D, axis=1) > np.linalg.norm(A @ Q, axis=1))[:, None], D, A @ Q), (A @ Q) * 0.92)
+            j.P = j.P + Q * (sm(0.30, 0.22, j.P[:, 1]) * (j.P[:, 0] * sd > 0))[:, None]
 OCHRE = '#b5813f'
 def rows_of(p, r, n): return p.P.reshape(r, n, 3)
 def mix(R, i, t): return R[i] * (1 - t) + R[i + 1] * t
@@ -163,7 +187,7 @@ def polyd(pt, Q):
     for a, b in zip(Q, np.roll(Q, -1, 0)): e = b - a; w = pt - a; t = np.clip((w @ e) / (e @ e), 0, 1); d = np.minimum(d, np.linalg.norm(w - t[..., None] * e, axis=-1)); c = (a[1] > pt[..., 1]) != (b[1] > pt[..., 1]); ins ^= c & (pt[..., 0] < (b[0] - a[0]) * (pt[..., 1] - a[1]) / (b[1] - a[1] + 1e-12) + a[0])
     return np.where(ins, d, -d)
 def paint(M, L, V, solids=()):
-    C = Canvas(M, SIZE, {70: JP, 71: JP, 80: L['dt'], 81: L['dt'], **{t: DJ for t in (1, 2, 3, 10, 11, 20, 21, 30, 31, 40, 41, 50, 51, 60)}}); S = Surf(L['shell'][0]); suit_ = G.suit(); n1 = shirt_normals(suit_); c1 = photo(suit_.dir + '/male_casualsuit01_diffuse.png'); a6 = mhclo.Asset('sys/clothes/male_casualsuit06'); n6 = photo(sorted(glob.glob(a6.dir + '/*normal*.png'))[0]); body = C.on(1, 2, 3); jean = C.on(70, 71); te = C.on(80, 81); strip = C.on(10, 11, 20, 21, 30, 31, 40, 41, 50, 51); den = body | strip; x, y, z = C.p[..., 0], C.p[..., 1], C.p[..., 2]; A = np.arctan2(x, z - 0.015); pol = lambda a, v: S.polar(a, v)[0]; line = lambda q, n=40: np.array([pol(a, v) for a, v in even(np.array(q, float), n)])
+    C = Canvas(M, SIZE, {70: JP, 71: JP, 80: L['dt'], 81: L['dt'], **{t: DJ for t in (1, 2, 3, 10, 11, 20, 21, 30, 31, 40, 41, 50, 51, 60)}, BO.UPPER: 0.001, BO.WALL: 0.001, BO.UNDER: 0.002, BO.LACE: 0.0008, BO.EYE: 0.0008}); S = Surf(L['shell'][0]); suit_ = G.suit(); n1 = shirt_normals(suit_); c1 = photo(suit_.dir + '/male_casualsuit01_diffuse.png'); a6 = mhclo.Asset('sys/clothes/male_casualsuit06'); n6 = photo(sorted(glob.glob(a6.dir + '/*normal*.png'))[0]); body = C.on(1, 2, 3); jean = C.on(70, 71); te = C.on(80, 81); strip = C.on(10, 11, 20, 21, 30, 31, 40, 41, 50, 51); den = body | strip; x, y, z = C.p[..., 0], C.p[..., 1], C.p[..., 2]; A = np.arctan2(x, z - 0.015); pol = lambda a, v: S.polar(a, v)[0]; line = lambda q, n=40: np.array([pol(a, v) for a, v in even(np.array(q, float), n)])
     def flat(q, n=50): z_ = 0.6 if q[0][2] > 0 else -0.6; H_ = [S.ray((a, v, z_), (0, 0, -np.sign(z_))) or S.ray((a, v + 0.006, z_), (0, 0, -np.sign(z_))) for a, v, _ in even(np.array(q, float), n)]; return np.array([h[0] for h in H_ if h is not None])
     # folds
     C.photo_normals(body, M.old, n1, 1.18, 1.1); old = C.old.copy(); os_ = L['oldseam']; tr = cKDTree(os_); yy, xx = np.where(C.on(1)); dd = np.clip(tr.query(C.p[yy, xx], distance_upper_bound=0.03)[0], 0, 0.03); q = sm(0.004, 0.022, dd); C.ax[yy, xx] *= q; C.ay[yy, xx] *= q; C.calm(body, 3.0, 0.10, 0.95); e = np.abs(x) - edge(y); band = np.exp(-(np.clip(e, 0, 1) / 0.030) ** 2) * (z > 0.03) * C.on(1); k = 1 - 0.85 * band; k *= np.where(C.on(1), sm(HEM - 0.002, HEM + 0.055, y), 1); C.ax *= np.where(body, k, 1); C.ay *= np.where(body, k, 1); C.photo_normals(jean, M.old, n1, 1.0); C.photo_normals(C.on(80), M.old, n6, 2.1, 0.8); q = sm(1.475, 1.44, y) * np.where(C.on(80), 1, 0) + 1 - np.where(C.on(80), 1, 0); C.ax *= q; C.ay *= q
@@ -213,7 +237,7 @@ def paint(M, L, V, solids=()):
     th = (C.th * den)[..., None]; C.col = C.col * (1 - th) + C.thc * (0.86 + 0.28 * ph)[..., None] * th; C.ro = np.where(den, 0.86 - 0.07 * np.clip(C.w, -1, 1.5) * 0.6 - 0.14 * C.th, C.ro)
     bt = C.on(60); ctr = np.zeros((SIZE, SIZE, 2), 'f4'); isl = M.isle(); cu = np.zeros((len(M.U), 2))
     for g in np.unique(isl[M.T[M.tag == 60][:, 0]]): t = isl == g; cu[t] = (M.U[t].min(0) + M.U[t].max(0)) / 2
-    cc, _ = texel(M, SIZE, cu[M.T]); rr = np.linalg.norm(C.uv - cc[..., :2], axis=-1) * DJ / 0.0086; C.h += np.where(bt, 0.00045 * np.exp(-((rr - 0.80) / 0.10) ** 2) - 0.00035 * np.exp(-((rr - 0.60) / 0.07) ** 2) + 0.0003 * np.exp(-(rr / 0.22) ** 2), 0).astype('f4'); C.col = np.where(bt[..., None], hexl('#a39a86') * (0.72 + 0.42 * np.clip(rr, 0, 1) ** 2 + 0.05 * C.noise((1.5, 1), seed=15) - 0.40 * np.exp(-((rr - 0.60) / 0.09) ** 2))[..., None], C.col); C.metal = np.where(bt, 0.9, C.metal); C.ro = np.where(bt, 0.40 + 0.05 * C.noise((2, 1), seed=16), C.ro); return C
+    cc, _ = texel(M, SIZE, cu[M.T]); rr = np.linalg.norm(C.uv - cc[..., :2], axis=-1) * DJ / 0.0086; C.h += np.where(bt, 0.00045 * np.exp(-((rr - 0.80) / 0.10) ** 2) - 0.00035 * np.exp(-((rr - 0.60) / 0.07) ** 2) + 0.0003 * np.exp(-(rr / 0.22) ** 2), 0).astype('f4'); C.col = np.where(bt[..., None], hexl('#a39a86') * (0.72 + 0.42 * np.clip(rr, 0, 1) ** 2 + 0.05 * C.noise((1.5, 1), seed=15) - 0.40 * np.exp(-((rr - 0.60) / 0.09) ** 2))[..., None], C.col); C.metal = np.where(bt, 0.9, C.metal); C.ro = np.where(bt, 0.40 + 0.05 * C.noise((2, 1), seed=16), C.ro); BO.paint(C, L['foot']); return C
 def finish(C, k=1.0):
     """-> A (sRGB colour, metal), B (normal along u and v, light, roughness)"""
     nx, ny = C.normal(k); cav = np.clip(np.nan_to_num(C.cavity((1.6, 1.0), (4, 0.6))), 0, None); ao = np.clip(C.ao, 0, 1) * np.clip(1 - 180 * cav, 0.55, 1); A = np.dstack([srgb(np.clip(C.col, 0, 1)), np.clip(C.metal, 0, 1)]); B = np.dstack([0.5 + 0.5 * nx, 0.5 + 0.5 * ny, np.clip(ao, 0, 1), np.clip(C.ro, 0.05, 1)]); return A.astype('f4'), B.astype('f4')

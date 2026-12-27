@@ -7,8 +7,14 @@ static var _cache := {}
 static var _mats := {}
 static var _fits := {}; static var _used := {}; static var _turn := 0; static var _wish: Array = []; static var _task := -1; static var _job: Array = []
 static func mats() -> Dictionary:
-	if _mats.is_empty(): _mats = {"body": load("res://art/mat/person.tres"), "hair": load("res://art/mat/hair.tres")}
+	if _mats.is_empty(): _mats = {"body": load("res://art/mat/person.tres"), "hair": load("res://art/mat/hair.tres"), "strand": load("res://art/mat/strand.tres")}
 	return _mats
+## Leading characters bring sheets of their own: surface "skin:jude" -> skin_jude.tres. Loaded when somebody wears them, before the helper thread needs them
+static func own(names: Array) -> void:
+	mats()
+	for n in names:
+		for sf: String in part(n).lods[0]:
+			if ":" in sf and not sf.begins_with("shapes") and not _mats.has(sf): _mats[sf] = load("res://art/mat/%s.tres" % sf.replace(":", "_"))
 static func part(n: String) -> PersonPart:
 	if not _parts.has(n): _parts[n] = load("res://art/people/%s.res" % n)
 	return _parts[n]
@@ -21,6 +27,7 @@ static func _key(names: Array, faces: bool) -> String: return "|".join(names) + 
 ## Is this outfit ready to wear? If not, it is put on the list of the helper thread
 static func ready_(names: Array, faces := false) -> bool:
 	var k := _key(names, faces); if _cache.has(k): _turn += 1; _used[k] = _turn; return true
+	own(names)
 	if not (_job.size() and _job[0] == k):
 		for w in _wish: if w[0] == k: poll(); return false
 		_wish.append([k, names.duplicate(), faces, null]); if _wish.size() > 24: _wish.pop_front()
@@ -48,7 +55,7 @@ static func _store(k: String, m: Array) -> void:
 static func compose(names: Array, faces := false) -> Array:
 	var k := _key(names, faces); if not _cache.has(k) and _job.size() and _job[0] == k: _take()
 	if _cache.has(k): _turn += 1; _used[k] = _turn; return _cache[k]
-	var t0 := Time.get_ticks_usec(); var m := _sew(names, faces); Meter.lap("outfit sewn at once", t0); _store(k, m); return m
+	own(names); var t0 := Time.get_ticks_usec(); var m := _sew(names, faces); Meter.lap("outfit sewn at once", t0); _store(k, m); return m
 static func _sew(names: Array, faces: bool) -> Array:
 	var out := []; var mt := mats(); var fit := []
 	for n in names:
@@ -60,28 +67,35 @@ static func _sew(names: Array, faces: bool) -> Array:
 	for n in names: cover = minf(cover, part(n).meta.get("cover", 99.0))
 	var cuff := 99.0           # and long trousers hide the shaft of a boot
 	for n in names: cuff = minf(cuff, part(n).meta.get("hem", 99.0))
-	var worn := names.any(func(n): return part(n).meta.kind == "hair" and n != "hair_thinning")          # under hair the scalp lies deeper and in the dark, so that no skin pokes through
-	for l in 3:
-		var m := ArrayMesh.new(); var expr: bool = faces and l == 0
+	var worn := names.any(func(n): return part(n).meta.kind == "hair" and n != "hair_thinning" and not part(n).meta.has("strands"))          # under hair the scalp lies deeper and in the dark, so that no skin pokes through
+	var kinds := ["body", "hair"]; var levels := 3          # a fourth level is the one for close-ups
+	for n in names:
+		if faces and part(n).lods.size() > 3: levels = 4
+		for sf: String in part(n).lods[0]:
+			if not sf in kinds and not sf.begins_with("shapes"): kinds.append(sf)
+	var crew := names.any(func(q): return part(q).meta.has("crew"))
+	for l in levels:
+		var m := ArrayMesh.new(); var expr: bool = faces and (l == 0 or l == 3)
 		if expr:
 			for e in EXPR: m.add_blend_shape(e)
 			m.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_RELATIVE
-		for sf in ["body", "hair"]:
-			var V := PackedVector3Array(); var N := PackedVector3Array(); var U := PackedVector2Array(); var X := PackedVector2Array(); var C := PackedColorArray(); var B := PackedInt32Array(); var W := PackedFloat32Array(); var I := PackedInt32Array(); var S := {}
+		for sf: String in kinds:
+			var V := PackedVector3Array(); var N := PackedVector3Array(); var U := PackedVector2Array(); var X := PackedVector2Array(); var C := PackedColorArray(); var B := PackedInt32Array(); var W := PackedFloat32Array(); var I := PackedInt32Array(); var T := PackedFloat32Array(); var S := {}
 			for e in EXPR: S[e] = PackedVector3Array()
 			for n in names:
-				var p := part(n); var d: Dictionary = p.lods[mini(l, p.lods.size() - 1)]
+				var p := part(n); var d: Dictionary = p.lods[l if l < p.lods.size() else (0 if l == 3 else p.lods.size() - 1)]; var hull: bool = not p.meta.has("strands")
 				if not d.has(sf): continue
 				var a: Array = d[sf]; var o := V.size(); var pv: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-				if laid.has(n) and (laid[n][l] as PackedVector3Array).size() == pv.size(): pv = laid[n][l]
-				elif fit.size() and p.meta.kind in ["hair", "hat"]: pv = Transform3D(Basis.from_scale(Vector3(fit[0], fit[1], fit[2])), Vector3(fit[3], fit[4], fit[5])) * pv
+				if laid.has(n) and l < laid[n].size() and (laid[n][l] as PackedVector3Array).size() == pv.size(): pv = laid[n][l]
+				elif hull and fit.size() and p.meta.kind in ["hair", "hat"]: pv = Transform3D(Basis.from_scale(Vector3(fit[0], fit[1], fit[2])), Vector3(fit[3], fit[4], fit[5])) * pv
 				var cv: PackedColorArray = a[Mesh.ARRAY_COLOR]
-				if worn and sf == "body" and p.meta.has("scalp"):
-					var sc: Array = p.meta.scalp[mini(l, p.meta.scalp.size() - 1)]; var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate(); cv = cv.duplicate()
+				if worn and (sf == "body" or sf.begins_with("skin:")) and p.meta.has("scalp"):
+					var sc: Array = p.meta.scalp[mini(l, p.meta.scalp.size() - 1)] if p.meta.scalp.size() else []; var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; pv = pv.duplicate(); cv = cv.duplicate()
 					for i in mini(sc.size(), pv.size()):
 						var k := smoothstep(3.0, 13.0, float(sc[i]))
 						if k > 0.0: pv[i] -= nv[i] * 0.010 * k; var dk := lerpf(1.0, 0.40, k) * lerpf(1.0, 0.38, smoothstep(10.0, 20.0, float(sc[i]))); cv[i] = Color(cv[i].r * dk, cv[i].g * dk, cv[i].b * dk, cv[i].a)
-				V.append_array(pv); N.append_array(a[Mesh.ARRAY_NORMAL]); U.append_array(a[Mesh.ARRAY_TEX_UV]); C.append_array(cv); B.append_array(a[Mesh.ARRAY_BONES]); W.append_array(a[Mesh.ARRAY_WEIGHTS]); var q := Vector2(p.layer * 8.0, 0)
+				V.append_array(pv); N.append_array(a[Mesh.ARRAY_NORMAL]); U.append_array(a[Mesh.ARRAY_TEX_UV]); C.append_array(cv); B.append_array(a[Mesh.ARRAY_BONES]); W.append_array(a[Mesh.ARRAY_WEIGHTS]); var q := Vector2(p.layer * 8.0 if sf in ["body", "hair"] else 0.0, 0)
+				if a[Mesh.ARRAY_TANGENT] != null: T.append_array(a[Mesh.ARRAY_TANGENT])
 				for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q)
 				if p.meta.kind == "bottom" and cover < 9.0:
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var yc := cover + 0.028
@@ -91,17 +105,26 @@ static func _sew(names: Array, faces: bool) -> Array:
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 					for i in range(0, ix.size(), 3):
 						if minf(pv[ix[i]].y, minf(pv[ix[i + 1]].y, pv[ix[i + 2]].y)) < cuff + 0.02: I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
+				elif crew and p.meta.kind == "head" and p.meta.has("hero"):          # collar bones under a closed shirt
+					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+					for i in range(0, ix.size(), 3):
+						if cv[ix[i]].r8 == 255 or cv[ix[i + 1]].r8 == 255 or cv[ix[i + 2]].r8 == 255: I.append(ix[i] + o); I.append(ix[i + 1] + o); I.append(ix[i + 2] + o)
 				else:
 					for i: int in a[Mesh.ARRAY_INDEX]: I.append(i + o)
 				if expr:
 					for e in EXPR:
-						if d.has("shapes") and sf == "body": S[e].append_array(d.shapes[e])
+						var sk: String = "shapes" if sf == "body" else "shapes:" + sf
+						if d.has(sk): S[e].append_array(d[sk][e])
 						else: S[e].resize(V.size())
 			if I.is_empty(): continue
 			var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_TEX_UV] = U; r[Mesh.ARRAY_TEX_UV2] = X; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_BONES] = B; r[Mesh.ARRAY_WEIGHTS] = W; r[Mesh.ARRAY_INDEX] = I; var bs := []
+			if T.size() == V.size() * 4: r[Mesh.ARRAY_TANGENT] = T
 			if expr:
 				var z := PackedVector3Array(); z.resize(V.size())
-				for e in EXPR: var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = z; bs.append(b)
-			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf])
+				var zt := PackedFloat32Array(); zt.resize(T.size())
+				for e in EXPR:
+					var b := []; b.resize(Mesh.ARRAY_MAX); b[Mesh.ARRAY_VERTEX] = S[e]; b[Mesh.ARRAY_NORMAL] = z; bs.append(b)
+					if T.size() == V.size() * 4: b[Mesh.ARRAY_TANGENT] = zt
+			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf]); m.surface_set_name(m.get_surface_count() - 1, sf)
 		out.append(m)
 	return out

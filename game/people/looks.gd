@@ -35,7 +35,7 @@ static func tallyman(seed_: int) -> Dictionary:
 	if bean: parts.append("beanie_m")
 	parts.append_array(["bomber_m" if r.randf() < 0.65 else "hoodie_m", "hands_m", pick(["jeans_m", "cargo_m", "joggers_m"], r), pick(["sneaker_m", "boot_m"], r)]); return {parts = parts, col = [hd[1], hd[2], pick(["#20242a", "#2b2620", "#1d2620"], r), pick(["#4b5260", "#26282d", "#3a3b38"], r), "#2b2c30" if bean else "#c9a21c"], sex = 1, name = "Tallyman", seed = seed_, kind = "gang", old = false}
 const CAST := {
-	"jude": {parts = ["head_jude", "hair_quiff", "jude_m", "hands_m", "jeans_m", "boot_m"], col = ["#b98262", "#241710", "#33475c", "#31435c", "#5a3d28"], sex = 1, name = "Jude Calloway"},
+	"jude": {parts = ["head_jude", "hair_jude", "jude_m", "hands_jude", "jeans_jude", "boot_jude"], col = ["#b98262", "#3c2b20", "#33475c", "#31435c", "#5a3d28"], sex = 1, name = "Jude Calloway"},
 	"wren": {parts = ["head_wren", "hair_pony", "wren_f", "hands_f", "jeans_f", "boot_f"], col = ["#c78e6c", "#3a1d12", "#2c211c", "#26303f", "#2a1d16"], sex = 0, name = "Wren Calloway"},
 	"pell": {parts = ["head_pell", "hair_slick", "pell_m", "hands_m", "chinos_m", "oxford_m"], col = ["#c99a80", "#8c8a86", "#2a2624", "#1c1c1e", "#1a1210"], sex = 1, name = "Magnus Pell"},
 	"haran": {parts = ["head_haran", "hair_pixie", "haran_f", "hands_f", "trousers_f", "boot_f"], col = ["#cc9c82", "#8a7f6e", "#a58d68", "#26282d", "#3a281c"], sex = 0, name = "Insp. Ilse Haran"},

@@ -125,8 +125,24 @@ def lipline(V):
     m = mask('mpfb_lips')(BT[[f0[i] for i in ids]]); L = ids[(m > 0.5)]; L = L[np.abs(V[L, 0]) < 0.004]; z = V[L, 2]; q = L[z < z.max() - 0.007]; q = q if len(q) else L; return np.array([0, V[q, 1].mean(), z.max()])
 def age_(a): return max(0.0, (a - 0.5) / 0.5)
 def y_of(V, n): return 0
+def ears(V):
+    """the two outer ears: points of the base mesh that turn with the ear"""
+    i, q = [], []
+    for s_ in 'lr': a, d = H.target(f'ears/{s_}-ear-wing-incr'); m = np.linalg.norm(d, axis=1); i.append(np.asarray(a)[m > 0.1 * m.max()])
+    return V[np.concatenate(i)]
+def unroll(V, p, k):
+    """the head rolled out flat: way around it from the middle of the forehead, height over the eyes"""
+    el = H.joint(V, 'joint-l-eye'); a, b, c = k.get('skull', (0.0745, 0.096, -0.0725)); t = np.linspace(0, pi_, 600); s = np.concatenate([[0], np.cumsum(np.hypot(a * np.cos(t[:-1]), b * np.sin(t[:-1])) * np.diff(t))])
+    return np.interp(np.arctan2(np.abs(p[..., 0]) / a, (p[..., 2] - el[2] - c) / b), t, s), p[..., 1] - el[1], (lambda x: np.interp(np.arcsin(np.clip(x / a, 0, 1)), t, s)), (lambda z: np.interp(np.arccos(np.clip((z - c) / b, -1, 1)), t, s))
+def drawn_line(V, p, k):
+    """distance to a hairline given as points: ('x', distance from the middle, height) in front, ('z', depth, height) at the side; heights over the eyes. Positive inside the hair"""
+    import shapely
+    s, y, fx, fz = unroll(V, p, k); Q = np.array([[fx(a) if w == 'x' else fz(a), h] for w, a, h in k['line']]); E = np.vstack([[2 * Q[0] - Q[1]], Q, [2 * Q[-1] - Q[-2]]]); t = np.linspace(0, 1, 24, endpoint=False)[:, None]
+    C = np.vstack([0.5 * (2 * E[i] + (E[i + 1] - E[i - 1]) * t + (2 * E[i - 1] - 5 * E[i] + 4 * E[i + 1] - E[i + 2]) * t ** 2 + (3 * E[i] - E[i - 1] - 3 * E[i + 1] + E[i + 2]) * t ** 3) for i in range(1, len(E) - 2)] + [Q[-1:]])
+    C = np.vstack([[-1, C[0, 1]], C, [C[-1, 0] + 1, C[-1, 1]]]); d_ = np.linalg.norm(np.diff(C, axis=0), axis=1); D = np.vstack([a + (b - a) * np.linspace(0, 1, max(2, int(min(l, 0.3) / 0.0003)))[:, None] for a, b, l in zip(C[:-1], C[1:], d_)]); q = np.column_stack([s.ravel(), y.ravel()]); d = cKDTree(D).query(q, workers=4)[0]; poly = shapely.Polygon(np.vstack([C, [C[-1, 0], 2], [-1, 2]])); shapely.prepare(poly); return np.where(shapely.contains_xy(poly, q[:, 0], q[:, 1]), d, -d).reshape(s.shape)
 def hairline(V, p, n, k):
     """Signed distance-like field, positive inside the hair area."""
+    if 'line' in k: return drawn_line(V, np.asarray(p, float), k)
     el = H.joint(V, 'joint-l-eye'); top = V[H.idx('body'), 1].max(); x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]; hh = k.get('hair_h', 0.056); fz = el[2] + 0.0; pk = k.get('peak', 0.5); front = el[1] + hh + (0.010 * np.cos(np.clip(x / 0.055, 0, 1.6) * pi_) * pk if k.get('round') else (-0.0030 * gs(x, 0.013) + 0.0100 * gs(x - 0.040, 0.0125)) * (0.35 + pk))
     ear = np.array([0.075, el[1] - 0.012, el[2] - 0.085]); t = (el[2] - 0.012 - z)                                       # distance behind the brow line
     line = np.where(t < 0.030, front - 0.3 * np.clip(x - 0.045, 0, 1), np.interp(t, [0.030, 0.050, 0.068, 0.085, 0.110, 0.19], [hh + el[1] - 0.012, el[1] + 0.014, el[1] - 0.018, el[1] + 0.012, el[1] - 0.035, el[1] - 0.076])); return y - line

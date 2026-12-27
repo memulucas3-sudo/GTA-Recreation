@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/garb.gdshader" id="1_iu7ma"]
+[ext_resource type="Texture2D" path="res://art/hero/jude_garb_a.png" id="2_x5tom"]
+[ext_resource type="Texture2D" path="res://art/hero/jude_garb_b.png" id="3_m0fj0"]
+[ext_resource type="CompressedTexture2DArray" path="res://art/hero/fabric.png" id="4_ucj25"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_iu7ma")
+shader_parameter/ta = ExtResource("2_x5tom")
+shader_parameter/tb = ExtResource("3_m0fj0")
+shader_parameter/tf = ExtResource("4_ucj25")
