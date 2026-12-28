@@ -13,7 +13,7 @@ func _ready() -> void:
 		var path: String = {"fx": "res://fx/fx.gd", "amb": "res://fx/ambient.gd", "arms": "res://combat/arms.gd", "law": "res://core/law.gd", "act": "res://core/interact.gd", "rooms": "res://world/rooms.gd", "audio": "res://audio/sound.gd", "econ": "res://core/econ.gd", "pace": "res://core/pace.gd", "hud": "res://ui/hud.gd", "story": "res://missions/story.gd"}[n]
 		if n in ["fx", "arms", "audio", "econ"]: await Boot.step({"fx": "Laying out the weather", "arms": "Checking the locks", "audio": "Tuning the radio", "econ": "Counting the money"}[n], {"fx": 0.82, "arms": 0.86, "audio": 0.90, "econ": 0.95}[n])
 		if ResourceLoader.exists(path): var o: Node = load(path).new(); o.name = n.capitalize(); Game.set(n, o); add_child(o)
-	process_mode = Node.PROCESS_MODE_INHERIT; Store.kept = []; Store.read(); Store.apply(false); Boot.done(); if Store.boot == "load" and Store.pending.size(): var q: Array = Store.pending.pos; var y: float = Store.pending.yaw; Store.restore(); start(Vector3(q[0], q[1], q[2]), y); Store.boot = "run"; _measured(); return
+	process_mode = Node.PROCESS_MODE_INHERIT; Store.kept = []; Store.read(); preload("res://core/guard.gd").ease(); Store.apply(false); Boot.done(); get_tree().create_timer(20.0, true, false, true).timeout.connect(preload("res://core/guard.gd").good); if Store.boot == "load" and Store.pending.size(): var q: Array = Store.pending.pos; var y: float = Store.pending.yaw; Store.restore(); start(Vector3(q[0], q[1], q[2]), y); Store.boot = "run"; _measured(); return
 	start(Vector3(-588, 0, 52), PI * 0.5)
 func start(p: Vector3, yaw: float) -> void:
 	place(p, yaw); ready_ = true

@@ -3,7 +3,7 @@ extends Node
 const DIRS := ["res://art/cars", "res://art/people", "res://art/props", "res://art/arms", "res://art/rooms"]
 var keep: Array[Resource] = []
 func _ready() -> void:
-	RenderingServer.set_default_clear_color(Color(0.043, 0.063, 0.078)); Boot.up(get_tree()); await get_tree().process_frame; await get_tree().process_frame
+	preload("res://core/guard.gd").begin(); RenderingServer.set_default_clear_color(Color(0.043, 0.063, 0.078)); Boot.up(get_tree()); await get_tree().process_frame; await get_tree().process_frame
 	var F := Boot.shader_files(); var got: Array[Resource] = []
 	for f in F:
 		got.append(Boot.build(f))

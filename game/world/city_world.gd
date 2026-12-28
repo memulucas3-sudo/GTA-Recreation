@@ -28,7 +28,7 @@ func setup() -> void:
 	for i in far.groups.size():
 		if far.group_mesh[i] == null: continue
 		var gi := far.groups[i]; var mi := MeshInstance3D.new(); mi.mesh = far.group_mesh[i]; mi.position = Vector3(County.X0 + (gi.x + 0.5) * 4.0 * CELL, 0, County.Z0 + (gi.y + 0.5) * 4.0 * CELL); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); groups[gi] = mi
-	if ResourceLoader.exists(root + "occ.res"): var oc := OccluderInstance3D.new(); oc.occluder = load(root + "occ.res"); add_child(oc)          # what stands behind houses and hills is not drawn
+	if ResourceLoader.exists(root + "occ.res"): var oc := OccluderInstance3D.new(); oc.occluder = preload("res://world/occluder.gd").roomy(load(root + "occ.res")); add_child(oc)          # what stands behind houses and hills is not drawn
 	_far_trees(); _lamps(); _water(); _grass()
 ## Houses are painted from near to far: four copies of their materials, each a step later in the order of drawing (see Boot.order)
 func _rings() -> void:

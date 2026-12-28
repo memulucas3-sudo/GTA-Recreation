@@ -13,7 +13,7 @@ static var bones := {}                   # finger joints and twist bones behind 
 static func setup() -> bool:
 	if tried: return core != null
 	tried = true; bones = JSON.parse_string(FileAccess.get_file_as_string("res://art/people/bones.json")); for i in bones.hands.size(): palm[bones.hands[i]] = i + 1
-	if OS.get_environment("SALT_PLAIN") != "" or not ClassDB.class_exists("Motion"): push_warning("motion library missing: using plain clips"); return false
+	if OS.get_environment("SALT_PLAIN") != "" or preload("res://core/guard.gd").careful or not ClassDB.class_exists("Motion"): push_warning("motion library missing: using plain clips"); return false
 	var b := FileAccess.get_file_as_bytes("res://art/people/motion.bin"); var n := b.size()
 	if n < 100 or b.slice(n - 4).get_string_from_ascii() != "MOVJ": return false
 	var j := b.decode_u32(n - 8); var h: Variant = JSON.parse_string(b.slice(n - 8 - j, n - 8).get_string_from_utf8())
