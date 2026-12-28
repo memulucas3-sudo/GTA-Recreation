@@ -385,6 +385,16 @@ func _run() -> void:
 			"tumble": await _tumble(float(a[1]), int(a[2]) if a.size() > 2 else 0, a[3] if a.size() > 3 else "")          # tumble secs part [shop|street]
 			"kick": await _kick(int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1)          # kick part parts
 			"stroll": await _stroll(float(a[1]), int(a[2]) if a.size() > 2 else 0, int(a[3]) if a.size() > 3 else 1, int(a[4]) if a.size() > 4 else 1)          # stroll secs part parts [seed]
+			"swipe":                                                # a finger on the glass: swipe x y dx dy seconds (in the units of the interface, 720 high), through the whole chain of the touch controls
+				main.input.touch = true; var p0 := Vector2(float(a[1]), float(a[2])); if p0.y < 0.0: p0.y += Game.hud.pad.size.y
+				if p0.x < 0.0: p0.x += Game.hud.pad.size.x
+				var by := Vector2(float(a[3]), float(a[4])); var T: float = maxf(float(a[5]), 0.01); var xf := get_viewport().get_final_transform(); var y0: float = main.cam.yaw; var q0: float = main.cam.pitch; var pad_: TouchPad = Game.hud.pad; pad_.visible = true; var e0 := InputEventScreenTouch.new(); e0.index = 3; e0.pressed = true; e0.position = xf * p0; Input.parse_input_event(e0); var g0 := 0.0; var was := p0; var nf := 0
+				while g0 < T: await get_tree().process_frame; g0 += get_process_delta_time(); nf += 1; var at_ := p0 + by * minf(g0 / T, 1.0); var ed := InputEventScreenDrag.new(); ed.index = 3; ed.position = xf * at_; ed.relative = xf.basis_xform(at_ - was); Input.parse_input_event(ed); was = at_
+				if a.size() > 6: for w_ in int(float(a[6]) * 60.0): await get_tree().physics_frame          # the finger stays where it is for a while
+				for w_ in 3: await get_tree().process_frame
+				print("swipe (%.0f, %.0f) by (%.0f, %.0f) in %.2f s, %d pictures: turned %.1f, tilted %.1f degrees" % [p0.x, p0.y, by.x, by.y, T, nf, rad_to_deg(wrapf(main.cam.yaw - y0, -PI, PI)), rad_to_deg(main.cam.pitch - q0)]); var e1 := InputEventScreenTouch.new(); e1.index = 3; e1.position = xf * was; Input.parse_input_event(e1); await get_tree().process_frame
+			"draw": RenderingServer.render_loop_enabled = a[1] == "on"          # normally only the pictures are drawn; "draw on" draws everything, as on the phone
+			"pipes": var I := RenderingServer.get_rendering_info; print("pipes: mesh %d surface %d DRAW %d background %d canvas %d" % [I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS)])
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
 func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)

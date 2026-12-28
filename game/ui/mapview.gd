@@ -15,7 +15,7 @@ func s2w(p: Vector2) -> Vector2: return c + (p - size * 0.5) / z
 func _process(dt: float) -> void:
 	t += dt; var i: Controls = Game.player.input; var j := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)); if j.length() < 0.2: j = Vector2.ZERO
 	var k := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))) + j; c += k * dt * 620.0 / z; var jz := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y); if absf(jz) > 0.2: z_to = clampf(z_to * (1.0 - jz * dt * 2.0), 0.105, 3.0)
-	z = lerpf(z, z_to, 1.0 - exp(-14.0 * dt)); c = c.clamp(Vector2(-1500, -4560), Vector2(4560, 1500)); if i: i.look = Vector2.ZERO
+	z = lerpf(z, z_to, 1.0 - exp(-14.0 * dt)); c = c.clamp(Vector2(-1500, -4560), Vector2(4560, 1500)); if i: i.view(0.0)
 	queue_redraw()
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:

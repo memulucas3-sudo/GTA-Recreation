@@ -17,13 +17,17 @@ func _ready() -> void:
 	start(Vector3(-588, 0, 52), PI * 0.5)
 func start(p: Vector3, yaw: float) -> void:
 	place(p, yaw); ready_ = true
-func _measured() -> void: if Store.report != "": Store.report = ""; Game.hud.screens.show_("bench")
-## The performance test rides through the whole county; afterwards the game goes on exactly where it was left
+func _measured() -> void: if Store.report != "": Store.report = ""; Game.hud.screens.show_("bench")          # after a load; over the title, title() calls it once its first picture is up
+## The performance test rides through the whole county; afterwards the game goes on exactly where it was left, or the title comes back if it was started there
 func measure() -> void:
-	if not Store.save(9): return
+	var home: bool = Game.story.menu
+	if home: Game.story.leave_title(); Game.hud.fade(0.0, 0.0)
+	elif not Store.save(9): return
 	var b := Bench.new(); add_child(b); Store.report = await b.run(); var f := FileAccess.open("user://performance.txt", FileAccess.WRITE)
 	if f: f.store_string(Store.report); f.close()
-	print(Store.report); b.queue_free(); Store.load_(9)
+	print(Store.report); b.queue_free(); Store.boot = ""
+	if home: Store.again()
+	else: Store.load_(9)
 ## Move the player somewhere far away: loads the ground first
 func place(p: Vector3, yaw := 0.0) -> void:
 	world.focus = p; world.prime(p); var h := world.height(p.x, p.z); await get_tree().physics_frame

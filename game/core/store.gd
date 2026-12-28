@@ -4,7 +4,11 @@ static var set_ := {quality = 2, scale = 0.85, bright = 1.0, auto = 0, crowd = 1
 static func read() -> void:
 	if FileAccess.file_exists("user://settings.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://settings.json")); if d is Dictionary: set_.merge(d, true)
-	elif OS.has_feature("mobile"): set_.quality = 1; set_.scale = 0.85; set_.auto = 1
+	if OS.has_feature("mobile") and not set_.has("chip"):                    # the first start on this phone, or settings from before 0.6.2 that nobody has touched
+		if not FileAccess.file_exists("user://settings.json") or (int(set_.quality) == 1 and int(set_.auto) == 1 and absf(float(set_.scale) - 0.85) < 0.01): fit()
+		set_.chip = RenderingServer.get_video_adapter_name()
+## Quality and sharpness that suit this phone's graphics chip; from there the game adjusts itself
+static func fit() -> void: var a := preload("res://core/chip.gd").first(RenderingServer.get_video_adapter_name(), DisplayServer.screen_get_size()); set_.quality = a[0]; set_.scale = a[1]; set_.auto = 1; set_.erase("found")
 static func jot() -> void: var f := FileAccess.open("user://settings.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(set_))
 static func apply(write := true) -> void:
 	var s := set_; if write: jot()
@@ -39,6 +43,7 @@ static func load_(i: int) -> void:
 	pending = d; boot = "load"; again()
 ## Build the world anew behind the loading screen
 static func again() -> void:
+	if Game.story: Game.story.menu = false          # the film behind the title ends before its people go
 	var t: SceneTree = Game.get_tree(); t.paused = false; Engine.time_scale = 1.0; if DisplayServer.get_name() != "headless" and boot != "test": Boot.up(t); await t.process_frame; await t.process_frame
 	t.reload_current_scene()
 ## Put a loaded game back together (called by main once the world stands)

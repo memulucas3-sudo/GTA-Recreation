@@ -9,17 +9,18 @@ func punch(d: Vector3, k: float) -> void: jab_ += d * 0.05 * k * shake_k; fov -=
 func _process(dt: float) -> void:
 	if pl == null or cine:
 		Vehicle.cam_pos = global_position; if pl and pl.faded: pl.fade(false)
+		if pl and pl.input: pl.input.view(dt)          # nobody turns the view of a scene
 		return
 	zoom = lerpf(zoom, float(Arms.INFO[pl.gun].get("zoom", 1.0)) if pl.aiming else 1.0, 1.0 - exp(-12.0 * dt))
 	var c: Controls = pl.input; idle += dt
-	if c.look.length_squared() > 1e-7: idle = 0.0
-	var k := 1.0 if not pl.aiming else 0.55 / maxf(zoom, 1.0); yaw -= c.look.x * k; pitch = clampf(pitch - c.look.y * k, -1.25, 1.05); c.look = Vector2.ZERO; var v: Vehicle = pl.car if pl.seated() else null; var want := 3.3; var h := Vector3(0, 1.52, 0); var sh := Vector3.ZERO; var fv := fov0; var base: Vector3
+	var turn := c.view(dt); if c.held or turn.length_squared() > 1e-7: idle = 0.0
+	var k := 1.0 if not pl.aiming else 0.55 / maxf(zoom, 1.0); yaw -= turn.x * k; pitch = clampf(pitch - turn.y * k, -1.25, 1.05); var v: Vehicle = pl.car if pl.seated() else null; var want := 3.3; var h := Vector3(0, 1.52, 0); var sh := Vector3.ZERO; var fv := fov0; var base: Vector3
 	if v:
 		var f := v.global_basis.z; var sp := v.linear_velocity.length() if v.mode == Vehicle.PHYS else v.speed; var L := v.half().y; var fy := atan2(f.x, f.z); base = v.get_global_transform_interpolated() * Vector3(0, 0, v.mid_z()); h = Vector3(0, minf(float(v.M.H) * 0.78 + 0.35, 3.1), 0); want = L + [3.0, 5.0, 1.8][view % 3] + clampf(sp * 0.045, 0, 1.7)
 		if v.mode == Vehicle.PHYS: pull = lerpf(pull, clampf(v._acc.dot(f) * 0.05, -0.45, 0.6), 1.0 - exp(-4.0 * dt)); want += pull; rough = lerpf(rough, clampf((sp - 24.0) / 40.0, 0.0, 1.0) * 0.16 + (clampf(sp * 0.02, 0.0, 0.3) if v.soft[0] + v.soft[1] > 0.0 and v.on_ground > 0 else 0.0), 1.0 - exp(-6.0 * dt))
 		if v.speed > 5.0: fy += clampf(atan2(v.linear_velocity.dot(v.global_basis.x), v.speed), -0.7, 0.7) * 0.5          # in a slide it looks where the car is going, not where it points
 		if v.speed < -1.5 and idle > 0.8: fy += PI
-		if idle > 1.1 and (sp > 2.2 or pl.input.touch): var tp := -0.16 - asin(clampf(f.y, -1, 1)) * -0.75; yaw = lerp_angle(yaw, fy, 1.0 - exp(-(1.6 + minf(sp * 0.13, 3.2)) * dt)); pitch = lerpf(pitch, clampf(tp, -0.6, 0.35), 1.0 - exp(-2.0 * dt))
+		if idle > 1.7 and (sp > 2.2 or pl.input.touch): var tp := -0.16 - asin(clampf(f.y, -1, 1)) * -0.75; yaw = lerp_angle(yaw, fy, 1.0 - exp(-(1.6 + minf(sp * 0.13, 3.2)) * dt)); pitch = lerpf(pitch, clampf(tp, -0.6, 0.35), 1.0 - exp(-2.0 * dt))
 		fv = lerpf(fov0, 82.0, clampf((sp - 9.0) / 42.0, 0, 1)); base += v.linear_velocity * 0.0
 	else:
 		pull = 0.0; rough = 0.0; base = pl.get_global_transform_interpolated().origin + pl.cam_lift(); h.y = 1.52 if not pl.crouch else 1.12
@@ -29,8 +30,8 @@ func _process(dt: float) -> void:
 		elif tight > 0.0: tight -= dt; want = 2.95; sh = Vector3(0.40 * side, -0.03, 0); _brawl(dt)
 		else:
 			sh = Vector3(0.24 * side, 0, 0); fv = fov0 + clampf(pl.vel().length() - 4.0, 0, 3) * 1.6
-			if idle > 1.0 and pl.speed > 0.8 and pl.on_foot() and not pl.phone_up:          # with no thumb on the view it swings round behind the walker by itself, never when walking towards it
-				var e := smoothstep(1.0, 2.0, idle); yaw += sin(wrapf(pl.yaw - yaw, -PI, PI)) * lerpf(0.45, 1.25, clampf(pl.speed / 5.5, 0.0, 1.0)) * e * dt; pitch = lerpf(pitch, -0.13, 1.0 - exp(-0.5 * e * dt))
+			if idle > 2.2 and pl.speed > 0.8 and pl.on_foot() and not pl.phone_up:          # with no thumb on the view it swings round behind the walker by itself, never when walking towards it
+				var e := smoothstep(2.2, 3.6, idle); yaw += sin(wrapf(pl.yaw - yaw, -PI, PI)) * lerpf(0.45, 1.25, clampf(pl.speed / 5.5, 0.0, 1.0)) * e * dt; pitch = lerpf(pitch, -0.13, 1.0 - exp(-0.5 * e * dt))
 	indoors = move_toward(indoors, 1.0 if Game.rooms and Game.rooms.here and v == null else 0.0, dt * 2.5)
 	if indoors > 0.0 and not pl.aiming: want = lerpf(want, minf(want, 2.3), indoors); fv += 5.0 * indoors; sh.x += 0.12 * indoors * side
 	if tipsy > 0.0:                             # a few too many: the world leans, and so does the road

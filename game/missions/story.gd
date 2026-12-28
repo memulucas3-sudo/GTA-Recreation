@@ -50,6 +50,7 @@ func title() -> void:
 		while t < 1.2 and menu: Game.cam.fov = f.fov; Game.cam.look_at_from_position(o + b * c[0], o + b * c[2]); await get_tree().process_frame; t += get_process_delta_time()
 		if not menu: return
 		H.fade(0.0, 1.4); shown += 1; t = 0.0; var dark := false
+		Game.main._measured()
 		while t < 13.0 and menu:
 			var k := t / 13.0; Game.cam.fov = f.fov; Game.cam.look_at_from_position(o + b * (c[0] as Vector3).lerp(c[1], k), o + b * (c[2] as Vector3).lerp(c[3], k)); lamp(o + Vector3(0, 1.6, 0), Game.cam.global_position, f.get("key", 0.55), f.get("side", 1.0)); await get_tree().process_frame; t += get_process_delta_time()
 			if t > 11.9 and not dark: dark = true; H.fade(1.0, 1.0)

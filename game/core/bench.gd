@@ -100,8 +100,10 @@ func parts(V: Array) -> Array:
 func phone() -> PackedStringArray:
 	var o := PackedStringArray(); var m := OS.get_memory_info(); var z := DisplayServer.window_get_size(); o.append("SALTLINE performance report   version %s   %s" % [ProjectSettings.get_setting("application/config/version", "?"), Time.get_datetime_string_from_system(false, true)])
 	o.append("%s   %s %s   %s   %s   %d cores   %.1f GB memory" % [OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), OS.get_processor_count(), float(m.get("physical", 0)) / 1073741824.0])
-	o.append("screen %d x %d at %d Hz   quality %s   sharpness %d %%   automatic %s" % [z.x, z.y, roundi(DisplayServer.screen_get_refresh_rate()), ["Low", "Medium", "High", "Ultra"][int(Store.set_.quality)], roundi(get_tree().root.scaling_3d_scale * 100.0), "on" if int(Store.set_.auto) == 1 else "off"]); return o
+	o.append("screen %d x %d at %d Hz   quality %s   sharpness %d %%   automatic %s" % [z.x, z.y, roundi(DisplayServer.screen_get_refresh_rate()), ["Low", "Medium", "High", "Ultra"][int(Store.set_.quality)], roundi(get_tree().root.scaling_3d_scale * 100.0), "on" if int(Store.set_.auto) == 1 else "off"])
+	var G: Pace = Game.pace; o.append("in play before the test: aim %d of %s fps   last look %.0f fps   processor %.1f ms   physics step %.1f ms   graphics %.1f ms   crowd %d %%   up %d down %d   next try after %d s" % [G.rate(), str(G.rates), G.fps, G.cpu, G.tick, G.gpu, roundi(G.crowd * 100.0), G.up, G.down, roundi(G.wait_)]); return o
 func run(which := [], second := true) -> String:
+	var drawn0 := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW))
 	var P: Player = Game.player; Game.pace.process_mode = Node.PROCESS_MODE_DISABLED; var cap := Engine.max_fps; Engine.max_fps = 0; Game.law.clear(true); Game.law.enabled = false; Game.hud.show = false; P.input.locked = true; Game.cam.cine = true; _posts(); lines = phone(); Quality.apply(int(Store.set_.quality), float(Store.set_.scale), float(Store.set_.crowd)); var N := which.size() if which.size() else LEGS.size(); var i := 0
 	for k in (which if which.size() else range(LEGS.size())):
 		if stop: break
@@ -109,12 +111,13 @@ func run(which := [], second := true) -> String:
 		lines.append("%-24s %3d fps   slowest 1%% %3d fps   longest %d ms   graphics %.1f   drawing list %.1f   game %.1f   physics %.1f ms   %d draws   %dk triangles" % [o.name, roundi(o.fps), roundi(o.low), roundi(o.long), o.gpu, o.cpu, o.idle, o.phys, o.draws, o.tris / 1000])
 		var h := ""; for w: String in o.late: h += "   %s %dx up to %d ms" % [w, o.late[w][0], roundi(o.late[w][1])]
 		if h != "": lines.append("   hitches:" + h)
+	var info := RenderingServer.get_rendering_info; var draw_ := int(info.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)) - drawn0
 	if second:
 		for V in VIEWS:
 			if stop: break
 			i += 1; _say("Performance test %d of %d   what costs what: %s" % [i, N + VIEWS.size(), V[0]]); var L := await parts(V); lines.append("What costs what, %s (graphics ms / whole picture ms / draws / triangles)" % V[0]); for r in L: lines.append("   %-24s %5.1f  %5.1f   %4d  %5dk" % [r[0], r[1], r[2], r[3], r[4] / 1000])
 	lines.append("memory: pictures and shapes %d MB, game %d MB, highest %d MB" % [int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0), int(OS.get_static_memory_usage() / 1048576.0), int(OS.get_static_memory_peak_usage() / 1048576.0)])
-	lines.append("drawing programs built: ahead of time %d, in the middle of a picture %d" % [int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH) + RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW))])
+	lines.append("drawing programs built: ahead of time %d, in the middle of a picture %d while loading, %d during the rides" % [int(info.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH)) + int(info.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)), drawn0, draw_])
 	if stop: lines.append("(ended early)")
 	Engine.max_fps = cap; P.input.locked = false; Game.hud.show = true; Game.law.enabled = true; P.visible = true; P.god = false; P.cs.disabled = false; P.state = Player.FOOT; Game.cam.cine = false; Game.sky.fixed = false; Game.pace.process_mode = Node.PROCESS_MODE_INHERIT; if lab: lab.text = ""
 	var t := "\n".join(lines); finished.emit(t); return t

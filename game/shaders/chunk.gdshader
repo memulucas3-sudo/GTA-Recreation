@@ -14,4 +14,4 @@ void vertex() {
 		VERTEX = (VIEW_MATRIX * vec4(p + q, 1.0)).xyz; NORMAL = normalize((VIEW_MATRIX * vec4(spin_(NORMAL, ax, s.z * 6.0 + s.y * turn), 0.0)).xyz);
 	}
 }
-void fragment() { ALBEDO = col; ROUGHNESS = mix(0.9, 0.4, metal); METALLIC = metal * 0.6; SPECULAR = 0.35; }
+void fragment() { ALBEDO = col; ROUGHNESS = mix(0.9, 0.4, metal); METALLIC = metal * 0.6; SPECULAR = 0.35; RADIANCE = vec4(0.0, 0.0, 0.0, 1.0); }

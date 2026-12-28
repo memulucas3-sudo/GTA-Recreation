@@ -30,8 +30,9 @@ func _process(dt: float) -> void:
 		btns.reload.on = gun and P.guns[P.gun].ammo > 0 and P.guns[P.gun].mag < int(Arms.INFO[P.gun].mag); btns.fire.ic = "fire" if gun else ("fist" if P.gun == "fist" else ("wrench" if Arms.INFO[P.gun].kind == "melee" else "heat"))
 		if not btns.aim.on: aim_on = false
 	else: btns.fire.on = P.can_driveby() if P.has_method("can_driveby") else false; btns.horn.on = P.state == Player.CAR; btns.gas.on = P.state == Player.CAR; btns.brake.on = P.state == Player.CAR; btns.hand.on = P.state == Player.CAR
-	stick = Vector2.ZERO; var push := false; var d := {}
+	stick = Vector2.ZERO; var push := false; var d := {}; c.held = false
 	for f in fingers.values():
+		if f.role == "look" or f.get("view", false): c.held = true
 		match f.role:
 			"move": var v: Vector2 = (f.at - f.from) / (R0 * scale_); push = v.length() > 1.45 and v.y < 0.0; stick = v.limit_length(1.0)
 			"btn": d[f.name] = true
@@ -55,7 +56,7 @@ func _process(dt: float) -> void:
 	c.t_down = d
 	for o: B in btns.values(): o.down = d.has(o.n); o.press = lerpf(o.press, 1.0 if o.down else 0.0, 1.0 - exp(-22.0 * dt)); o.a = move_toward(o.a, 1.0 if o.on else 0.0, dt * 6.0)
 	queue_redraw()
-func _zero() -> void: c.t_move = Vector2.ZERO; c.t_down = {}; c.t_gas = 0.0; c.t_brake = 0.0; c.t_steer = 0.0; run_on = false
+func _zero() -> void: c.held = false; c.t_move = Vector2.ZERO; c.t_down = {}; c.t_gas = 0.0; c.t_brake = 0.0; c.t_steer = 0.0; run_on = false
 func _input(e: InputEvent) -> void:
 	if not visible: return
 	if e is InputEventScreenTouch:
@@ -65,7 +66,9 @@ func _input(e: InputEvent) -> void:
 		var f: Dictionary = fingers[e.index]; f.at = e.position
 		if f.role == "move":
 			var v: Vector2 = f.at - f.from; var lim := R0 * scale_ * 1.7; if v.length() > lim: f.from = f.at - v.normalized() * lim
-		elif f.role == "look" or f.name in ["fire", "aim"]: c.t_look += e.relative * 0.0046 * look_k * (1.0 + clampf(e.relative.length() * 0.012, 0, 0.6))
+		else:
+			if f.role == "btn" and not f.get("view", false): f.view = f.name in ["fire", "aim"] or f.name not in ["gas", "brake", "left", "right"] and f.at.distance_to(f.from) > 16.0          # a thumb that starts on a button and then slides turns the view as well
+			if f.role == "look" or f.get("view", false): c.t_look += e.relative * 0.0050 * look_k * (1.0 + clampf(e.relative.length() / maxf(get_process_delta_time() * 60.0, 1.0) * 0.012, 0, 0.6))
 func _press(i: int, p: Vector2) -> void:
 	for h: Array in hud.hot: if h[0].grow(8).has_point(p): h[1].call(); return
 	var best: B = null; var bd := 1e9
@@ -80,10 +83,9 @@ func _press(i: int, p: Vector2) -> void:
 		if hud.haptic: Input.vibrate_handheld(12)
 		return
 	var W := size.x; var left := p.x < W * 0.44 if not lefty else p.x > W * 0.56
-	if left and p.y > size.y * 0.30:
-		for f in fingers.values(): if f.role == "move": return
-		fingers[i] = {role = "move", name = "", from = p, at = p, t = 0}
-	else: fingers[i] = {role = "look", name = "", from = p, at = p, t = 0}
+	var free := true
+	for f in fingers.values(): if f.role == "move": free = false
+	fingers[i] = {role = "move" if left and p.y > size.y * 0.30 and free else "look", name = "", from = p, at = p, t = 0}          # with one thumb on the stick every other finger turns the view, wherever it lands
 func _release(i: int) -> void:
 	if not fingers.has(i): return
 	var f: Dictionary = fingers[i]; fingers.erase(i)

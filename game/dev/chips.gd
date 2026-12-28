@@ -1,0 +1,5 @@
+extends SceneTree
+const Chip := preload("res://core/chip.gd")
+func _init() -> void:
+	for a in [["Mali-G720 MC8", Vector2i(2756, 1268)], ["Mali-G720-Immortalis MC12", Vector2i(3200, 1440)], ["Immortalis-G925 MC12", Vector2i(2712, 1220)], ["Mali-G57 MC2", Vector2i(1600, 720)], ["Mali-G57 MC2", Vector2i(2400, 1080)], ["Mali-G68 MC4", Vector2i(2340, 1080)], ["Mali-G615 MC2", Vector2i(2400, 1080)], ["Mali-G610 MC6", Vector2i(2712, 1220)], ["Mali-G710", Vector2i(2400, 1080)], ["Mali-G52 MC2", Vector2i(1600, 720)], ["Adreno (TM) 830", Vector2i(3200, 1440)], ["Adreno (TM) 740", Vector2i(2340, 1080)], ["Adreno (TM) 735", Vector2i(2712, 1220)], ["Adreno (TM) 720", Vector2i(2712, 1220)], ["Adreno (TM) 710", Vector2i(2400, 1080)], ["Adreno (TM) 660", Vector2i(2400, 1080)], ["Adreno (TM) 619", Vector2i(2400, 1080)], ["Adreno (TM) 610", Vector2i(1600, 720)], ["Samsung Xclipse 940", Vector2i(2340, 1080)], ["PowerVR Rogue GE8320", Vector2i(1600, 720)], ["PowerVR D-Series DXT-48-1536 MC1", Vector2i(2424, 1080)]]: print("%-34s power %d  start %s" % [a[0], Chip.power(a[0]), Chip.first(a[0], a[1])])
+	quit()

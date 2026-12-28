@@ -19,5 +19,5 @@ void fragment() {
 	if (kind < 0.5) { a = wing ? mix(vec3(0.36, 0.40, 0.45), vec3(0.025), step(0.80, sp.x)) : vec3(0.80, 0.80, 0.78); if (wing && sp.y > 0.86) a = vec3(0.75); if (part > 2.5 && part < 3.5) a = vec3(0.80, 0.42, 0.05); if (part > 5.5 && part < 6.5) a = vec3(0.62, 0.36, 0.30); }
 	else if (kind < 1.5) { a = wing ? mix(vec3(0.30, 0.32, 0.36), vec3(0.06, 0.065, 0.08), max(step(0.86, sp.x), step(0.62, sp.y) * step(sp.y, 0.74))) : vec3(0.17, 0.19, 0.23); if (part > 4.5 && part < 5.5) a = mix(vec3(0.05, 0.16, 0.12), vec3(0.16, 0.06, 0.18), sp.y); if (part > 3.5 && part < 4.5) a = mix(vec3(0.22, 0.24, 0.28), vec3(0.04), step(0.75, sp.y)); if (part > 2.5 && part < 3.5) a = vec3(0.10); if (part > 5.5 && part < 6.5) a = vec3(0.45, 0.10, 0.08); if (part > 6.5) a = vec3(0.12, 0.14, 0.17); }
 	else a = part > 2.5 && part < 3.5 ? vec3(0.03) : vec3(0.014, 0.015, 0.019);
-	vec4 L = street_light(wp.xz); ALBEDO = a; ROUGHNESS = 0.8; NORMAL = normalize(FRONT_FACING ? NORMAL : -NORMAL); EMISSION = a * L.rgb * g_night * 0.6; DYN(a)
+	vec4 L = street_light(wp.xz); ALBEDO = a; ROUGHNESS = 0.8; NORMAL = normalize(FRONT_FACING ? NORMAL : -NORMAL); EMISSION = a * L.rgb * g_night * 0.6; RADIANCE = vec4(0.0, 0.0, 0.0, 1.0); DYN(a)
 }
