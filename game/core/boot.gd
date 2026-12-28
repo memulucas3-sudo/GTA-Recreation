@@ -56,7 +56,8 @@ func _process(dt: float) -> void:
 func _paint() -> void:
 	var s := root.size; root.draw_rect(Rect2(Vector2.ZERO, s), Color(0.043, 0.063, 0.078))
 	if pic: var k := maxf(s.x / pic.get_width(), s.y / pic.get_height()); var z := Vector2(pic.get_width(), pic.get_height()) * k; root.draw_texture_rect(pic, Rect2((s - z) * 0.5, z), false)
-	for i in 24: root.draw_rect(Rect2(0, s.y * (0.52 + 0.02 * i), s.x, s.y * 0.02 + 1), Color(0.03, 0.045, 0.058, 0.04 * i))
+	var lo := Color(0.03, 0.045, 0.058, 0.0); var hi := Color(0.03, 0.045, 0.058, 0.93); var md := Color(0.03, 0.045, 0.058, 0.50); var a := s.y * 0.44; var c := s.y * 0.72
+	root.draw_polygon(PackedVector2Array([Vector2(0, a), Vector2(s.x, a), Vector2(s.x, c), Vector2(0, c)]), PackedColorArray([lo, lo, md, md])); root.draw_polygon(PackedVector2Array([Vector2(0, c), Vector2(s.x, c), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([md, md, hi, hi]))
 	var x := 64.0; var y := s.y - 92.0; root.draw_string(stencil, Vector2(x + 4, y - 74 + 4), "SALTLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 92, Color("#a8452c")); root.draw_string(stencil, Vector2(x, y - 74), "SALTLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 92, Color("#e9e2d0"))
 	root.draw_string(bold, Vector2(x, y - 24), tip, HORIZONTAL_ALIGNMENT_LEFT, s.x - x * 2.0, 20, Color(0.91, 0.89, 0.82, 0.92)); root.draw_rect(Rect2(x, y, s.x - x * 2.0, 5), Color(1, 1, 1, 0.14)); root.draw_rect(Rect2(x, y, (s.x - x * 2.0) * bar, 5), Color("#d9a441"))
 	root.draw_string(med, Vector2(x, y + 32), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.91, 0.89, 0.82, 0.6))
