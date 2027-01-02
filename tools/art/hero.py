@@ -226,6 +226,16 @@ def seat(h, low, full, reach=0.016, lift=0.0004):
         if a > reach or a < -0.004: continue
         q2, n2, _ = l.near(p); b = (p - q2) @ n2; P[i] = p + n2 * np.clip(a - b + lift * (a > 0), -0.006, 0.006) * float(sm(reach, reach * 0.5, a))
     h['P'] = P; return h
+def shards(h, low, stand=0.0028, name=''):
+    """Locks that hardly rise above the painted hair are cut into light flakes by it: they go. The others start in the skin and lie clear of it from there on."""
+    if h is None: return h
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    P = np.array(h['P'], float); F = np.asarray(h['I']).reshape(-1, 3); k, ix = np.unique(np.round(P, 6), axis=0, return_inverse=True); ix = ix.reshape(-1); E = np.vstack([F[:, [0, 1]], F[:, [1, 2]]]); _, lab = connected_components(coo_matrix((np.ones(len(E)), (E[:, 0], E[:, 1])), shape=(len(P), len(P))), directed=False)
+    if len(np.unique(lab[F[:, 0]])) < 12: return h
+    S = Surf(low); H = np.zeros(len(P)); M = np.zeros((len(P), 3)); far = np.zeros(len(P), bool)
+    for i, p in enumerate(P): q, n, _ = S.near(p); H[i] = (p - q) @ n; M[i] = n; far[i] = np.linalg.norm(p - q) > 0.03
+    top = np.full(lab.max() + 1, -1.0); np.maximum.at(top, lab, np.where(far, 1.0, H)); keep = top >= stand; up = keep[lab] & ~far & (H < 0.0009) & (H > -0.004); P[up] += M[up] * (0.0009 - H[up])[:, None]; used = np.unique(lab[F[:, 0]]); print(name, 'locks', len(used), 'kept', int(keep[used].sum()), 'heights (mm)', np.round(np.percentile(top[used], [5, 25, 50, 75, 95]) * 1000, 1))
+    h['P'] = P.astype(np.asarray(h['P']).dtype); g = keep[lab[F[:, 0]]]; h['I'] = F[g] if np.asarray(h['I']).ndim == 2 else F[g].ravel(); return h
 def sink(h, hair, low, gap=0.0055, reach=0.024):
     """under a closed body of hair the reduced skull may not show through: its points go at least so far below it"""
     if hair is None: return h

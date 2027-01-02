@@ -53,6 +53,9 @@ def pic(name, u0=0.0, u1=1.0, v0=0.0, v1=1.0, glow=False, rough=0.55):
     """Material that shows a part of the goods sheet over one quad (corners: lower left, lower right, upper right, upper left)"""
     a = GD[name]; q = Mat('#ffffff', rough, 0, 'smooth', 1 if glow else 0); U = lambda u, v: (a[0] + (a[2] - a[0]) * u, a[1] + (a[3] - a[1]) * v); q.uvs = [U(u0, v1), U(u1, v1), U(u1, v0), U(u0, v0)]; return q
 def panel(M, name, x, z, w, h, y=0.0, **k): return M.quad((x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y, z + h), (x - w / 2, y, z + h), pic(name, **k))
+def paper(name, w=0.18, h=0.245, t=0.009):
+    """A magazine lying on its back; its foot towards -y"""
+    M = Mesh(); D(M).box((-w / 2, -h / 2, 0), (w / 2, h / 2, t), 0, PAPERM, skip='z'); M.quad((-w / 2, -h / 2, t + 0.0004), (w / 2, -h / 2, t + 0.0004), (w / 2, h / 2, t + 0.0004), (-w / 2, h / 2, t + 0.0004), pic(name, rough=0.3)); return B_(M)
 def goods(M, name, x0, x1, y, z, r, h=0.30):
     """A row of wares standing on a shelf: up to 1.2 m of the 1.6 m wide picture"""
     n = max(1, math.ceil((x1 - x0) / 1.2 - 1e-6)); w = (x1 - x0) / n
@@ -84,8 +87,21 @@ def counter(w, h=0.96, d=0.62, front=WALNUT, top=MARBLE, style='panel', kick=DAR
         B_(M)
     return M
 def till(h=0.96):
-    M = Mesh(); M.box((-0.19, -0.18, h), (0.19, 0.20, h + 0.10), 0.01, DARK); D(M).box((-0.17, 0.202, h + 0.02), (0.17, 0.206, h + 0.08), 0, GREYL, skip='y'); rod(M, (0, 0.05, h + 0.10), (0, 0.05, h + 0.24), 0.02, DARK, 6); B_(M)
-    a = Mesh(); a.box((-0.17, -0.012, -0.13), (0.17, 0.012, 0.13), 0, DARK); a.quad((0.155, 0.0135, -0.115), (-0.155, 0.0135, -0.115), (-0.155, 0.0135, 0.115), (0.155, 0.0135, 0.115), pic('screen_till', 0, 1, 0, 0.75, True)); M.merge(a, rotm('x', 18), (0, 0.06, h + 0.30)); D(M).box((0.26, -0.20, h), (0.35, -0.04, h + 0.035), 0.006, DARK); M.box((0.272, -0.12, h + 0.034), (0.338, -0.055, h + 0.038), 0, GLOW('#9fc7d8')); return B_(M)
+    """Cash drawer, touch screen on its foot, receipt printer with a slip hanging out, card reader with keys. +y is the keeper's side"""
+    M = Mesh(); C1, C2, C3 = m('#2a2d30', 0.42), m('#3b4044', 0.36), m('#c9c7be', 0.7); M.box((-0.20, -0.19, h), (0.20, 0.20, h + 0.10), 0.012, C1); D(M).box((-0.185, 0.2005, h + 0.016), (0.185, 0.2055, h + 0.086), 0, C2, skip='y'); M.cyl(0.009, 0.004, 8, (0.0, 0.2055, h + 0.052), 'y', mat=CHROME); M.box((-0.06, -0.1935, h + 0.03), (0.06, -0.19, h + 0.07), 0, C2, skip='Y')
+    B_(M); M.cyl(0.075, 0.012, 16, (0, 0.05, h + 0.10), mat=C2); rod(M, (0, 0.05, h + 0.11), (0, 0.05, h + 0.25), 0.017, C2, 8)
+    a = Mesh(); a.box((-0.18, -0.013, -0.135), (0.18, 0.012, 0.135), 0.006, C1); a.quad((0.165, 0.0135, -0.115), (-0.165, 0.0135, -0.115), (-0.165, 0.0135, 0.120), (0.165, 0.0135, 0.120), pic('screen_till', 0, 1, 0, 0.75, True)); a.quad((-0.05, -0.0135, -0.02), (0.05, -0.0135, -0.02), (0.05, -0.0135, 0.02), (-0.05, -0.0135, 0.02), C2); M.merge(a, rotm('x', 18), (0, 0.06, h + 0.31))
+    M.box((0.235, 0.00, h), (0.355, 0.18, h + 0.105), 0.010, C1); D(M).box((0.247, 0.085, h + 0.1055), (0.343, 0.100, h + 0.1075), 0, m('#0d0e0f', 0.6), skip='z'); B_(M); P_ = [(0.092, 0.106), (0.088, 0.150), (0.070, 0.182), (0.040, 0.196)]                    # the slip bends over by itself
+    for (y0, z0), (y1, z1) in zip(P_, P_[1:]): M.quad((0.255, y0, h + z0), (0.335, y0, h + z0), (0.335, y1, h + z1), (0.255, y1, h + z1), C3); M.quad((0.335, y0 + 0.0008, h + z0), (0.255, y0 + 0.0008, h + z0), (0.255, y1 + 0.0008, h + z1), (0.335, y1 + 0.0008, h + z1), C3)
+    t = Mesh(); t.box((-0.042, -0.085, 0), (0.042, 0.085, 0.030), 0.006, C1); t.box((-0.033, 0.018, 0.0300), (0.033, 0.070, 0.0315), 0, GLOW('#9fc7d8'), skip='z'); [D(t).box((-0.031 + 0.0215 * i, -0.070 + 0.020 * k, 0.030), (-0.031 + 0.0215 * i + 0.017, -0.070 + 0.020 * k + 0.014, 0.0325), 0, m('#8d9093', 0.6) if k else (RED, YELL, m('#3f8a4a', 0.5))[i], skip='z') for i in range(3) for k in range(4)]; B_(t); M.merge(t, rotm('z', -12), (0.295, -0.115, h)); return B_(M)
+def mini(M, name, x0, x1, y, z, r, h):
+    """A row of small packets: the whole picture of the wares, scaled down"""
+    k = h / 0.30; w = min((x1 - x0) / (1.6 * k), 1.0); s = r.uniform(0, 1 - w); q = pic(name, s, s + w); q.col = np.array([r.uniform(0.88, 1.0)] * 3); M.quad((x0, y, z), (x1, y, z), (x1, y, z + h), (x0, y, z + h), q)
+def treats(r, w=0.42, h=0.96):
+    """Stepped display with bars and packets beside the till; front towards -y"""
+    M = Mesh()
+    for i, (n, k) in enumerate((('crisps', 0.080), ('cereal', 0.072), ('crisps', 0.085))): z = 0.018 + 0.062 * i; y = -0.10 + 0.058 * i; M.box((-w / 2, y, h + (0 if i == 0 else z - 0.062)), (w / 2, 0.075, h + z), 0, WHITEL, skip='z'); M.box((-w / 2, y - 0.002, h + z), (w / 2, y + 0.003, h + z + 0.016), 0, WHITEL, skip='z'); mini(M, n, -w / 2 + 0.008, w / 2 - 0.008, y + 0.014, h + z, r, k); mini(M, n, -w / 2 + 0.008, w / 2 - 0.008, y + 0.036, h + z, r, k)
+    M.box((-w / 2, 0.070, h), (w / 2, 0.075, h + 0.30), 0, m('#8f2a22', 0.5)); return M
 def glasscase(w, h=1.0, d=0.55, rows=('bread', 'bread'), r=None, base=WALNUT, lit=True, top=None):
     """Lit counter case; the panes go into M.glass"""
     M = Mesh(); y0 = -d / 2; zb = 0.42 if h < 1.2 else 0.35; M.box((-w / 2, y0, 0), (w / 2, d / 2, zb), 0, base, skip='z'); M.box((-w / 2, y0, h - 0.03), (w / 2, d / 2, h), 0, top or CHROME); [M.box((x - 0.012, y - 0.012, zb), (x + 0.012, y + 0.012, h - 0.03), 0, CHROME, skip='zZ') for x in (-w / 2 + 0.012, w / 2 - 0.012) for y in (y0 + 0.012, d / 2 - 0.012)]
@@ -219,7 +235,13 @@ def punchbag(H=3.2): M = Mesh(); M.lathe([(0, 0.62), (0.15, 0.62), (0.175, 0.66)
 def plant(kind=0, r=None, h=1.2, pot=None):
     M = Mesh(); few = M.__class__ is not _M; r = np.random.default_rng(int(r.integers(1 << 30)) if r is not None else 3); pot = pot or m(['#8a5a40', '#c9c4b8', '#3a4448', '#4a4a48'][r.integers(4)], 0.7); R = 0.17; M.lathe([(R * 0.72, 0), (R, 0.30), (R * 1.04, 0.32), (R * 0.92, 0.32), (R * 0.88, 0.27), (0, 0.27)], 14, 'z', (0, 0, 0), pot, caps=False); g = ['#3b5a2a', '#4a6b32', '#2f4c2a']
     def leaf(p, d, L, w, mt):
-        d = np.asarray(d, float); d /= np.linalg.norm(d); s = np.cross(d, (0, 0, 1.0)); s /= max(np.linalg.norm(s), 1e-6); u = np.cross(s, d); p = np.asarray(p, float); V = [p, p + d * L * 0.35 + s * w + u * w * 0.25, p + d * L * 0.40 - u * w * 0.05, p + d * L * 0.35 - s * w + u * w * 0.25, p + d * L * 0.9 - np.array([0, 0, 0.22 * L])]; sheet(M, V, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)], mt, False)
+        d = np.asarray(d, float); d /= np.linalg.norm(d); s = np.cross(d, (0, 0, 1.0)); s /= max(np.linalg.norm(s), 1e-6); u = np.cross(s, d); p = np.asarray(p, float); 
+        if not few:                                              # stalk, a blade folded along its rib, widest past the middle, the tip hanging
+            V = []; T = ((0.0, 0.05), (0.20, 0.58), (0.50, 1.0), (0.78, 0.72), (1.0, 0.0)); F = []
+            for t, k in T: c = p + d * L * (t * 1.05 - 0.10 * t * t) - np.array([0, 0, 0.30 * L * t ** 2.2]); V += [c + s * w * k + u * w * 0.30 * k, c, c - s * w * k + u * w * 0.30 * k]
+            for i in range(4): j = 3 * i; F += [(j, j + 3, j + 4, j + 1), (j + 1, j + 4, j + 5, j + 2)] if i < 3 else [(j, j + 4, j + 1), (j + 1, j + 4, j + 2)]
+            return sheet(M, V, F, mt, True)
+        V = [p, p + d * L * 0.35 + s * w + u * w * 0.25, p + d * L * 0.40 - u * w * 0.05, p + d * L * 0.35 - s * w + u * w * 0.25, p + d * L * 0.9 - np.array([0, 0, 0.22 * L])]; sheet(M, V, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)], mt, False)
     if kind == 0:                                                 # snake plant
         for i in range(5 if few else 13): a = r.uniform(0, 2 * pi); q = r.uniform(0, 0.09); t = r.uniform(0.02, 0.16); L = h * r.uniform(0.45, 0.8); w = r.uniform(0.026, 0.04); p = np.array([q * cos(a), q * sin(a), 0.26]); e = p + np.array([t * cos(a), t * sin(a), 1.0]) * L; s = np.array([-sin(a), cos(a), 0]) * w; sheet(M, [p - s * 0.7, p + s * 0.7, (p + e) / 2 + s, (p + e) / 2 - s, e], [(0, 1, 2, 3), (3, 2, 4)], m(g[i % 3], 0.5, 'smooth', 0, 0.2), False)
     elif kind == 1:                                               # rubber tree
@@ -237,11 +259,16 @@ def bucket(r, cols, h=0.42):
         M.lathe([(0.10, 0.30), (0.17, 0.33 + h * 0.45), (0.11, 0.22 + h), (0, 0.24 + h)], 12, 'z', (0, 0, 0), gr, caps=False)
         for i in range(9): a = i * 2.399; q = 0.052 * math.sqrt(i + 0.3); e = np.array([q * cos(a), q * sin(a), 0.27 + h * r.uniform(0.72, 1.0)]); M.add([e + np.array([0.056 * cos(a + 2 * pi * j / 3), 0.056 * sin(a + 2 * pi * j / 3), 0]) for j in range(3)] + [e + (0, 0, 0.05)], [(j, (j + 1) % 3, 3) for j in range(3)], False, mt)
         return M
-    for i in range(12):
-        a = i * 2.399; q = 0.036 * math.sqrt(i); p = np.array([q * 0.8 * cos(a), q * 0.8 * sin(a), 0.27]); e = np.array([q * 1.5 * cos(a), q * 1.5 * sin(a), 0.27 + h * r.uniform(0.75, 1.0)]); R = r.uniform(0.030, 0.044); k = 6; t = a
-        V = [e - (0, 0, 0.012)] + [e + np.array([R * cos(t + 2 * pi * j / k), R * sin(t + 2 * pi * j / k), 0.012 + 0.012 * (j % 2)]) for j in range(k)] + [e + (0, 0, 0.026)]; M.add(V, [(0, 1 + (j + 1) % k, 1 + j) for j in range(k)] + [(k + 1, 1 + j, 1 + (j + 1) % k) for j in range(k)], True, mt)
+    dk = m('#%02x%02x%02x' % tuple(int(int(c[k:k + 2], 16) * 0.62) for k in (1, 3, 5)), 0.85, 'fabric', 0, 0.15)
+    for i in range(13):                                         # open blooms: outer petals bent back, a cup inside them and a dark heart
+        a = i * 2.399; q = 0.036 * math.sqrt(i); p = np.array([q * 0.8 * cos(a), q * 0.8 * sin(a), 0.27]); lean = np.array([cos(a), sin(a), 0]) * min(0.55, q * 4.0); e = np.array([q * 1.6 * cos(a), q * 1.6 * sin(a), 0.27 + h * r.uniform(0.74, 1.0) - q * 0.35]); R = r.uniform(0.034, 0.047); k = 6; t = a
+        ax = np.array([0, 0, 1.0]) + lean; ax /= np.linalg.norm(ax); u = np.cross(ax, (0.3, 1, 0)); u /= np.linalg.norm(u); v = np.cross(ax, u)
+        ring = lambda q_, z_, o, wob: [e + ax * (z_ + wob * 0.35 * (j % 2)) + (u * cos(t + 2 * pi * (j + o) / k) + v * sin(t + 2 * pi * (j + o) / k)) * q_ * (1 + wob * 9 * (j % 2 - 0.5)) for j in range(k)]
+        A_, B__, C__ = ring(R, 0.016, 0, 0.012), ring(R * 0.80, 0.043, 0.5, 0.006), ring(R * 0.42, 0.034, 0, 0.0)
+        M.add([e - ax * 0.014] + A_ + B__, [(0, 1 + (j + 1) % k, 1 + j) for j in range(k)] + [f for j in range(k) for f in ((1 + j, 1 + (j + 1) % k, 1 + k + j), (1 + (j + 1) % k, 1 + k + (j + 1) % k, 1 + k + j))], True, mt)
+        M.add(B__ + C__ + [e + ax * 0.016], [f for j in range(k) for f in ((j, (j + 1) % k, k + (j + 1) % k), (j, k + (j + 1) % k, k + j), (k + j, k + (j + 1) % k, 2 * k))], True, dk)
         s_ = np.array([-sin(a), cos(a), 0]) * 0.004; sheet(M, [p - s_, p + s_, e + s_, e - s_], [(0, 1, 2, 3)], gr)
-        if i % 2: a2 = a + 1; l = e - (0, 0, 0.13); d = np.array([cos(a2), sin(a2), 0.5]); u = np.array([-sin(a2), cos(a2), 0]) * 0.018; sheet(M, [l, l + d * 0.05 + u, l + d * 0.11, l + d * 0.05 - u], [(0, 1, 2, 3)], gr)
+        if i % 2: o_ = np.array([cos(a + 0.7), sin(a + 0.7), 0]); f_ = p + (e - p) * 0.62; g_ = np.array([-sin(a + 0.7), cos(a + 0.7), 0]) * 0.020; sheet(M, [f_, f_ + o_ * 0.045 + g_ + (0, 0, 0.030), f_ + o_ * 0.105 + (0, 0, 0.034), f_ + o_ * 0.045 - g_ + (0, 0, 0.030)], [(0, 1, 2, 3)], gr)
     return M
 def crate(r, col, w=0.52, d=0.36, h=0.16, R=0.038, tilt=0.0):
     """Wooden box of fruit"""

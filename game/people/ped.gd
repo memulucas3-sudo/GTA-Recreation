@@ -7,6 +7,8 @@ var hang := Vector3.INF; var hang_r := 0.0; var hang_t := 0.0
 var a := -1; var b := -1; var off := 0.0; var to := Vector3.ZERO; var think := 0.0; var dist := 0.0; var phase := 0; var cd := 0.0; var fear := 0.0; var brave := 0.0; var foe: Object = null; var ground := 0.0; var gt := 0.0; var team := "civ"; var path := PackedVector3Array(); var pi := 0; var speak := 0.0; var act := ""; var act_t := 0.0; var gun := ""; var gun_node: Node3D; var ammo := 0; var burst := 0; var seat_v: Vehicle; var keep := false; var home := Vector3.INF; var wary := 0.0; var last_said := -99.0; var hurt_t := 0.0; var aim_acc := 0.0; var cash := 0; var talkable := true; var tag := ""; var cover := Vector3.INF; var stuck := 0.0; var tight := 0.0; var dodge := 0.0; var dodge_t := 0.0; var trail := PackedVector3Array(); var ti := 0; var trail_t := 0.0; var on_done := Callable(); var gaze_t := 0.0; var greet := false; var melee := ""; var armor := 0.0; var skill := 1.0; var ragd: Object = null; var los := false; var los_t := 0.0; var seen_t := 0.0; var move_t := 0.0; var spot := Vector3.INF; var duck := 0.0; var reload_t := 0.0; var hit_t := 0.0; var swing := ""; var _low := false; var floor_hp := 0.0; var post := Vector3.INF
 ## room = number of the shop this person belongs to at the moment (world/rooms.gd), snug = takes corners closely, stool = sits higher than a chair
 var room := -1; var snug := false; var stool := false
+## stall = the market stall whose owner this is (people/crowd.gd)
+var stall := ""
 ## mo = a whole-body clip that has the say (a blow, a reaction), mo_w = extra speed that carries a blow to its target; daze = out on the feet; lie_t = still on the ground
 var mo := ""; var mo_t := 0.0; var mo_w := 0.0; var mo_len := 0.0; var striking := false; var mark: Node3D; var daze := 0.0; var dazed_at := -99.0; var poise := 0.0; var lie_t := 0.0; var lame := false; var gutshot := false; var hurt_at := -99.0; var run_: Array = []; var drip_at := Vector3.INF; var circle := 0.0
 func _init() -> void:
@@ -15,12 +17,13 @@ func setup(lk: Dictionary, p: Vector3, st := WALK) -> Ped:
 	look = lk
 	if rig == null: rig = Rig.new(lk); add_child(rig)
 	else: rig.dress(lk); rig.sk.reset_bone_poses()
-	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; stool = false; brolly = ["brolly", "brolly", "brolly_b", "brolly_r", "brolly_g", "", "", ""][r.randi() % (6 if lk.old else 8)]; if thing_n and is_instance_valid(thing_n): thing_n.queue_free()
+	var r := RandomNumberGenerator.new(); r.seed = int(lk.get("seed", 1)) + 5; hp0 = 60.0; hp = hp0; state = st; team = "civ"; brave = r.randf(); gait = r.randf_range(0.92, 1.22) * (0.8 if lk.old else 1.0); foe = null; fear = 0; room = -1; snug = false; out = Vector3.INF; stool = false; stall = ""; brolly = ["brolly", "brolly", "brolly_b", "brolly_r", "brolly_g", "", "", ""][r.randi() % (6 if lk.old else 8)]; if thing_n and is_instance_valid(thing_n): thing_n.queue_free()
 	thing_n = null; thing = ""; rig.grasp = ["", ""]; vel = Vector3.ZERO; age = 0; hang = Vector3.INF; hang_t = 0.0; think = r.randf() * 0.3; gun = ""; ammo = 0; act = ""; keep = false; tag = ""; on_done = Callable(); home = Vector3.INF; talkable = true; path.clear(); trail.clear(); dodge_t = 0.0; tight = 0.0; stuck = 0.0; dist = 0.0; wary = 0; armor = 0; skill = 1.0; cash = r.randi_range(4, 60) + (r.randi_range(40, 180) if "suit_m" in lk.parts or "blazer_f" in lk.parts else 0); melee = ""; ragd = null; seat_v = null; greet = false; cd = 0; los = false; los_t = 0; seen_t = 0; move_t = 0; spot = Vector3.INF; duck = 0; reload_t = 0; swing = ""; burst = 0; aim_acc = 0; cover = Vector3.INF; floor_hp = 0.0; post = Vector3.INF; mo = ""; striking = false; mark = null; daze = 0.0; dazed_at = -99.0; poise = 0.0; lie_t = 0.0; lame = false; gutshot = false; hurt_at = -99.0; run_ = []; drip_at = Vector3.INF; circle = 0.0; hurt_t = 0.0; guard_t = 0.0; remove_meta("foe"); remove_meta("cast"); remove_meta("breaker"); remove_meta("gave_up"); remove_meta("kneel"); remove_meta("talk"); remove_meta("sore")
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 	var f: bool = lk.sex == 0; walk_clip = "walk_old" if lk.old else (["walk_f", "walk_c", "walk_f"][r.randi() % 3] if f else ["walk", "walk_b", "walk_c", "walk"][r.randi() % 4]); idle_clip = "idle_old" if lk.old else (["idle", "idle_f"][r.randi() % 2] if f else ["idle", "idle_b", "idle_c"][r.randi() % 3]); global_position = p; ground = p.y; yaw = r.randf() * TAU; want = yaw; rotation.y = yaw; visible = true; process_mode = Node.PROCESS_MODE_INHERIT; solid(); rig.fx(); rig.rotation = Vector3.ZERO; rig.position = Vector3.ZERO
 	if rig.mod: rig.mod.w = 0.0; rig.mod.want = 0.0; rig.mod.gaze = Vector3.INF
-	rig.play(idle_clip if st != WALK else walk_clip, 0.0); rig.seek(r.randf() * 0.9); reset_physics_interpolation(); return self
+	rig.play(idle_clip if st != WALK else walk_clip, 0.0); rig.seek(r.randf() * 0.9); rig.anew(); fresh_ = true; reset_physics_interpolation(); return self
+var fresh_ := false          # just put here: whoever did it may still have turned them afterwards
 ## Becomes solid again two physics steps after being put somewhere: a body that is moved while solid strikes everything near it with the speed of the jump
 func solid() -> void: cs.disabled = true; solid_in = 3
 var solid_in := 0
@@ -87,8 +90,9 @@ func _next() -> void:
 		if e[0] == from and ed.size() > 1: continue
 		var s := (g.walk[e[0]] - g.walk[a]).normalized().dot(h) * 1.1 + randf() * 1.3 - (0.55 if e[1] else 0.0); if s > bs: bs = s; best = e
 	if best == null: best = ed[0]
-	b = best[0]; phase = int(best[2]) if best[1] else -1; _aim_at()
-func _aim_at() -> void: var g: CityGraph = Game.nav.g; var d := g.walk[b] - g.walk[a]; to = g.walk[b] + Vector3.UP.cross(d.normalized()) * off
+	b = best[0]; phase = int(best[2]) if best[1] else -1; lane = best[3]; _aim_at()
+func _aim_at() -> void: var g: CityGraph = Game.nav.g; var d := g.walk[b] - g.walk[a]; to = g.walk[b] + Vector3.UP.cross(d.normalized()) * (clampf(off, -lane.x, lane.y) if lane.x + lane.y > 0.0 else (lane.y - lane.x) * 0.5)
+var lane := Vector2(0.9, 0.9)          # how far to either side of the way there is room for a body
 func go(p: Vector3, run := false, done := Callable()) -> void:
 	state = GOTO; on_done = done; gait = 3.4 if run else 1.25; path = PackedVector3Array([p]) if clear_to(p) else _route(p); if path.is_empty() or path[-1].distance_to(p) > 0.4: path.append(p)
 	pi = 0
@@ -115,6 +119,8 @@ func _steer(p: Vector3, sp: float, dt: float) -> float:
 	if core: wish = Vector3(sin(want), 0, cos(want)) * minf(sp, l * 2.6); return l
 	vel = vel.lerp(Vector3(sin(want), 0, cos(want)) * minf(sp, l * 5.0), 1.0 - exp(-7.0 * dt)); return l
 var wish := Vector3.ZERO; var core := false
+## Coming out of a painted door: the spot on the pavement before it. Until it is reached this body stands inside the house and may go nowhere else
+var out := Vector3.INF
 ## Where to head right now to end up at p: straight there when nothing is in between, else round the houses along the pavements
 var cornering := 0.9
 func _way(p: Vector3, dt: float) -> Vector3:
@@ -142,7 +148,14 @@ func _shove(d: Vector3) -> void:
 			if ok != clear_to(at - t * 1.8): dodge = 1.0 if ok else -1.0
 			elif dodge == 0.0: dodge = 1.0 if randf() < 0.5 else -1.0
 		if d.length_squared() < 1e-7: break
-	at.y = global_position.y; var went := Vector2(at.x - global_position.x, at.z - global_position.z).length(); global_position = at; stuck = stuck + get_physics_process_delta_time() if went < l * 0.3 else maxf(stuck - 0.01, 0.0)
+	at.y = global_position.y; var mv := (at - global_position).limit_length(l + 0.02); at = global_position + mv          # out of something solid step by step, not in one leap
+	if mv.length_squared() > 1e-8:                                                        # a plinth or sill lifts the feeler over itself and into the wall: the middle of a body never comes nearer than 20 cm to a wall it moves towards
+		var o := global_position + Vector3(0, 0.85, 0); var h: Dictionary = Game.ray(o, o + mv + mv.normalized() * 0.2, 1)
+		if h.size() and absf(h.normal.y) < 0.6:
+			mv = mv.slide(Vector3(h.normal.x, 0.0, h.normal.z).normalized()); mv.y = 0.0
+			if mv.length_squared() < 1e-8 or Game.ray(o, o + mv + mv.normalized() * 0.2, 1).size(): mv = Vector3.ZERO
+			at = global_position + mv
+	var went := Vector2(mv.x, mv.z).length(); global_position = at; stuck = stuck + get_physics_process_delta_time() if went < l * 0.3 else maxf(stuck - 0.01, 0.0)
 func _physics_process(dt: float) -> void:
 	age += dt; think -= dt; cd -= dt; hurt_t -= dt; speak -= dt; wary -= dt; var P = Game.player
 	if solid_in > 0:
@@ -212,10 +225,10 @@ func _down(dt: float) -> void:
 			if lie_t <= 0.0: _rise()
 		"up":
 			act_t -= dt
-			if act_t <= 0.0: act = ""; state = STAND; Game.crowd.recovered(self)
+			if act_t <= 0.0: act = ""; state = STAND; Ragdoll.arrive(self); Game.crowd.recovered(self)
 		_: act = "up"; act_t = Rig.length("up_back") - 0.2; rig.play("up_back", 0.1, 1.0, true)
 func _rise() -> void:
-	var c := "up_front" if act == "crawl" else "up_back"; var h := rig.bone("pelvis").origin; var d := rig.bone("head").origin - h; rig.upper().melt(0.5); Ragdoll.lay(self, c, h, d); act = "up"; act_t = Rig.length(c) - 0.15
+	var c := "up_front" if act == "crawl" else "up_back"; Ragdoll.change(self, c); act = "up"; act_t = Rig.length(c) - 0.15
 ## What a fallen person does once the body has come to rest: the clip to melt into
 func down_clip(back: bool) -> String:
 	var k := hp / hp0; var q := 1.0 if team == "civ" else 0.5
@@ -258,10 +271,11 @@ func _move(dt: float) -> void:
 	if vel.length_squared() > 0.004:
 		gt -= dt; tight -= dt
 		var p0 := global_position
+		if out != Vector3.INF and Vector2(out.x - p0.x, out.z - p0.z).length() < 0.7: out = Vector3.INF; if state == FLEE: snug = false
 		if state == WALK and tight <= 0.0: global_position += Vector3(vel.x, 0, vel.z) * dt
 		else:
 			_shove(Vector3(vel.x, 0, vel.z) * dt)
-			if core: vel = (global_position - p0) / dt; vel.y = 0.0                  # what a wall left of it
+			if core: var v0 := vel.length(); vel = (global_position - p0) / dt; vel.y = 0.0; vel = vel.limit_length(v0)                  # what a wall left of it: being pushed out of one adds no speed
 		if gt <= 0.0: gt = 0.07 if dist < 40.0 else 0.2; _ground()
 	global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * dt)); rotation.y = yaw
 	if not core: yaw = lerp_angle(yaw, want, 1.0 - exp(-8.0 * dt)); rotation.y = yaw
@@ -297,14 +311,15 @@ func scare(at: Vector3, k := 1.0) -> void:
 	if tag == "keeper" and room >= 0 and Game.rooms: Game.rooms.spook(self, at); return
 	var first := fear <= 0.0; fear = maxf(fear, randf_range(6, 12) * k); home = at
 	if first: say("scream" if randf() < 0.6 else "help")
-	if brave < 0.22 and k >= 1.0: state = COWER; vel = Vector3.ZERO
+	if brave < 0.22 and k >= 1.0 and out == Vector3.INF: state = COWER; vel = Vector3.ZERO
 	elif room >= 0 and Game.rooms and Game.rooms.escape(self, at): pass
 	else: state = FLEE; _flee_from(at)
 ## Runs along the pavements, at every corner the way that leads further from the trouble
 func _flee_from(at: Vector3) -> void:
 	if room >= 0 and Game.rooms and Game.rooms.escape(self, at): return
 	var nv: Nav = Game.nav; var g: CityGraph = nv.g; var p := global_position; stuck = 0.0; path.clear(); pi = 0; var cur := -1; var bs := -1e9
-	for i in nv.walks_in(p, 0.0, 17.0): var q := g.walk[i]; var sc := q.distance_to(at) * 0.7 - q.distance_to(p) + randf() * 2.0; if sc > bs and clear_to(q): bs = sc; cur = i
+	if out != Vector3.INF: path.append(out); cur = nv.near_walk(out, 2)                          # first of all out of the door
+	if cur < 0: for i in nv.walks_in(p, 0.0, 17.0): var q := g.walk[i]; var sc := q.distance_to(at) * 0.7 - q.distance_to(p) + randf() * 2.0; if sc > bs and clear_to(q): bs = sc; cur = i
 	if cur < 0: cur = nv.near_walk(p, 2)
 	if cur < 0: var d := (p - at); d.y = 0.0; path.append(p + d.normalized() * 18.0); return
 	var was := -1
@@ -417,6 +432,8 @@ func drop_gun() -> void:
 	if gun_node: gun_node.get_parent().queue_free(); gun_node = null
 # ------------------------------------------------------------------ animation
 func _process(dt: float) -> void:
+	var new_ := fresh_
+	if fresh_: fresh_ = false; rotation.y = yaw; reset_physics_interpolation(); rig.anew()
 	if state == DEAD and ragd == null and age > 1.0 and rig.done(): var e := global_position.distance_to(Game.cam_pos()) * Game.zoom(); rig.near(e); return
 	dist = global_position.distance_to(Game.cam_pos()) * Game.zoom(); var d := dist; rig.near(d); _things(dt, d)
 	if core and mo == "" and _easy(): _stroll()
@@ -441,7 +458,7 @@ func _process(dt: float) -> void:
 		act_t -= dt
 		if act_t <= 0.0 and rig.mod.clip.begins_with("hit"): rig.mod.stop(0.15)
 	rig.fist = 1.0 if state == FIGHT and gun == "" else 0.0
-	if rig.core and rig.get_parent() == self and not rig.held: var g := get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), vel)
+	if rig.core and rig.get_parent() == self and not rig.held: var g := global_transform if new_ else get_global_transform_interpolated(); rig.stand(g.origin, atan2(g.basis.z.x, g.basis.z.z), vel)
 	rig.advance(dt, 1 if d < 42.0 or rig.core == null and d < 26.0 else (2 if d < 80.0 else 4))
 ## Walking, waiting, standing about: the motion core finds the steps and the natural way to stand, arms and head may do something of their own
 const WAITS := ["", "idle", "idle_b", "idle_c", "idle_f", "idle_old"]
@@ -454,7 +471,7 @@ func _stroll() -> void:
 	var v := vel.length()
 	var st := Moves.MEN
 	if v < 1.7: st = Moves.GUT if gutshot else (Moves.HURT if hurting() else (Moves.DRUNK if walk_clip == "walk_drunk" else (Moves.OLD if look.old else Moves.MEN)))          # how somebody walks who has been hit, has drunk or is old
-	rig.roam(st | (Moves.SIDE if state in [FIGHT, SHOOT] else 0))
+	rig.roam(st | (Moves.SIDE if state in [FIGHT, SHOOT] else (Moves.CASUAL if state == WAIT else 0)))          # at a red light feet get restless
 	if state == FIGHT: rig.upper().play("fight" if gun == "" else "bat_ready", 0.2, false)
 	elif act in HANDS and state in [WALK, GOTO, STAND, TALK]: rig.upper().play("m_idle-talkingphone" if act == "phone" and state in [STAND, TALK] and brave > 0.35 else act, 0.35, false)
 	elif thing.begins_with("brolly"): rig.upper().pose("drink", -0.835, 0.35, false)

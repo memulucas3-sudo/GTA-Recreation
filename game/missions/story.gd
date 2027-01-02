@@ -303,7 +303,7 @@ func m4() -> void:
 			var dt := float(await step_()); var l := P.global_position.distance_to(W.global_position); said_ -= dt
 			if auto:
 				if P.car != mine: seat(mine)
-				mine.global_position = D.spot(maxf(D.s - 40.0, 0.0)) + Vector3(0, 0.5, 0); mine.linear_velocity = Vector3.ZERO; D.k = 1.6; D.top = 20.0
+				mine.global_position = D.spot(maxf(D.s - 40.0, 0.0)) + Vector3(0, 0.5, 0) - Vector3(sin(s0[1]), 0, cos(s0[1])) * maxf(40.0 - D.s, 0.0); mine.linear_velocity = Vector3.ZERO; D.k = 1.6; D.top = 20.0          # never inside the truck itself
 			heat_ = clampf(heat_ + (dt * (0.30 if l < 11.0 else 0.17) if l < 19.0 else -dt * 0.10), 0, 1); lose = clampf(lose + (dt * 0.085 if l > 150.0 else -dt * 0.2), 0, 1); H.gauge("tail", "TOO CLOSE" if heat_ > 0.02 else ("TOO FAR" if lose > 0.02 else "DISTANCE"), "%d m" % int(l), maxf(heat_, lose), UI.RUST if maxf(heat_, lose) > 0.45 else UI.TIDE)
 			if said_ <= 0.0 and heat_ > 0.35: said_ = 9.0; talk("m4_near")
 			elif said_ <= 0.0 and lose > 0.35: said_ = 9.0; talk("m4_far")

@@ -318,14 +318,14 @@ func _process(dt: float) -> void:
 		alarm -= dt; blink = 3; if fmod(alarm, 0.8) > 0.4: horn = maxf(horn, 0.06)
 		if alarm <= 0.0 or dead or engine and driver and alarm < 9.0: alarm = 0.0; blink = 0
 	if horn > 0.0: horn -= dt
-	if cam_d > 85.0 and not _dirty: return
+	var bits := (1 if lights or night > 0.35 and (engine or brain) else 0) | (2 if engine and (brk > 0.05 or (thr < 0 and speed > 1) or hb) else 0) | (4 if engine and speed < -0.4 else 0) | (8 if blink & 1 else 0) | (16 if blink & 2 else 0) | (32 if siren else 0) | (64 if engine and kind in ["taxi", "bus"] and riders.size() < 2 else 0)
+	if dead: bits = 0
+	if cam_d > 85.0 and not _dirty and bits == _bits: return
 	var u := speed if mode != PHYS or sleeping else linear_velocity.dot(global_basis.z); var r := mount[0].y; spin[0] = fmod(spin[0] + u / r * dt, TAU); if not (hb and mode == PHYS and absf(u) > 1.0): spin[1] = fmod(spin[1] + (u / mount[2].y + (absf(thr) * slip * 24.0 if T.dr != "f" else 0.0)) * dt, TAU)
 	mi.set_instance_shader_parameter("i_wheel", Vector4(steer, spin[0], spin[1], 0))
 	if lod < 2:
 		if mode == PHYS: mi.set_instance_shader_parameter("i_susp", Vector4(comp[0] - 0.07 * (1 - tyre[0]), comp[1] - 0.07 * (1 - tyre[1]), comp[2] - 0.07 * (1 - tyre[2]), comp[3] - 0.07 * (1 - tyre[3])))
 		_flap(dt)
-	var bits := (1 if lights or night > 0.35 and (engine or brain) else 0) | (2 if engine and (brk > 0.05 or (thr < 0 and speed > 1) or hb) else 0) | (4 if engine and speed < -0.4 else 0) | (8 if blink & 1 else 0) | (16 if blink & 2 else 0) | (32 if siren else 0) | (64 if engine and kind in ["taxi", "bus"] and riders.size() < 2 else 0)
-	if dead: bits = 0
 	if bits != _bits or _dirty: _bits = bits; mi.set_instance_shader_parameter("i_state", Vector4(bits, gone, dirt, burnt)); mi.set_instance_shader_parameter("i_tex", Vector4(M.layers[0], M.layers[1], -1.0, glass)); mi.set_instance_shader_parameter("i_door", Vector4(door[0], door[1], door[2], door[3])); mi.set_instance_shader_parameter("i_lid", Vector4(lid[0], lid[1], lid[2], lid[3])); _dirty = false; if lod < 2: _shade()
 ## The shadow mesh follows doors, lids and lost parts, but not every turn of the wheels
 func _shade() -> void: sh.set_instance_shader_parameter("i_state", Vector4(0, gone, 0, 0)); sh.set_instance_shader_parameter("i_tex", Vector4(M.layers[0], M.layers[1], -1.0, glass)); sh.set_instance_shader_parameter("i_door", Vector4(door[0], door[1], door[2], door[3])); sh.set_instance_shader_parameter("i_lid", Vector4(lid[0], lid[1], lid[2], lid[3])); sh.set_instance_shader_parameter("i_wheel", Vector4(steer, 0, 0, 0))

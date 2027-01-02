@@ -47,7 +47,7 @@ func _cuffs(a: Array) -> void:
 		for z in 4: B[i * 4 + z] = [26 + h, 27 + h, 25 + h, 0][z]; W[i * 4 + z] = [1.0 - most - o, most, o, 0.0][z]
 	a[Mesh.ARRAY_BONES] = B; a[Mesh.ARRAY_WEIGHTS] = W
 ## Long coats, skirts and dresses: from the hips down the cloth hangs on four bones of its own (Rig.drape), front and back, left and right: [where that begins, hem]
-const SKIRT := {"coat_f": [0.955, 0.62], "haran_f": [0.955, 0.66], "dress_f": [0.955, 0.598], "skirt_f": [0.955, 0.598], "pell_m": [1.01, 0.80]}
+const SKIRT := {"apron_m": [1.01, 0.64], "apron_f": [0.955, 0.61], "coat_f": [0.955, 0.62], "haran_f": [0.955, 0.66], "dress_f": [0.955, 0.598], "skirt_f": [0.955, 0.598], "pell_m": [1.01, 0.80]}
 func _drape(q: Array, a: Array) -> void:
 	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var B: PackedInt32Array = a[Mesh.ARRAY_BONES]; var W: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
 	for i in P.size():

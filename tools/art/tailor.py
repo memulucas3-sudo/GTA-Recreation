@@ -331,5 +331,46 @@ def dung_f(): dungarees('dung_f', 0)
 def worker_m():
     """work shirt, belt and jeans in one: the suit with the deepest folds"""
     a = take(1, C01, (0, 1, 4, 5)); b = take(1, C01, (2, 3)); s = Wear('worker_m', 1, BOT).add(a, C01, 'twill', slot=TOP).add(b, C01, 'denim').lay().relief(1.0).edges().cloth(); s.col *= s.ratio(0, soft=0.05, sat=0.4) * s.ratio(1, soft=0.10, sat=0.5); s.shade(0.16, 0.08); s.finish((6400, 3000, 1000, 250), kind='top', dress=1, arms='hands', hem=0.085)
+def hull_(P, th):
+    """how far the cloth reaches in the directions th if it is stretched round these points"""
+    return (P[:, 0:1] * np.sin(th)[None] + P[:, 2:3] * np.cos(th)[None]).max(0)
+def apron(name, sex):
+    """a work apron with bib, neck strap, tapes tied at the waist and a pocket: goes over any shirt or tee with trousers"""
+    j = joints(sex); k = Y(sex, 1.0); walls = [dressed(take(sex, C03, None, (0,)), sex), dressed(take(sex, C06, (0, 1, 2, 3)), sex), take(sex, EL, (0, 1))]; walls += [take(sex, C02, (0, 1))] if sex else [take(sex, F1, (4, 5))]
+    keep = [m.sub(np.abs(m.P[m.F].mean(1)[:, 0]) < j['sh'][0] - 0.012) for m in walls]; J = join_mesh([Mesh(m.P, m.F, m.T, m.U, m.W, m.tag * 0) for m in keep]); S = Surf(J); C, _, _ = spread(J, 0.006)[:3] if False else (spread(J, 0.006)[1], 0, 0)
+    y0 = j['kn'][1] + 0.105 * k; yw = j['pel'][1] + 0.088 * k; y1 = j['sh'][1] - 0.075 * k; n = 37; th = np.linspace(-1, 1, n); full = np.linspace(-np.pi, np.pi, 145)
+    low_ = np.r_[np.linspace(y0, yw, 24)]; bib = np.linspace(yw, y1, 15)[1:]; ys = np.r_[low_, bib]; H_ = np.array([hull_(C[np.abs(C[:, 1] - y) < 0.016], full) for y in ys]) + 0.0065
+    for i in range(len(low_) - 2, -1, -1): H_[i] = np.maximum(H_[i], H_[i + 1] - 0.10 * (ys[i + 1] - ys[i]) * np.clip(np.cos(full), 0.0, 1))          # below the belly the cloth hangs, it does not follow the thighs
+    H_ = gaussian_filter(H_, (1.6, 1.0), mode=('nearest', 'wrap')); dH = np.gradient(H_, full, axis=1)
+    R = []
+    for i, y in enumerate(ys):
+        if y <= yw: ph = np.interp(y, [y0, yw - 0.05, yw], [1.50, 1.80, 1.72]); a = th * ph
+        else:          # the bib: straight sides that run in towards the top
+            w = np.interp(y, [yw, yw + 0.045, yw + 0.10, y1], [0.170 * k, 0.140 * k, 0.126 * k, 0.108 * k]); x_ = H_[i] * np.sin(full) + dH[i] * np.cos(full); f = np.abs(full) < 1.6; a = np.interp(th * w, x_[f], full[f])
+        h, d = np.interp(a, full, H_[i]), np.interp(a, full, dH[i]); R.append(np.column_stack([h * np.sin(a) + d * np.cos(a), np.full(n, y), h * np.cos(a) - d * np.sin(a)]))
+    R = np.array(R); i0 = len(low_) - 1          # folds: a few long soft ones that open downwards, the pull of the tapes at the waist
+    q = np.clip((yw - ys) / (yw - y0), 0, 1)[:, None]; N = np.dstack([np.gradient(R[..., 2], axis=1), np.zeros(R.shape[:2]), -np.gradient(R[..., 0], axis=1)]); N = -N / np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9); N *= np.sign((N * (R - [0, 0, 0.0])).sum(-1, keepdims=True).mean()); f_ = 0.0060 * q ** 0.8 * (np.sin(th * 8.2 + 0.8 + 0.7 * q) + 0.55 * np.sin(th * 14.1 - 1.1 * q + 2.0)) * (0.35 + 0.65 * np.abs(th) ** 0.7); R += N * np.maximum(f_, -0.004)[..., None]
+    W = np.array([S.near(p)[2] for p in R.reshape(-1, 3)]).reshape(len(ys), n, -1); W = gaussian_filter(W, (1.5, 2.2, 0), mode='nearest'); W /= W.sum(-1, keepdims=True)
+    ax = (np.array([0, 0, 0.015]), np.array([0, 1.0, 0])); m = outward(grid(R, W.reshape(-1, W.shape[-1]), D=1.0, tag=80), S, c=ax); I = R - N * 0.0022; b = grid(I, W.reshape(-1, W.shape[-1]), D=1.0, tag=81); o = outward(b, S, c=ax); b = Mesh(o.P, o.F[:, ::-1].copy(), o.T[:, ::-1].copy(), o.U, o.W, o.tag)
+    Sa = Surf(join_mesh([J, Mesh(m.P, m.F, m.T, m.U, m.W, m.tag * 0)])); t, (tt, P, Nt, Wt) = strap(Sa, yw - 0.004, 0.021, 0.0035, n=52, tag=82)
+    # neck strap: from the corners of the bib over the shoulders round the back of the neck
+    c0 = R[-1, 0], R[-1, -1]; pts = np.array([c0[0], [-0.098 * k, j['sh'][1] + 0.030 * k, 0.085], [-0.078 * k, j['neck'][1] - 0.010, 0.010], [-0.050 * k, j['neck'][1] + 0.002, -0.055], [0, j['neck'][1] + 0.000, -0.085], [0.050 * k, j['neck'][1] + 0.002, -0.055], [0.078 * k, j['neck'][1] - 0.010, 0.010], [0.098 * k, j['sh'][1] + 0.030 * k, 0.085], c0[1]])
+    from scipy.interpolate import splprep, splev
+    g = np.array(splev(np.linspace(0, 1, 45), splprep(pts.T, s=0, k=3)[0])).T
+    for _ in range(3): h = [S.near(p) for p in g]; g = np.array([x[0] + x[1] * 0.0040 for x in h]); g[[0, -1]] = c0[0] + [0.012, -0.010, 0.003], c0[1] + [-0.012, -0.010, 0.003]; g = gaussian_filter(g, (1.4, 0), mode='nearest')
+    h = [S.near(p) for p in g]; Nn = nz(gaussian_filter(np.array([x[1] for x in h]), (1.5, 0), mode='nearest')); T_ = nz(np.gradient(g, axis=0)); X_ = nz(np.cross(Nn, T_)); Wn = gaussian_filter(np.array([x[2] for x in h]), (1.5, 0), mode='nearest'); ns = outward(grid(np.array([g + X_ * (v * 0.020) + Nn * u for v, u in ((-0.5, -0.002), (-0.5, 0.0012), (0.0, 0.0020), (0.5, 0.0012), (0.5, -0.002))]), np.tile(Wn, (5, 1)), D=1.0, tag=83), S)
+    # the knot at the back: two loops and two ends
+    ib = int(round(0.5 * len(tt))); p, nb, wb = P[ib] + Nt[ib] * 0.006, nz(Nt[ib]), Wt[ib]; sx = nz(np.cross([0, 1.0, 0], nb)); K = [box(p, nb, 0.026, 0.024, 0.012, wb, tag=84)]
+    for sg, ang, l in ((-1, 0.55, 0.075), (1, 0.45, 0.070), (-1, -1.20, 0.190), (1, -1.32, 0.165)):
+        d_ = sx * np.cos(ang) * sg + np.array([0, 1.0, 0]) * np.sin(ang); c_ = nz(np.cross(nb, d_)); v = np.linspace(0, 1, 9); mid = p + np.outer(v * l, d_) + np.outer(0.006 + (0.012 * np.sin(v * np.pi) if ang > 0 else 0.004 * np.sin(v * 5)), nb); wd = (0.011 + 0.010 * np.sin(v * np.pi)) if ang > 0 else 0.0105 + 0 * v; K.append(outward(grid(np.array([mid + np.outer(wd * u, c_) for u in (-1, 0, 1)]), np.tile(wb, (27, 1)), D=1.0, tag=85), S, c=ax))
+    s = Wear(name, sex, EXT).add(m, None, 'twill', nolining=1).add(b, None, 'twill', nolining=1, dens=0.45).add(t, None, 'twill', nolining=1).add(ns, None, 'twill', nolining=1)
+    for x in K: s.add(x, None, 'twill', nolining=1, dens=0.8)
+    s.lay().relief(1.0, [(0.45, body_folds(sex), 0), (0.30, leg_folds(sex), 0)]).edges().cloth().shade(0.22, 0.10); f = s.on(0); s.hem(np.where(f, s.dist(s.lone & (s.epc == 0), 0), 9), (0.010, 0.0125), 0.12); x, y, z = np.moveaxis(s.p, -1, 0); yp = yw - 0.075 * k
+    for sg in (-1, 1): s.patch(sdf(x, y, [(sg * 0.004, yp), (sg * 0.128 * k, yp), (sg * 0.128 * k, yp - 0.150 * k), (sg * 0.118 * k, yp - 0.165 * k), (sg * 0.004, yp - 0.165 * k)][::sg]), f & (z > 0), 0.0011, (0.0025, 0.0045)); s.line(np.where(f & (np.abs(x) < 0.126 * k), np.abs(y - yp + 0.014), 9), 0.0, 0.0006, 0.0004, 0.12)
+    st = noise(s.p, 26, 77, 4) * sm(yw + 0.12, yw - 0.12, y); s.soft_col(np.where(f, 0.30 * sm(0.60, 0.78, st), 0), '#1b1815'); s.finish((2600, 1300, 460, 120), kind='over'); return s
+@wear
+def apron_m(): apron('apron_m', 1)
+@wear
+def apron_f(): apron('apron_f', 0)
 if __name__ == '__main__':
     for n in (sys.argv[1:] or list(ALL)): t = time.time(); print(n, flush=True); ALL[n](); print('  ', round(time.time() - t, 1), 's', flush=True)

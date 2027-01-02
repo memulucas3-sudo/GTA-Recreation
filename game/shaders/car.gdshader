@@ -19,7 +19,7 @@ void fragment() {
 	alb = mix(alb, A.rgb, A.a); if (A.a > 0.5 && pnt) coat *= 0.55; vec3 glow = mix(vec3(1.0), A.rgb * 1.6, A.a) * B.a;
 	bool head = mat > 3.5 && mat < 4.5, tail = mat > 4.5 && mat < 5.5, indl = mat > 5.5 && mat < 6.5, indr = mat > 6.5 && mat < 7.5, rev = mat > 7.5 && mat < 8.5; float blink = step(0.5, fract(g_clock * 1.4));
 	if (head) { coat = 1.6; em = vec3(1.0, 0.94, 0.8) * B.a * (bit(li, 0.0) ? 7.0 : 0.0); if (bit(i_tex.w, 6.0)) { em *= 0.0; coat = 0.0; alb *= 0.25; } }
-	else if (tail) { coat = 1.1; if (bit(li, 0.0) || bit(li, 1.0)) alb *= 0.40; em = vec3(1.0, 0.028, 0.010) * B.a * ((bit(li, 0.0) ? 1.15 : 0.0) + (bit(li, 1.0) ? 4.6 : 0.0)); if (bit(i_tex.w, 7.0)) { em *= 0.0; alb *= 0.3; coat = 0.0; } }
+	else if (tail) { coat = 1.1; if (bit(li, 0.0) || bit(li, 1.0)) { alb *= 0.16; coat = 0.45; } em = vec3(1.0, 0.012, 0.004) * B.a * ((bit(li, 0.0) ? 0.95 : 0.0) + (bit(li, 1.0) ? 2.7 : 0.0)); if (bit(i_tex.w, 7.0)) { em *= 0.0; alb *= 0.3; coat = 0.0; } }
 	else if (indl || indr) { coat = 1.3; em = vec3(1.0, 0.45, 0.05) * B.a * blink * (bit(li, indl ? 3.0 : 4.0) ? 4.5 : 0.0); }
 	else if (rev) { coat = 1.3; em = vec3(1.0, 0.97, 0.9) * B.a * (bit(li, 2.0) ? 3.0 : 0.0); }
 	else if (mat > 9.5 && mat < 11.5) { bool red = mat < 10.5; float f = step(0.5, fract(g_clock * 2.6 + (red ? 0.0 : 0.5))) * (0.55 + 0.45 * step(0.5, fract(g_clock * 13.0))); alb = red ? vec3(0.35, 0.01, 0.01) : vec3(0.01, 0.04, 0.40); em = (red ? vec3(1.0, 0.04, 0.02) : vec3(0.05, 0.2, 1.0)) * (bit(li, 5.0) ? f * 9.0 : 0.0); coat = 1.2; }

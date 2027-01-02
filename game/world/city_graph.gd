@@ -11,5 +11,6 @@ class_name CityGraph extends Resource
 @export var names := PackedStringArray()
 @export var walk := PackedVector3Array()
 @export var walk_e := PackedFloat32Array()        # 4 per edge: a, b, crossing flag, signal code or -1
+@export var walk_w := PackedFloat32Array()        # 2 per edge: free width to the one side and the other (against and along UP x direction), from dev/walkroom.gd
 @export var places := {}
 @export var height := PackedFloat32Array()        # 1025 x 1025, 3 m spacing

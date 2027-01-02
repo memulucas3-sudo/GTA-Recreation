@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Saltline"
 config/description="An original open-world crime drama set in Port Maren."
-config/version="0.6.2"
+config/version="0.6.3"
 run/main_scene="res://start.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.043, 0.063, 0.078, 1)

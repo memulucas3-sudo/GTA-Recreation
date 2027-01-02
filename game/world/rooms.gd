@@ -2,8 +2,8 @@ class_name Rooms extends Node3D
 ## The shops, bars, flats and halls somebody can walk into. Near the camera the painted front folds away and a real one stands there with the furnished room
 ## behind it: doors that swing, somebody at the counter, customers who come and go, windows that break, tills that can be robbed.
 const KIND := ["cafe", "diner", "bar", "grocer", "clothes", "pharmacy", "clinic", "books", "records", "guns", "pawn", "bank", "office", "laundry", "arcade", "gym", "hardware", "florist", "flat", "lobby"]
-const STYLE := ["glass", "wood", "steel", "lobby"]
-const WAY := [[1.98, 3.02, 2.30, 0.75], [0.38, 1.33, 2.46, 0.30], [3.58, 4.62, 2.35, 0.30], [1.62, 2.50, 2.48, 0.30]]      # the way in, measured in a room 5 m wide: from, to, height, depth of the reveal
+const STYLE := RoomKind.STYLE
+const WAY := RoomKind.WAY      # the way in, measured in a room 5 m wide: from, to, height, depth of the reveal
 const GUESTS := {"cafe": 3, "diner": 4, "bar": 5, "grocer": 2, "clothes": 2, "pharmacy": 1, "clinic": 2, "books": 2, "records": 2, "guns": 1, "pawn": 1, "bank": 2, "office": 1, "laundry": 2, "arcade": 3, "gym": 3, "hardware": 1, "florist": 1, "flat": 0, "lobby": 1}
 const ACTS := {"bar": ["drink", "idle_b", "drink"], "cafe": ["drink", "phone", "text"], "books": ["text", "idle_b"], "records": ["text", "idle_f"], "gym": ["stretch", "stretch"], "arcade": ["text"], "clothes": ["idle_f", "text", "phone"]}
 const TILL := {"cafe": [70, 190], "diner": [90, 230], "bar": [110, 320], "grocer": [90, 260], "clothes": [80, 300], "pharmacy": [110, 280], "clinic": [30, 90], "books": [40, 120], "records": [40, 140], "guns": [250, 700], "pawn": [160, 520], "bank": [700, 1900], "office": [20, 80], "laundry": [40, 110], "arcade": [60, 180], "gym": [50, 160], "hardware": [80, 240], "florist": [40, 130], "lobby": [0, 0], "flat": [0, 0]}
@@ -25,7 +25,7 @@ class Room:
 const NAMES := ["The Gull & Anchor", "Ropewalk Records", "Maren Deli", "Copperline Coffee", "Tidewell Pharmacy", "Brandt Motors", "Osei's Kitchen", "Night Heron", "Fathom Gym", "Lantern Laundry", "Sable & Finch", "Hook Line Bait", "Pilot Pawn", "Ledger Bank", "Cormorant Cinema", "Orrery Books", "Quill Print Co.", "Saffron House", "Blue Door Hostel", "Strand Arcade", "Kettle & Crumb", "Volt Electronics", "Juniper Florist", "Harbour Hardware", "Mariner's Rest", "Halyard Insurance", "Northlight Clinic", "Redline Tyres", "Kiln Street Boxing", "Moth & Flame", "Perch Burger", "Slab Pizza", "Noodle Pier", "Cinder BBQ", "Drift Surf Shop", "Salt Scoop", "Paper Lantern", "Key & Lock", "Gannet News", "Dockside Loans", "Beacon Stop 24h", "Bulwark Supply", "Quick Coat", "Thread Theory", "Calloway Tow & Salvage", "Port Maren Police", "St. Aldwyn Hospital", "Pell Maritime", "The Drover's Rest", "Harrow Stores", "Nine Mile Diner", "Roadhouse 9", "Nine Mile Motel", "The Lobster Pot", "Merrin Fish Bar", "Cove Chandlery", "Vale Farm Supply", "County Police", "Long Haul Truck Stop", "Kestrel Field"]
 signal entered(R: Room)
 var rows: Array = []; var grid := {}; var hole_at := PackedInt32Array(); var live := {}; var here: Room; var reach := 32.0; var close := 12.5; var most := 14; var people := 8; var enabled := true
-var res_ := {}; var nets := {}; var past := Past.new(); var robbed := {}; var todo: Array = []; var _t := 0.0; var _ft := 1.0; var _vt := 9.0
+var res_ := {}; var nets := {}; var squares := {}; var asked := {}; var past := Past.new(); var robbed := {}; var todo: Array = []; var _t := 0.0; var _ft := 1.0; var _vt := 9.0; var _due := 0.0
 func _ready() -> void:
 	rows = Game.nav.g.places.get("shops", []); var off := {}
 	for i in rows.size():
@@ -36,8 +36,12 @@ func serves(q: Dictionary) -> bool:
 	for s: Array in rows: if s[12] == q.name and Vector2(float(s[0]) - float(q.x), float(s[2]) - float(q.z)).length() < 40.0: return true
 	return false
 func res(n: String) -> RoomKind:
-	if not res_.has(n): res_[n] = load("res://art/rooms/%s.res" % n)
+	if not res_.has(n): res_[n] = ResourceLoader.load_threaded_get(_file(n)) if asked.has(n) else load(_file(n))
 	return res_[n]
+static func _file(n: String) -> String: return "res://art/rooms/%s.res" % n
+## A shop is coming nearer: its furniture is read by a helper thread before somebody needs it
+func ask(n: String) -> void:
+	if not res_.has(n) and not asked.has(n) and ResourceLoader.load_threaded_request(_file(n)) == OK: asked[n] = true
 func level(q: int) -> void: reach = [21.0, 26.0, 32.0, 40.0][q]; close = [8.5, 11.0, 13.0, 16.0][q]; most = [7, 10, 15, 20][q]; people = [4, 6, 9, 12][q]
 ## The room this point lies in (only those that are standing right now), or null
 func at(p: Vector3, grow := 0.0) -> Room:
@@ -53,7 +57,7 @@ func _process(dt: float) -> void:
 		here = h
 		if h: _enter(h)
 	_doors(dt); _light(); _tone(dt)
-	if _ft <= 0.0: _ft = 0.3; var t0 := Time.get_ticks_usec(); _folk(); Meter.lap("people in shops", t0)
+	if _ft <= 0.0 and Meter.turn(_ft): _ft = 0.3; var t0 := Time.get_ticks_usec(); _folk(); Meter.lap("people in shops", t0)
 	if _vt <= 0.0: _vt = randf_range(5.0, 11.0); _visit()
 	if here: _stickup(dt, here)
 func _scan() -> void:
@@ -63,6 +67,7 @@ func _scan() -> void:
 		for z in range(-n, n + 1):
 			for i: int in grid.get(g + Vector2i(x, z), []):
 				var s: Array = rows[i]; var y: float = s[3]; var f := Vector3(sin(y), 0, cos(y)); var r := Vector3(cos(y), 0, -sin(y)); var v := c - (Vector3(s[0], s[1] + 1.6, s[2]) + r * float(s[4]) * 0.5); var l := v.length(); var q := v.dot(f)
+				if l < R1 + 24.0: ask(KIND[int(s[6])] + "_" + STYLE[int(s[5])]); ask("front_" + STYLE[int(s[5])])
 				if l > R1 + (5.0 if live.has(i) else 0.0) or not Game.world.cells.has(Vector2i(int(s[8]), int(s[9]))): continue
 				if q < 0.0:                                # behind the front: only somebody in this very room sees it
 					if q < -8.3 or absf(v.dot(r)) > float(s[4]) * 0.5 + 0.3 or absf(v.y) > 4.0: continue
@@ -81,7 +86,9 @@ func _scan() -> void:
 		if lv != want: todo.append([q[1], want, q[0]])
 ## One change a frame, nearest first
 func _step() -> void:
-	if todo.is_empty(): return
+	if todo.is_empty(): _due = 0.0; return
+	_due -= get_process_delta_time(); if not Meter.turn(_due): return
+	_due = 0.0
 	var q: Array = todo.pop_front(); var R: Room = live.get(q[0]); var t0 := Time.get_ticks_usec()
 	if R == null: R = _make(q[0]); Meter.lap("shop opened", t0); t0 = Time.get_ticks_usec()
 	R.d = q[2]; _dress(R, q[1]); Meter.lap("shop furnished", t0)
@@ -175,19 +182,18 @@ func _doors(dt: float) -> void:
 		if R.tape and P.on_foot() and not past.of.get(R.i, {}).get("torn", true): var u := R.at(P.global_position); if absf(u.x - m) * R.k < 0.75 and u.y > -0.42 and u.y < 1.2 and absf(u.z) < 1.0: _rip(R)
 		var was := R.open; R.open = move_toward(R.open, 1.0 if side != 0.0 else 0.0, dt * (3.4 if side != 0.0 else 1.5))
 		if R.open != was: R.leaf.rotation.y = R.turn * 1.5 * smoothstep(0.0, 1.0, R.open)
+		var c := R.at(Game.cam_pos()); R.leaf.visible = not (here == R and c.y > -0.3 and c.y < 1.15 and absf(c.x - m) * R.k < 1.05)          # the lens stands where the door swings: it looks past it into the room
 # ------------------------------------------------------------------ finding a way between the furniture
 func net(n: String) -> AStarGrid2D:
 	if nets.has(n): return nets[n]
-	var K := res(n); var g := AStarGrid2D.new(); g.region = Rect2i(0, -7, 25, 46); g.cell_size = Vector2(0.2, 0.2); g.offset = Vector2(0.1, 0.1); g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; g.update(); var w: Array = WAY[STYLE.find(K.meta.style)]
-	for x in 25:
-		for y in range(-7, 39):
-			var p := Vector2(x + 0.5, y + 0.5) * 0.2; var ok := p.x > 0.40 and p.x < 4.60 and p.y > 0.58 and p.y < 7.55
-			if p.y <= maxf(float(w[3]), 0.30) + 0.30: ok = p.x > float(w[0]) + 0.22 and p.x < float(w[1]) - 0.22 or p.y < -0.35
-			if ok:
-				for b: Array in K.meta.solid:
-					if b[2] > 1.7 or b[5] - b[2] < 0.05: continue
-					if Vector2(maxf(maxf(b[0] - p.x, p.x - b[3]), 0.0), maxf(maxf(b[1] - p.y, p.y - b[4]), 0.0)).length() < 0.27: ok = false; break
-			if not ok: g.set_point_solid(Vector2i(x, y))
+	if squares.is_empty() and FileAccess.file_exists("res://art/rooms/nets.bin"): squares = bytes_to_var(FileAccess.get_file_as_bytes("res://art/rooms/nets.bin"))
+	var g := AStarGrid2D.new(); g.region = Rect2i(0, -7, 25, 46); g.cell_size = Vector2(0.2, 0.2); g.offset = Vector2(0.1, 0.1); g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; g.update()
+	var q: PackedByteArray = squares[n] if squares.has(n) else RoomKind.squares(res(n).meta)
+	for y in 46:
+		var x := q.find(1, y * 25); var e := y * 25 + 25                                    # whole runs at a time
+		while x >= 0 and x < e:
+			var to := q.find(0, x); if to < 0 or to > e: to = e
+			g.fill_solid_region(Rect2i(x - y * 25, y - 7, to - x, 1)); x = q.find(1, to) if to < e else -1
 	nets[n] = g; return g
 static func _free(g: AStarGrid2D, p: Vector2) -> Vector2i:
 	var c := Vector2i(clampi(floori(p.x / 0.2), 0, 24), clampi(floori(p.y / 0.2), -7, 38)); var b := c; var bd := 1e9
@@ -253,14 +259,15 @@ func _folk() -> void:
 			if R.K.meta.keeper == null or R.kind == "flat" or R.shut: R.staffed = true; continue
 			_keeper(R); return
 		if n >= people or R.wants <= 0: continue
-		if R.next.is_empty(): R.next = Looks.random(randi(), Nav.district(R.door()), -1, "jog" if R.kind == "gym" else "")
+		if R.next.is_empty():
+			for t in 5: R.next = Looks.random(randi(), Nav.district(R.door()), -1, "jog" if R.kind == "gym" else ""); if not R.folk.any(func(p: Ped) -> bool: return p.look.parts[0] == R.next.parts[0]): break          # no face twice in one room
 		if not PeopleLib.ready_(R.next.parts): return
-		R.wants -= 1; _guest(R, R.next); R.next = {}; return
+		R.wants -= 1; _guest(R, Game.crowd.unlike(R.next, R.door())); R.next = {}; return
 func _forget(R: Room, p: Ped) -> void:
 	R.stay.erase(p); for k in R.used.keys(): if R.used[k] == p: R.used.erase(k)
 	if R.keeper == p: R.keeper = null
 func _keeper(R: Room) -> void:
-	var q: Array = R.K.meta.keeper; var cop := R.sig == 45 or R.sig == 57; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()), -1, "keeper")
+	var q: Array = R.K.meta.keeper; var cop := R.sig == 45 or R.sig == 57; var n := int(past.of[R.i].get("n", 0)) if past.of.has(R.i) else 0; var sd := R.i * 7 + 3 + n * 10007; var lk := Looks.police(sd) if cop else Looks.random(sd, Nav.district(R.door()), -1, "keeper:" + R.kind)
 	if R.poi.get("name", "") == "Osei's Kitchen" and Game.story: lk = Game.story.look_of("mama")
 	lk.face = true; if not PeopleLib.ready_(lk.parts, true): return                         # still being dressed; asked again in a moment
 	R.staffed = true; var p: Ped = Game.crowd.spawn(lk, R.spot(q[0], q[1]), Ped.STAND); p.room = R.i; p.keep = true; p.talkable = false; p.tag = "keeper"; _place(p, R.spot(q[0], q[1]), R.yaw(q[2])); R.keeper = p; R.folk.append(p); _at_post(R, p)
@@ -406,8 +413,8 @@ func died(p: Ped) -> void: var R: Room = live.get(p.room); if R and (p == R.keep
 ## Where blood has been shed in a shop
 func hurt(p: Ped) -> void: var R: Room = live.get(p.room); if R and p == R.keeper: past.wronged(R)
 func stain(i: int, p: Vector3, w: float) -> void: if past.has(i, "t"): var S: Array = past.of[i].get_or_add("spots", []); if S.size() < 4: S.append([p.x, p.y, p.z, w, 0])
-func save() -> Dictionary: return {past = past.save(), robbed = robbed}
-func restore(d: Dictionary) -> void: past.restore(d.get("past", {})); robbed = d.get("robbed", {}).duplicate()
+func save() -> Dictionary: return {past = past.save(), robbed = robbed, stalls = Game.crowd.bereft}
+func restore(d: Dictionary) -> void: past.restore(d.get("past", {})); robbed = d.get("robbed", {}).duplicate(); Game.crowd.bereft = d.get("stalls", {}).duplicate(true)
 # ------------------------------------------------------------------ counters, beds, lifts
 func _counter(R: Room) -> void:
 	var D = R.K.meta.desk; var q: Array = DESK[R.kind]; var A: Interact = Game.act; var ok := func() -> bool: return here == R and R.mood == 0 and not past.knows(R) and (R.kind == "flat" or R.keeper != null and is_instance_valid(R.keeper) and R.keeper.state in [Ped.STAND, Ped.GOTO])
@@ -447,9 +454,10 @@ func _tone(dt: float) -> void:
 	var R := here; if R == null: var bd := 15.0; for q: Room in live.values(): if q.lv == 2 and q.d < bd and not q.bare and (TUNE.has(q.kind)): bd = q.d; R = q
 	if R and R.bare: R = null
 	if R and R.i != jb_at:
-		if jb.volume_db < -45.0:
+		var s: AudioStream = Game.audio.disc("%s_%d" % [TUNE[R.kind], 1 + R.i % 3]) if jb.volume_db < -45.0 and TUNE.has(R.kind) else null
+		if jb.volume_db < -45.0 and (s or not TUNE.has(R.kind)):
 			jb_at = R.i; jb.stop(); hum.stop(); jb.global_position = R.spot(2.5, 5.5, 2.6); hum.global_position = R.spot(4.2, 6.5, 1.2)
-			if TUNE.has(R.kind): var s: AudioStream = Game.audio.song("%s_%d" % [TUNE[R.kind], 1 + R.i % 3]); if s: jb.stream = s; jb.play(fmod(Game.time * 1.0 + R.i * 7.0, maxf(s.get_length() - 5.0, 1.0)))
+			if s: jb.stream = s; jb.play(fmod(Game.time * 1.0 + R.i * 7.0, maxf(s.get_length() - 5.0, 1.0)))
 			var l: AudioStream = Game.audio.lib.get({"laundry": "washer_l", "arcade": "arcade_l"}.get(R.kind, "fridge_l")); if l: hum.stream = l; hum.play()
 	var on := R != null and R.i == jb_at; jb.volume_db = lerpf(jb.volume_db, (-13.0 if here else -20.0) if on else -60.0, 1.0 - exp(-dt * (2.5 if on else 5.0))); hum.volume_db = lerpf(hum.volume_db, -17.0 if on and here else -60.0, 1.0 - exp(-dt * 3.0)); jb.attenuation_filter_cutoff_hz = 20500.0 if here else 900.0
 ## The record shop: a chosen record on the turntable

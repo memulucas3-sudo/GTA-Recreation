@@ -19,7 +19,10 @@ func _init(graph: CityGraph) -> void:
 	for i in lanes:            # changing lanes on the same road
 		if g.lane_info[i * 8 + 2] > 1 and i + 1 < lanes and g.lane_info[i * 8] == g.lane_info[i * 8 + 8] and g.lane_info[i * 8 + 3] == g.lane_info[i * 8 + 11]: road.connect_points(i, i + 1)
 	for i in g.walk.size(): foot.add_point(i, g.walk[i]); wgrid.get_or_add(_k(g.walk[i]), PackedInt32Array()).append(i)
-	for e in g.walk_e.size() / 4: var a := int(g.walk_e[e * 4]); var b := int(g.walk_e[e * 4 + 1]); foot.connect_points(a, b); wadj.get_or_add(a, []).append([b, g.walk_e[e * 4 + 2] > 0.5, int(g.walk_e[e * 4 + 3])]); wadj.get_or_add(b, []).append([a, g.walk_e[e * 4 + 2] > 0.5, int(g.walk_e[e * 4 + 3])])
+	var wide := g.walk_w.size() == g.walk_e.size() / 2
+	for e in g.walk_e.size() / 4:
+		var a := int(g.walk_e[e * 4]); var b := int(g.walk_e[e * 4 + 1]); var w := Vector2(g.walk_w[e * 2], g.walk_w[e * 2 + 1]) if wide else Vector2(0.9, 0.9); foot.connect_points(a, b)
+		wadj.get_or_add(a, []).append([b, g.walk_e[e * 4 + 2] > 0.5, int(g.walk_e[e * 4 + 3]), w]); wadj.get_or_add(b, []).append([a, g.walk_e[e * 4 + 2] > 0.5, int(g.walk_e[e * 4 + 3]), Vector2(w.y, w.x)])
 static func _k(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / G), floori(p.z / G))
 func speed(l: int) -> float: return g.lane_info[l * 8 + 7] * 0.1
 func end_node(l: int) -> int: return g.lane_info[l * 8 + 3]

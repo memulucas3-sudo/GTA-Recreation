@@ -44,6 +44,7 @@ MO_API void  mo_set(int a, int what, float v);                                //
 MO_API void  mo_gaze(int a, int on, float x, float y, float z);               // point in the world
 MO_API void  mo_grip(int a, const float *m12);                                // left wrist relative to the right hand: basis columns, origin
 MO_API void  mo_jolt(int a, float x, float z, float k, int low);
+MO_API void  mo_settle(int a, float *o3);                                     // place and heading become those of the hips; what is visible stays where it is (after getting up). o3 = x, z, heading
 MO_API void  mo_rebase(int a, float dx, float dy, float dz);                  // the body has been set down elsewhere, what is visible stays where it is (after climbing)
 MO_API void  mo_grab(int a, const float *pose);                               // take over a pose from outside: 33 rotations, hip position in the figure's space
 enum { MO_TWIST, MO_IK, MO_KICK, MO_KICKUP, MO_SLUMP, MO_LEAN, MO_TALK, MO_LOCKS, MO_LIFE, MO_LHAND, MO_BANK, MO_PITCH, MO_RATE, MO_ACC, MO_DIP, MO_SWAY, MO_NARROW, MO_CHEST, MO_HEAD, MO_SHOULD, MO_SWING, MO_ABD, MO_ELBOW, MO_RHAND, MO_FINE, MO_PARAMS };

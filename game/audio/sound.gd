@@ -82,7 +82,19 @@ func at(n: String, p: Vector3, db := 0.0, pitch := 1.0) -> AudioStreamPlayer3D:
 		var w := q.volume_db - 0.08 * q.global_position.distance_to(_ear()) - 5.0 * q.get_playback_position()
 		if w < worst: worst = w; b = q
 	b.stop(); b.stream = s; b.unit_size = d[1]; b.max_distance = far; b.max_db = 6.0 if LOUD.has(n) else 3.0; b.volume_db = float(d[0]) + db; b.pitch_scale = pitch * (1.0 + randf_range(-1, 1) * float(d[3])); b.global_position = p; b.play(); return b
-func song(n: String) -> AudioStream: var p := "res://audio/music/%s.ogg" % n; return load(p) if ResourceLoader.exists(p) else null
+func song(n: String) -> AudioStream: var p := "res://audio/music/%s.ogg" % n; return discs[n] if discs.has(n) else (load(p) if ResourceLoader.exists(p) else null)
+## Music is read by a helper thread; the last few pieces stay at hand. null = not here yet, ask again in a moment
+var discs := {}; var fetch := {}
+func disc(n: String) -> AudioStreamOggVorbis:
+	if discs.has(n): var d: AudioStreamOggVorbis = discs[n]; discs.erase(n); discs[n] = d; return d          # the youngest stands last
+	var p := "res://audio/music/%s.ogg" % n
+	if not fetch.has(n):
+		if not ResourceLoader.exists(p) or ResourceLoader.load_threaded_request(p) != OK: return null
+		fetch[n] = true
+	if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return null
+	fetch.erase(n); var s: AudioStreamOggVorbis = ResourceLoader.load_threaded_get(p); if s == null: return null
+	discs[n] = s; while discs.size() > 6: discs.erase(discs.keys()[0])
+	return s
 func ui(n: String) -> void:
 	var s: AudioStream = lib.get("ui_" + n)
 	if s == null: return
@@ -379,10 +391,12 @@ func _sync(s: Station) -> void:
 	var g := 0
 	while _now() - s.t0 > float(s.cur.len) and g < 80: s.t0 += float(s.cur.len); s.cur = _next(s); g += 1
 	if g >= 80: s.t0 = _now()
+var late := false          # the song of the tuned station is still being read
 func _play(s: Station) -> void:
-	rs.stop(); rt.stop(); var o := maxf(_now() - s.t0, 0.0); var c := s.cur
+	late = false; rs.stop(); rt.stop(); var o := maxf(_now() - s.t0, 0.0); var c := s.cur
 	if c.kind == "song":
-		rs.stream = load("res://audio/music/%s.ogg" % c.file); rs.play(minf(o, float(c.len)))
+		var m := disc(c.file); late = m == null; if late: return
+		rs.stream = m; rs.play(minf(o, float(c.len)))
 		if c.over and idx.has(c.over) and o < float(idx[c.over][3]) + 0.6: rt.stream = _clip(c.over); rt.play(maxf(o - 0.6, 0.0))
 	elif idx.has(c.clip): rt.stream = _clip(c.clip); rt.play(o)
 func tune(i: int, quiet := false) -> void:
@@ -406,6 +420,7 @@ func _radio(dt: float) -> void:
 	if not air or tuned < 0: return
 	var s := st[tuned]
 	if _now() - s.t0 > float(s.cur.len): _sync(s); _play(s)
+	elif late: _play(s)
 	var over: bool = rt.playing and s.cur.kind == "song"; var base := linear_to_db(maxf(k, 0.001)) - 6.0 - duck * 9.0 - (6.0 if Game.paused else 0.0); rs.volume_db = lerpf(rs.volume_db, base - (9.0 if over else 0.0), 1.0 - exp(-dt * 6.0)); rt.volume_db = base + 3.0
 # ------------------------------------------------------------------ score, and music that belongs to a place
 var score: AudioStreamPlayer; var title_on := false; var mood := ""; var spot_: AudioStreamPlayer3D; var spots := []; var spot_i := -1; var spot_t := 0.0
@@ -413,7 +428,7 @@ func theme(on_: bool) -> void: title_on = on_
 func _score(dt: float) -> void:
 	var L: Law = Game.law; var hot: bool = L != null and L.level >= 3 and not L.searching and not (air and tuned >= 0) and Game.player.state != Player.DEADS; var want := "theme" if title_on else ("chase" if hot else "")
 	if want == "" and Game.story and not (air and tuned >= 0) and Game.story.packs.any(func(K: Pack) -> bool: return K.alive() > 0): want = "chase"
-	if want != mood and want != "" and score.volume_db < -45.0: mood = want; var s: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % want); s.loop = true; score.stream = s; score.play()
+	if want != mood and want != "" and score.volume_db < -45.0: var s := disc(want); if s: mood = want; s.loop = true; score.stream = s; score.play()
 	var to := -60.0 if want == "" or want != mood else (-4.0 if want == "theme" else -9.0) - duck * 8.0; score.volume_db = move_toward(score.volume_db, to, dt * (30.0 if to > score.volume_db else 18.0))
 	if score.volume_db <= -59.0 and score.playing and want == "": score.stop(); mood = ""
 	spot_t -= dt
@@ -425,7 +440,9 @@ func _score(dt: float) -> void:
 			for p in Game.nav.pois: if p.name == q[0] and not (Game.rooms and Game.rooms.serves(p)): spots.append([p.pos + Vector3(0, 1.8, 0), STN[q[1]].songs[q[2]][0]]); break
 	var e := _ear(); var j := -1
 	for i in spots.size(): if (spots[i][0] as Vector3).distance_to(e) < 34.0: j = i; break
-	if j != spot_i and j >= 0: var s: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % spots[j][1]); spot_.stream = s; spot_.global_position = spots[j][0]; spot_.play(randf() * s.get_length())
+	if j != spot_i and j >= 0:
+		var s := disc(spots[j][1]); if s == null: spot_t = 0.1; return
+		spot_.stream = s; spot_.global_position = spots[j][0]; spot_.play(randf() * s.get_length())
 	elif j >= 0 and not spot_.playing: spot_.play()
 	spot_i = j
 # ------------------------------------------------------------------ every frame

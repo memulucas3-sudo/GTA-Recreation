@@ -1,7 +1,7 @@
 class_name Interact extends Node
 ## Finds what the "use" button would do right now: doors, people, machines, benches, mission spots.
 var spots := {}; var best := {}; var _t := 0.0; var near_props: Array[Dictionary] = []; var _pt := 0.0; var bench := Transform3D(); var sitting := false; var buddy: Ped; var greeted := {}
-const PROPS := {"vending": ["Snack  $3", "food"], "stall": ["Street food  $9", "food"], "kiosk": ["Read the news  $2", "chart"], "booth": ["Call a taxi", "phone"], "bench": ["Sit down", "use"], "telescope": ["Look through", "aim"], "pump": ["Fill up", "fuel"]}
+const PROPS := {"vending": ["Snack  $3", "food"], "stall": ["Something fresh  $9", "food"], "kiosk": ["Read the news  $2", "chart"], "booth": ["Call a taxi", "phone"], "bench": ["Sit down", "use"], "telescope": ["Look through", "aim"], "pump": ["Fill up", "fuel"]}
 func spot(id: String, p: Vector3, r: float, label: String, ic: String, call: Callable, o := {}) -> void: var d := {p = p, r = r, label = label, icon = ic, call = call, car = false, foot = true, prio = 0.0, when = Callable()}; d.merge(o, true); spots[id] = d
 func drop(id: String) -> void: spots.erase(id)
 func _physics_process(dt: float) -> void:
@@ -74,13 +74,17 @@ func _props(P: Player) -> void:
 	near_props.clear(); if P.state != Player.FOOT and P.state != Player.CAR: return
 	for k: String in PROPS:
 		for t: Transform3D in Game.world.props.find(k, P.global_position, 5.0):
+			if k == "stall" and Game.crowd.seller(t) == null: continue                     # nobody there to sell anything
 			var c: Callable = _use_prop.bind(k, t); near_props.append({p = t.origin, r = {"stall": 2.6, "kiosk": 2.4, "pump": 3.0}.get(k, 1.7), label = PROPS[k][0], icon = PROPS[k][1], call = c})
 func _use_prop(k: String, t: Transform3D) -> void:
 	var P: Player = Game.player; var E = Game.econ; var d := t.origin - P.global_position; if k != "bench": P.want = atan2(d.x, d.z); P.yaw = P.want
 	match k:
 		"vending", "stall":
+			var o: Ped = Game.crowd.seller(t) if k == "stall" else null; if k == "stall" and o == null: return
 			var c := 3.0 if k == "vending" else 9.0; if P.hp >= P.max_hp: Game.hud.toast("You're not hungry"); return
-			if E.pay(c, "Snack", "food"): P.rig.upper().play("use", 0.1, false); await get_tree().create_timer(0.5).timeout; P.hp = minf(P.hp + (18.0 if k == "vending" else 40.0), P.max_hp); P.stamina = 100.0; if Game.audio: Game.audio.at("can" if k == "vending" else "eat", t.origin)
+			if E.pay(c, "Snack", "food"):
+				if o: o.rig.upper().play("give", 0.15, false); o.say("thanks", true)
+				P.rig.upper().play("use", 0.1, false); await get_tree().create_timer(0.5).timeout; P.hp = minf(P.hp + (18.0 if k == "vending" else 40.0), P.max_hp); P.stamina = 100.0; if Game.audio: Game.audio.at("can" if k == "vending" else "eat", t.origin)
 		"kiosk": if E.pay(2.0, "The Maren Ledger", "other"): Game.hud.screens.show_("news")
 		"booth": Game.hud.screens.show_("taxi")
 		"bench": bench = t; sitting = true; P.state = Player.SCENE; P.velocity = Vector3.ZERO; var f := t.basis.z.normalized(); P.global_position = t * Vector3(0, 0.0, 0.52); P.yaw = atan2(f.x, f.z); P.want = P.yaw; P.rotation.y = P.yaw; P.rig.play("sit", 0.35); P.rig.position = Vector3(0, 0, -0.42); Game.sky.minute_len = 0.12; Game.hud.hint("Time passes faster while you sit.", 4.0)

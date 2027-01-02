@@ -19,7 +19,7 @@ void fragment() {
 	} else {
 		vec2 way = vc.gb * 2.0 - 1.0; lie = normalize(T * way.x + Q * way.y + N0 * 0.001);          // the way the hair lies
 		vec4 A = texture(ta, UV), B = texture(tb, UV), D = texture(tf, vec3(UV * vec2(2.0, 1.0) * dens, 6.0)); vec2 n = B.xy * 2.0 - 1.0; n += (D.xy * 2.0 - 1.0) * 0.55 * smoothstep(0.0, 0.2, 1.0 - A.a * 0.8); N = normalize(T * n.x + Q * n.y + N0 * sqrt(max(0.1, 1.0 - dot(n, n)))); alb = A.rgb * (0.90 + 0.20 * D.b); a = B.z * ao; r = clamp(B.w + (D.a - 0.5) * 0.35, 0.2, 1.0); thin = smoothstep(0.30, 1.0, A.a); fur = 1.0 - smoothstep(0.02, 0.26, A.a); sp *= 1.0 - fur;
-		alb = gore(alb, rest, r, sp); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.42, i_fx.x);
+		alb = gore(alb, rest, 1.0, r, sp); alb = mix(alb, vec3(0.02, 0.018, 0.016), i_fx.z * 0.92); r = mix(r, r * 0.42, i_fx.x);
 	}
 	float nv = clamp(dot(N, V), 0.0, 1.0); vec3 nw = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; soft_n = normalize(mix(N, N0, 0.72)); occ = a; vec3 b = bounce(a, alb);
 	em += alb * lamp_on(L, wp.xz, nw) * g_night * (0.35 + 0.65 * b); em += (alb * 0.7 + alb.r * 0.045) * (L.rgb * 0.55 + vec3(0.050, 0.062, 0.095)) * g_night * pow(1.0 - nv, 3.0) * (0.55 + 0.45 * nw.y) * a; em += alb * i_fx.w;

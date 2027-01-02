@@ -29,7 +29,7 @@ func setup() -> void:
 		if far.group_mesh[i] == null: continue
 		var gi := far.groups[i]; var mi := MeshInstance3D.new(); mi.mesh = far.group_mesh[i]; mi.position = Vector3(County.X0 + (gi.x + 0.5) * 4.0 * CELL, 0, County.Z0 + (gi.y + 0.5) * 4.0 * CELL); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); groups[gi] = mi
 	if ResourceLoader.exists(root + "occ.res"): var oc := OccluderInstance3D.new(); oc.occluder = preload("res://world/occluder.gd").roomy(load(root + "occ.res")); add_child(oc)          # what stands behind houses and hills is not drawn
-	_far_trees(); _lamps(); _water(); _grass()
+	_far_trees(); _lamps(); _signals(); _water(); _grass()
 ## Houses are painted from near to far: four copies of their materials, each a step later in the order of drawing (see Boot.order)
 func _rings() -> void:
 	var k := key_of(focus); if k == ring_at: return
@@ -61,8 +61,24 @@ func _lamps() -> void:
 	var n := far.lamps.size() / 4; var b := PackedFloat32Array(); b.resize(n * 12); var L := far.lamps
 	for i in n: var q := i * 12; var h := L[i * 4 + 3]; b[q] = h; b[q + 3] = L[i * 4]; b[q + 5] = h; b[q + 7] = L[i * 4 + 1]; b[q + 10] = h; b[q + 11] = L[i * 4 + 2]; lamp_at.get_or_add(Vector2i(int(L[i * 4] / 4.0), int(L[i * 4 + 2] / 4.0)), []).append(i)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = n; mm.buffer = b; mm.custom_aabb = AABB(Vector3(-1600, -50, -4700), Vector3(6300, 700, 6300)); lamps = MultiMeshInstance3D.new(); lamps.multimesh = mm; lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lamps.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(lamps)
+## Glow of all traffic lights, one draw call (dev/signals.gd lists their heads)
+var signals: MultiMeshInstance3D; var signal_at := {}
+func _signals() -> void:
+	var L := FileAccess.get_file_as_bytes("res://world/signals.bin").to_float32_array(); var n := L.size() / 5; if n == 0: return
+	var m := QuadMesh.new(); m.size = Vector2.ONE; var w := ShaderMaterial.new(); w.shader = load("res://shaders/signalglow.gdshader"); w.render_priority = 4; m.material = w; var b := PackedFloat32Array(); b.resize(n * 16)
+	for i in n:
+		var q := i * 16; var o := i * 5; var c := cos(L[o + 3]); var s := sin(L[o + 3]); b[q] = c; b[q + 2] = s; b[q + 3] = L[o]; b[q + 5] = 1.0; b[q + 7] = L[o + 1]; b[q + 8] = -s; b[q + 10] = c; b[q + 11] = L[o + 2]; b[q + 12] = L[o + 4]
+		signal_at.get_or_add(Vector2i(int(L[o] / 8.0), int(L[o + 2] / 8.0)), []).append(i)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = m; mm.instance_count = n; mm.buffer = b; mm.custom_aabb = AABB(Vector3(-1600, -50, -4700), Vector3(6300, 700, 6300)); signals = MultiMeshInstance3D.new(); signals.multimesh = mm; signals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; signals.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(signals)
 ## A lamp that has been knocked over goes dark
-func _lost(kind: String, _m: Dictionary, xf: Transform3D, _v: Vector3) -> void: if kind.begins_with("lamp"): lamp_out(xf.origin)
+func _lost(kind: String, _m: Dictionary, xf: Transform3D, _v: Vector3) -> void:
+	if kind.begins_with("lamp") or kind == "stall": lamp_out(xf.origin)
+	elif kind.begins_with("signal") and signals:
+		var c := Vector2i(int(xf.origin.x / 8.0), int(xf.origin.z / 8.0))
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				for i: int in signal_at.get(c + Vector2i(x, z), []):
+					var h := xf.affine_inverse() * signals.multimesh.get_instance_transform(i).origin; if h.x > -7.0 and h.x < 0.2 and absf(h.z) < 0.5: signals.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -400, 0)))
 func lamp_out(p: Vector3) -> void:
 	var c := Vector2i(int(p.x / 4.0), int(p.z / 4.0))
 	for x in range(-1, 2):

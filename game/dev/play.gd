@@ -71,7 +71,7 @@ func _run() -> void:
 			"gun": pl.give_gun(a[1], 200)
 			"shop":                                 # shop kind [style|-] [n-th nearest] [name...] : stand on the pavement before it
 				var L := []; var W: Rooms = Game.rooms; var o := pl.global_position; var nm := " ".join(a.slice(4))
-				for i in W.rows.size(): var r: Array = W.rows[i]; if (a[1] == "-" or Rooms.KIND[int(r[6])] == a[1]) and (a.size() < 3 or a[2] == "-" or Rooms.STYLE[int(r[5])] == a[2]) and (nm == "" or r[12] == nm): L.append([Vector2(r[0] - o.x, r[2] - o.z).length(), i])
+				for i in W.rows.size(): var r: Array = W.rows[i]; if (a[1] == "-" or Rooms.KIND[int(r[6])] == a[1] or a[1] == "#%d" % i) and (a.size() < 3 or a[2] == "-" or Rooms.STYLE[int(r[5])] == a[2]) and (nm == "" or r[12] == nm): L.append([Vector2(r[0] - o.x, r[2] - o.z).length(), i])
 				L.sort(); var i_: int = L[int(a[3]) if a.size() > 3 else 0][1]; var r_: Array = W.rows[i_]; var R := Rooms.Room.new(); R.xf = Transform3D(Basis(Vector3.UP, float(r_[3])), Vector3(r_[0], r_[1], r_[2])); R.k = float(r_[4]) / 5.0; R.style = int(r_[5]); var q := R.spot(R.mid(), -1.7); shop_i = i_
 				await main.place(q + Vector3(0, 0.2, 0), R.yaw(180.0)); main.cam.yaw = R.yaw(180.0); main.cam.pitch = -0.06; print("  shop ", i_, " ", Rooms.KIND[int(r_[6])], " ", Rooms.STYLE[int(r_[5])], " sign ", r_[7], " '", r_[12], "' at ", Vector3(r_[0], r_[1], r_[2]).snappedf(0.1), " width ", r_[4], " player ", pl.global_position.snappedf(0.1))
 			"go":                                   # go desk|keeper|out|x y : walk there through the shop
@@ -145,7 +145,7 @@ func _run() -> void:
 					if q > 5 and cv.speed < 0.5: break
 				pl.warp(cv.door_spot(0) + cv.global_basis.x * 0.5, cv.global_rotation.y - PI * 0.5); print("  jack ", cv.id, " rider ", rc.rider, " tried ", pl.try_enter(cv))
 			"panic":                                # panic [secs] [radius] : everybody near takes fright; counts how often somebody passes through a wall, a car or a prop
-				var last := {}; var walls := 0; var press := 0; var steps_ := 0; var way := 0.0; var secs := float(a[1]) if a.size() > 1 else 10.0; var rad := float(a[2]) if a.size() > 2 else 60.0; var t0: float = Game.time; var who := {}; var ran := {}; var next := 0.0
+				var last := {}; var trail_ := {}; var sq_ := {}; var walls := 0; var seats_ := 0; var press := 0; var steps_ := 0; var way := 0.0; var secs := float(a[1]) if a.size() > 1 else 10.0; var rad := float(a[2]) if a.size() > 2 else 60.0; var t0: float = Game.time; var who := {}; var ran := {}; var next := 0.0
 				while Game.time - t0 < secs:
 					if Game.time - t0 >= next: Game.crowd.alarm(pl.global_position, rad, 1.0); next += 3.0
 					await get_tree().physics_frame
@@ -156,13 +156,15 @@ func _run() -> void:
 						if not last.has(q) or (last[q] as Vector3).distance_to(p) > 1.2: last[q] = p; continue
 						var l: float = (last[q] as Vector3).distance_to(p)
 						if l < 0.12: continue
+						var tr: Array = trail_.get_or_add(q, []); tr.append("%.2f %.2f h%.2f st%d stuck%.1f pi%d/%d vel%.1f dist%.0f mo<%s> dodge%.2f" % [p.x, p.z, p.y - 0.9 - q.ground, q.state, q.stuck, q.pi, q.path.size(), q.vel.length(), q.dist, q.mo, q.dodge_t]); if tr.size() > 9: tr.pop_front()
 						way += l; steps_ += 1; var h: Dictionary = Game.ray(last[q], p, 1); if h.is_empty(): h = Game.ray(p, last[q], 1)
+						if h.size() and q.room >= 0 and Game.rooms.live.has(q.room) and Game.rooms.live[q.room].has(p, 0.15) and Game.rooms.live[q.room].has(last[q], 0.15): seats_ += 1; last[q] = p; continue
 						if h.size():
 							walls += 1; who[q] = int(who.get(q, 0)) + 1
-							if walls <= 8: print("  through a wall: %s state %d act %s at %s normal %s" % [q.name, q.state, q.act, p.snappedf(0.01), (h.normal as Vector3).snappedf(0.01)])
-						for k in 8: if Game.ray(p, p + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * 0.16, 1).size(): press += 1; break
+							var R_: Rooms.Room = Game.rooms.at(p, 0.9); if walls <= 8: print("  through a wall: %s state %d act %s from %s to %s normal %s  room %d snug %s stands in %s lv %d" % [q.name, q.state, q.act, (last[q] as Vector3).snappedf(0.01), p.snappedf(0.01), (h.normal as Vector3).snappedf(0.01), q.room, q.snug, "%d %s" % [R_.i, R_.at(p).snappedf(0.01)] if R_ else "-", R_.lv if R_ else -1]); print("      ", " | ".join(trail_[q])); print("      way ", Array(q.path).slice(maxi(q.pi - 1, 0), q.pi + 2).map(func(v): return v.snappedf(0.1)))
+						for k in 8: if Game.ray(p, p + Vector3(cos(k * PI / 4), 0, sin(k * PI / 4)) * 0.16, 1).size(): press += 1; sq_["%s st%d" % [q.name, q.state]] = [int(sq_.get("%s st%d" % [q.name, q.state], [0])[0]) + 1, p.snappedf(0.1)]; break
 						last[q] = p
-				print("PANIC people %d ran %d steps %d metres %.0f through walls %d by %d people, squeezed against a wall %d" % [Game.crowd.peds.size(), ran.size(), steps_, way, walls, who.size(), press])
+				print("PANIC people %d ran %d steps %d metres %.0f through walls %d by %d people, squeezed against a wall %d, out of a seat %d" % [Game.crowd.peds.size(), ran.size(), steps_, way, walls, who.size(), press, seats_]); print("   squeezed: ", sq_)
 			"victim":                               # what became of the driver
 				if pl.victim: set_meta("vic", pl.victim)
 				var q: Ped = get_meta("vic") if has_meta("vic") else null
@@ -199,6 +201,14 @@ func _run() -> void:
 				if a.size() > 4: p.team = a[4] if a[4] != "free" else "civ"; p.keep = a[4] != "free"
 				pl.set_meta("q", p)
 				if a.size() > 5: p.arm(a[5] if a[5] != "fist" else ""); p.foe = pl; p.state = Ped.CHASE; p.hp0 = 90.0; p.hp = 90.0; p.tag = "hostile"
+			"heads":                                # heads f3,m3,... [step] [dist]: people with these heads side by side in front of the player, facing him
+				var hs_ := String(a[1]).split(","); var st_ := float(a[2]) if a.size() > 2 else 0.75; var ds_ := float(a[3]) if a.size() > 3 else 2.2
+				for i_ in hs_.size():
+					var l_: Dictionary; var s_ := 0
+					while s_ < 4000:
+						l_ = Looks.random(s_ * 31 + 7, "midtown"); s_ += 1
+						if "head_" + hs_[i_] in l_.parts: break
+					var w_ := _ground(pl.global_position + Basis(Vector3.UP, pl.yaw) * Vector3((i_ - (hs_.size() - 1) * 0.5) * st_, 0.0, ds_)); var h_: Ped = Game.crowd.spawn(l_, w_, Ped.STAND); h_.yaw = pl.yaw + PI; h_.want = h_.yaw; h_.keep = true
 			"near":                                 # near kind [distance] : walk-up position in front of the nearest prop of that kind
 				var L: Array[Transform3D] = Game.world.props.find(a[1], pl.global_position, 260.0); var bt := Vector3.INF; var dd := float(a[2]) if a.size() > 2 else 3.0
 				for q in L:
@@ -298,6 +308,113 @@ func _run() -> void:
 					if a[1] == "on": var e := AudioEffectRecord.new(); AudioServer.add_bus_effect(i, e); await get_tree().process_frame; e.set_recording_active(true); rec[b] = e
 					elif rec.has(b): var w: AudioStreamWAV = rec[b].get_recording(); if w: w.save_to_wav(out + "%s_%s.wav" % [a[2], b])
 			"screen": Game.hud.screens.show_(a[1])
+			"slide":                                # slide [secs] [radius]: how fast the feet of the people about move while they carry weight (cm/s), by kind of movement
+				var t1_: float = Game.time + (float(a[1]) if a.size() > 1 else 6.0); var rd_ := float(a[2]) if a.size() > 2 else 40.0; var pv_ := {}; var sm := {}; var worst := []
+				while Game.time < t1_:
+					await get_tree().process_frame
+					var dt_ := get_process_delta_time()
+					for p_: Ped in Game.crowd.peds + ([pl] if a.size() > 3 else []):
+						if p_.global_position.distance_to(pl.global_position) > rd_ or not p_.rig.visible or p_.state in [Ped.DOWN, Ped.DEAD, Ped.RIDE, Ped.SIT]: continue
+						var T_ := p_.rig.sk.get_global_transform_interpolated(); var q_ := []; var k_ := "%d %s" % [p_.state, p_.rig.clip]
+						for b_: int in [28, 32, 27, 31]: q_.append(T_ * p_.rig.sk.get_bone_global_pose(b_).origin)
+						if pv_.has(p_):
+							for i_ in 2:
+								if q_[i_].y - p_.ground < 0.045 and pv_[p_][i_].y - p_.ground < 0.045 and q_[i_ + 2].y - p_.ground < 0.13 and p_.age > 0.2:
+									var w_ := Vector2(q_[i_].x - pv_[p_][i_].x, q_[i_].z - pv_[p_][i_].z).length() / dt_ * 100.0; var e_: Array = sm.get(k_, [0, 0.0, 0]); e_[0] += 1; e_[1] += w_; e_[2] += 1 if w_ > 30.0 else 0; sm[k_] = e_
+									if w_ > 1000.0 and not has_meta("jp"): set_meta("jp", p_); set_meta("jn", 14)
+									if w_ > 60.0: worst.append([snappedf(w_, 1.0), k_, snappedf(p_.vel.length(), 0.01), snappedf(p_.global_position.distance_to(pl.global_position), 1.0), String(Moves.list[int(Moves.core.info(p_.rig.k, 0))].name) if p_.rig.core else ""])
+						pv_[p_] = q_
+						if has_meta("jp") and is_same(get_meta("jp"), p_) and int(get_meta("jn")) > 0:
+							set_meta("jn", int(get_meta("jn")) - 1); var P0 := p_.get_global_transform_interpolated().origin
+							print("J t %.3f feet %s %s rigpos %s rot %.2f skpos %s hip %s clip %s t %.1f hops %d mir %d mode %s vis %s near %s age %.2f" % [Game.time, (q_[0] - P0).snappedf(0.01), (q_[1] - P0).snappedf(0.01), p_.rig.position.snappedf(0.01), p_.rig.rotation.y, p_.rig.sk.position.snappedf(0.01), p_.rig.sk.get_bone_pose_position(0).snappedf(0.01), Moves.list[int(Moves.core.info(p_.rig.k, 0))].name, Moves.core.info(p_.rig.k, 1), Moves.core.info(p_.rig.k, 3), Moves.core.info(p_.rig.k, 10), p_.rig.clip, p_.visible, p_.rig.tick, p_.age])
+				for k_ in sm: print("SLIDE  %-24s %6d feet  mean %5.1f cm/s  above 30: %4.1f %%" % [k_, sm[k_][0], sm[k_][1] / sm[k_][0], 100.0 * sm[k_][2] / sm[k_][0]])
+				worst.sort_custom(func(x, y): return x[0] > y[0]); print("SLIDE worst ", worst.slice(0, 10))
+			"cross":                                # cross name n secs dist height fov [from]: a fixed camera beside the way of a walker; n pictures while they go past
+				var c1: Ped = null; var n0 := int(a[7]) if a.size() > 7 else 0; var L1: Array = Game.crowd.peds.filter(func(x): return x.state in [Ped.WALK, Ped.GOTO] and x.vel.length() > 0.7 and x.rig.visible and x.room < 0); L1.sort_custom(func(x, y): return x.global_position.distance_to(pl.global_position) < y.global_position.distance_to(pl.global_position))
+				if L1.size() <= n0: print("cross: nobody walks here")
+				else:
+					c1 = L1[n0]; var f1 := Vector3(sin(c1.yaw), 0, cos(c1.yaw)); var r1 := Vector3(-f1.z, 0, f1.x); var sc_ := float(a[3]); var ds1 := float(a[4]); var at1 := c1.global_position + f1 * c1.vel.length() * sc_ * 0.5; var best1 := r1
+					for sg: float in [1.0, -1.0]:
+						var hit := Game.ray(at1 + Vector3(0, 1.2, 0), at1 + Vector3(0, 1.2, 0) + r1 * sg * ds1, 3)
+						if hit.is_empty(): best1 = r1 * sg; break
+					var cm: FollowCam = main.cam; cm.cine = true; cm.fov = float(a[6]); cm.global_position = at1 + best1 * ds1 + Vector3(0, float(a[5]), 0); cm.look_at(at1 + Vector3(0, 0.92, 0)); print("cross ", c1.look.get("sex", 1), " v ", snappedf(c1.vel.length(), 0.01), " clip ", c1.rig.clip, " at ", c1.global_position.snappedf(0.1))
+					for i_ in int(a[2]):
+						await _snap("%s%02d" % [a[1], i_])
+						var t2_: float = Game.time + sc_ / float(a[2])
+						while Game.time < t2_: await get_tree().process_frame
+					print("cross end v ", snappedf(c1.vel.length(), 0.01), " moved ", (c1.global_position - at1 + f1 * c1.vel.length() * sc_ * 0.5).snappedf(0.01))
+			"film":                                 # film name n secs dx h dz fov: the player from beside, the camera goes along; n pictures while whatever is held goes on
+				for i_ in int(a[2]):
+					var P9 := pl.get_global_transform_interpolated().origin; var cf: FollowCam = main.cam; cf.cine = true; cf.fov = float(a[7]); cf.global_position = P9 + Vector3(float(a[4]), float(a[5]), float(a[6])); cf.look_at(P9 + Vector3(0, 0.90, 0))
+					await _snap("%s%02d" % [a[1], i_])
+					var t3_: float = Game.time + float(a[3]) / float(a[2])
+					while Game.time < t3_ - 0.001: await get_tree().process_frame
+			"reel":                                 # reel name n secs: n pictures from where `view` put the camera while the game goes on
+				for i_ in int(a[2]):
+					await _snap("%s%02d" % [a[1], i_])
+					var t4_: float = Game.time + float(a[3]) / float(a[2])
+					while Game.time < t4_ - 0.001: await get_tree().process_frame
+			"falls":                                # falls n [kind]: n people fall one after the other (kind 0 beaten, 1 shot, 2 car, 3 kicked again while they lie there); prints how far knees, elbows and hips ended up bent and whether feet or hands lie inside the trunk
+				var bad_ := 0; var kf := []; var hf := []; var flat := 0; var tot_ := 0; var kd := int(a[2]) if a.size() > 2 else -1; var lie := {}
+				for n_ in int(a[1]):
+					var at_ := _ground(pl.global_position + (Vector3(sin(n_ * 1.7), 0, cos(n_ * 1.7)) * 4.0 if a.size() < 4 else Vector3((n_ % 4) * 2.7 - 4.0, 0, (n_ / 4) * 2.7 + 2.5))); var q9: Ped = Game.crowd.spawn(Looks.random(n_ * 77 + 5, "midtown"), at_, Ped.STAND); q9.yaw = randf() * TAU; q9.want = q9.yaw; q9.keep = true
+					for i_ in 40: await get_tree().physics_frame
+					var kk := kd if kd >= 0 else n_ % 6; var dr := Vector3(sin(n_ * 2.3), 0, cos(n_ * 2.3)); var ps: Vector3 = dr * float([2.6, 1.2, 8.0, 2.6, 2.0, 2.4][kk]) + Vector3(0, float([0.7, 0.2, 3.0, 0.7, 0.3, 0.7][kk]), 0); 
+					if kk == 4:                      # knocked down, crawling off, then killed on the ground
+						q9.hp = 27.0; q9.knock(ps); var w4 := 0
+						while q9.act != "crawl" and w4 < 800: w4 += 1; await get_tree().physics_frame
+						for i_ in 70: await get_tree().physics_frame
+						print("     ", q9.act, " after ", w4 / 60.0)
+					if kk == 5:                      # knocked down, and killed while still falling
+						q9.hp = 40.0; q9.knock(ps); for i_ in 30: await get_tree().physics_frame
+					var hd_ := func() -> Vector3: return q9.ragd.parts[2].global_position if q9.ragd is Ragdoll and q9.ragd.parts.size() > 2 else q9.rig.bone("head").origin
+					var h0_: Vector3 = hd_.call(); var jump_ := 0.0
+					q9.hp = 1.0; q9.damage(500.0, q9.chest(), ps, null, ["blunt", "bullet", "car", "blunt", "blunt", "bullet"][kk])
+					var worst := 0.0; var secs_ := 0.0; var R9: Rig = q9.rig
+					while q9.ragd != null and secs_ < 9.0:
+						await get_tree().physics_frame; secs_ += 1.0 / 60.0
+						var h1_: Vector3 = hd_.call(); jump_ = maxf(jump_, h1_.distance_to(h0_)); h0_ = h1_
+						if kk == 3 and int(secs_ * 60.0) % 45 == 0 and q9.ragd is Ragdoll: q9.ragd.kick(R9.bone("pelvis").origin, dr * 2.6 + Vector3(0, 1.0, 0))
+						if q9.ragd is Ragdoll and q9.ragd.parts.size() > 10:
+							for i_: int in [7, 9]:
+								var A9: RigidBody3D = q9.ragd.parts[i_]; var B9: RigidBody3D = q9.ragd.parts[i_ + 1]; worst = maxf(worst, A9.global_basis.y.angle_to(B9.global_basis.y))
+					for i_ in 3: await get_tree().process_frame
+					var P_ := R9.bone("pelvis").origin; var S_ := R9.bone("spine3").origin; var line_ := "   fall %d kind %d %.1f s " % [n_, kk, secs_]; tot_ += 1; var inn := ""
+					for sd: String in ["l", "r"]:
+						var T9 := R9.bone("thigh_" + sd).origin; var C9 := R9.bone("calf_" + sd).origin; var F9 := R9.bone("foot_" + sd).origin; var k9 := rad_to_deg((C9 - T9).angle_to(F9 - C9)); var h9 := rad_to_deg((C9 - T9).angle_to(P_ - S_)); kf.append(k9); hf.append(h9); line_ += " knee %3.0f hip %3.0f" % [k9, h9]
+						for w_: String in ["foot_" + sd, "toe_" + sd, "hand_" + sd]:
+							var X9 := R9.bone(w_).origin; var c9 := Geometry3D.get_closest_point_to_segment(X9, P_, S_)
+							if X9.distance_to(c9) < 0.13: inn += " " + w_
+					var wide := R9.bone("foot_l").origin.distance_to(R9.bone("foot_r").origin); line_ += " most %3.0f feet apart %.2f head jumped %.2f m" % [rad_to_deg(worst), wide, jump_]
+					if maxf(kf[-1], kf[-2]) < 22.0 and wide < 0.32: flat += 1; line_ += " PLANK"
+					if inn != "": bad_ += 1; line_ += " INSIDE" + inn
+					print(line_)
+					if a.size() < 4: Game.crowd.corpses.erase(q9); Game.crowd.remove(q9)
+				kf.sort(); print("FALLS %d  limbs inside the trunk %d  like a plank %d  knees median %.0f most %.0f  hips most %.0f" % [tot_, bad_, flat, kf[kf.size() / 2], kf[-1], hf.max()])
+			"duel":                                 # duel name n secs every side h dist fov: the player and the person put there with `ped`, from beside both; the fire button every so many seconds (0 = never)
+				var q8: Ped = pl.get_meta("q"); var nx8 := 0.0; var d8 := q8.global_position - pl.global_position; d8.y = 0.0; d8 = d8.normalized(); var s8 := Vector3(-d8.z, 0.0, d8.x) * float(a[5]); var cd: FollowCam = main.cam; var m_ := ""; var t9: float = Game.time
+				for i_ in int(a[2]):
+					var t8: float = Game.time + float(a[3]) / float(a[2])
+					while Game.time < t8 - 0.001:
+						await get_tree().process_frame
+						if float(a[4]) > 0.0 and Game.time > nx8: nx8 = Game.time + float(a[4]); pl.input.press("fire")
+						var k8 := "%s / %s" % [pl.mo, q8.mo if is_instance_valid(q8) else "-"]
+						if k8 != m_: m_ = k8; print("   %.2f picture %d  %s  l %.2f" % [Game.time - t9, i_, k8, q8.global_position.distance_to(pl.global_position)])
+					var P8 := pl.get_global_transform_interpolated().origin; var m8 := (P8 + q8.get_global_transform_interpolated().origin) * 0.5; cd.cine = true
+					if a.size() > 9: m8 = q8.get_global_transform_interpolated().origin          # a tenth word: the other person alone
+					cd.fov = float(a[8]); cd.global_position = m8 + s8 * float(a[7]) + Vector3(0, float(a[6]), 0); cd.look_at(m8 + Vector3(0, 0.92 if a.size() < 10 else 0.70, 0))
+					await _snap("%s%02d" % [a[1], i_])
+			"stance":                               # stance [secs]: which recordings the hero stands in, how often they change, how far feet and hips travel meanwhile
+				var n_ := {}; var R_: Rig = pl.rig; var was_ := ""; var t1: float = Game.time + (float(a[1]) if a.size() > 1 else 10.0); var tr := [0.0, 0.0, 0.0]; var pv := []; var line := ""; var t_ := Game.time; var up_ := [0.0, 0.0]
+				while Game.time < t1:
+					await get_tree().process_frame
+					var nm := String(Moves.list[int(Moves.core.info(R_.k, 0))].name) if R_.core else R_.clip; var P3 := [R_.bone("foot_l").origin, R_.bone("foot_r").origin, R_.bone("pelvis").origin]
+					if nm != was_: line += "  %.1f %s" % [Game.time - t_, nm]; was_ = nm
+					n_[nm] = float(n_.get(nm, 0.0)) + get_process_delta_time()
+					if pv.size(): for i_ in 3: tr[i_] += Vector2(P3[i_].x - pv[i_].x, P3[i_].z - pv[i_].z).length()
+					for i_ in 2: up_[i_] = maxf(up_[i_], P3[i_].y - pl.global_position.y)
+					pv = P3
+				print("STANCE", line, "  | seconds ", n_, "  | travelled left %.2f right %.2f hips %.2f m, ankles up to %.2f %.2f" % [tr[0], tr[1], tr[2], up_[0], up_[1]])
 			"till":                                 # till <expression>: draws pictures until it is true (800 at most)
 				var te_ := Expression.new(); te_.parse(" ".join(a.slice(1)), ["pl", "Game", "main"])
 				for tq_ in 800:
@@ -326,6 +443,9 @@ func _run() -> void:
 			"side":                                 # side x y z fov : a camera that travels along beside the player and looks at the hips; "side off"
 				var sc: FollowCam = main.cam; sc.cine = a[1] != "off"; beside = Vector3(float(a[1]), float(a[2]), float(a[3])) if sc.cine else Vector3.INF; beside_yaw = pl.yaw
 				if sc.cine: sc.fov = float(a[4]) if a.size() > 4 else 45.0
+			"clerk":                                # clerk [fov] [side] : what a customer sees of whoever stands behind the counter
+				var R: Rooms.Room = Game.rooms.live.get(shop_i); if R == null or not is_instance_valid(R.keeper): print("  nobody there"); continue
+				var kc: FollowCam = main.cam; kc.cine = true; var kp: Vector3 = R.keeper.global_position; var dp := R.spot(R.K.meta.desk[0], R.K.meta.desk[1]); kc.position = dp + (dp - kp).normalized() * 0.25 + (dp - kp).normalized().cross(Vector3.UP) * (float(a[2]) if a.size() > 2 else 0.0) + Vector3(0, 1.62, 0); kc.look_at(kp + Vector3(0, 1.20, 0)); kc.fov = float(a[1]) if a.size() > 1 else 55.0; print("  clerk ", R.keeper.look.parts, " ", R.keeper.look.col)
 			"viewto":                               # free camera aimed at a thing: viewto dx dy dz fov expression
 				var ev := Expression.new(); ev.parse(" ".join(a.slice(5)), ["pl", "Game", "main"]); var tp: Vector3 = ev.execute([pl, Game, main], self); var vc: FollowCam = main.cam; vc.cine = true; vc.position = tp + Vector3(float(a[1]), float(a[2]), float(a[3])); vc.look_at(tp); vc.fov = float(a[4]); print("viewto ", tp.snappedf(0.1))
 			"pano":                                 # pano name x h z [exposure] : the town all round from one point, without people, cars and sky (magenta): the raw material of the reflections
@@ -350,6 +470,11 @@ func _run() -> void:
 			"bench":                                # bench 0,1,2|all [parts] : the built-in performance test
 				var B := Bench.new(); B.quiet = true; add_child(B); var wl := []; if a.size() > 1 and a[1] != "all": for x in a[1].split(","): wl.append(int(x))
 				print(await B.run(wl, a.size() > 2)); for o in B.rows: print("  ", o.name, " n ", o.n); for r in o.table: print("      %-14s total %.1f ms  longest %.2f  %d times" % r)
+				B.long_.sort_custom(func(x, y): return x[0] > y[0]); print("LONG PICTURES over %.0f ms: %d" % [B.slow_, B.long_.size()])
+				for q in B.long_.slice(0, 40):
+					var L_ := []; for k_ in q[1]: L_.append([int(q[1][k_]), k_])
+					L_.sort(); L_.reverse(); var o_ := ""; for e_ in L_.slice(0, 5): if e_[0] > 400: o_ += "  %s %.1f" % [e_[1], e_[0] / 1000.0]
+					print("  %.1f ms at %.0f m   programs built %d  %s" % [q[0], q[3], q[2], o_])
 			"phone": get_viewport().mesh_lod_threshold *= float(get_viewport().size.x) / 2400.0; print("phone: detail levels as on a screen 2400 pixels wide")
 			"quality": Store.set_.quality = int(a[1]); Store.apply(false); print("quality ", a[1])
 			"buttons": await _buttons(a[1] if a.size() > 1 else "")
@@ -393,10 +518,31 @@ func _run() -> void:
 				if a.size() > 6: for w_ in int(float(a[6]) * 60.0): await get_tree().physics_frame          # the finger stays where it is for a while
 				for w_ in 3: await get_tree().process_frame
 				print("swipe (%.0f, %.0f) by (%.0f, %.0f) in %.2f s, %d pictures: turned %.1f, tilted %.1f degrees" % [p0.x, p0.y, by.x, by.y, T, nf, rad_to_deg(wrapf(main.cam.yaw - y0, -PI, PI)), rad_to_deg(main.cam.pitch - q0)]); var e1 := InputEventScreenTouch.new(); e1.index = 3; e1.position = xf * was; Input.parse_input_event(e1); await get_tree().process_frame
+			"feel":                                 # feel x y z dx dz : does the body that feels ahead for everybody stop at that wall?
+				var c_: Crowd = Game.crowd; var o_ := Vector3(float(a[1]), float(a[2]), float(a[3])); var d_ := Vector3(float(a[4]), 0, float(a[5])); var h_ := Game.ray(o_ + Vector3(0, 0.9, 0), o_ + Vector3(0, 0.9, 0) + d_, 1)
+				for y_ in [0.2, 0.5, 0.9, 1.3, 1.6]: var hh: Dictionary = Game.ray(o_ + Vector3(0, y_, 0), o_ + Vector3(0, y_, 0) + d_, 1); print("  ray at ", y_, "  ", (hh.position as Vector3).snappedf(0.01) if hh.size() else "nothing", " normal ", (hh.normal as Vector3).snappedf(0.01) if hh.size() else "-")
+				for step_ in [1.0, 0.25, 0.05]:
+					var at_ := o_; var l_ := 0.0; var hit_ := false
+					while l_ < d_.length():
+						c_.mp.from = Transform3D(Basis(), at_); c_.mp.motion = d_.normalized() * step_
+						if PhysicsServer3D.body_test_motion(c_.feel.get_rid(), c_.mp, c_.mr): hit_ = true; print("  step ", step_, " stopped after ", snappedf(l_ + c_.mr.get_travel().length(), 0.01), " normal ", c_.mr.get_collision_normal().snappedf(0.01), " depth ", snappedf(c_.mr.get_collision_depth(), 0.001), " collider ", c_.mr.get_collider()); break
+						at_ += d_.normalized() * step_; l_ += step_
+					if not hit_: print("  step ", step_, " not stopped")
+			"snaps":                                # snaps on|log [radius] ... snaps off: jumps in what is really drawn, of everybody near the camera (dev/snaps.gd)
+				var S_ := get_node_or_null("Snaps"); if S_ == null: S_ = load("res://dev/snaps.gd").new(); S_.name = "Snaps"; add_child(S_)
+				if a[1] == "off": S_.end()
+				else: S_.begin(float(a[2]) if a.size() > 2 else 25.0); S_.log_ = a[1] == "log"
+			"scripts": EngineDebugger.profiler_enable("scripts", a[1] == "on")          # needs godot -d: time per script function, printed at "off"
 			"draw": RenderingServer.render_loop_enabled = a[1] == "on"          # normally only the pictures are drawn; "draw on" draws everything, as on the phone
 			"pipes": var I := RenderingServer.get_rendering_info; print("pipes: mesh %d surface %d DRAW %d background %d canvas %d" % [I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION), I.call(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS)])
 			"stat": print("phys %.2f ms  idle %.2f ms  nodes %d" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	get_tree().quit()
+## one picture of this very moment, for films
+func _snap(n: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out + n + ".png")
+	RenderingServer.render_loop_enabled = false
 func _ground(p: Vector3) -> Vector3: var h := Game.ray(p + Vector3(0, 6, 0), p - Vector3(0, 12, 0), 1); return (h.position if h.size() else p) + Vector3(0, 0.05, 0)
 func _ms() -> float:
 	for i in 3: await get_tree().process_frame

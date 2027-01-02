@@ -16,7 +16,8 @@ func vel() -> Vector3: return car.linear_velocity if car and seated() and car.mo
 func eye() -> Vector3: return global_position + Vector3(0, 1.6 if not crouch else 1.1, 0)
 func gun_out() -> bool: return gun != "fist" and holster <= 0.0 and Game.arms != null and Game.arms.INFO[gun].kind != "melee"
 func scary() -> bool: return gun_out() and (aiming or noise > 0.0)
-func cam_lift() -> Vector3: return Vector3(0, lift, 0) + (rig.position * 0.0)
+var carry := Vector3.ZERO          # set down somewhere else without anything moving in the picture: the camera catches up gently
+func cam_lift() -> Vector3: return Vector3(0, lift, 0) + carry
 func busy() -> bool: return state != FOOT or down
 ## Solid again two physics steps after being put somewhere: moved while solid, the body would strike everything near it with the speed of the jump
 func solid() -> void: cs.disabled = true; solid_in = 3; feet.put(); lift = 0.0
@@ -480,21 +481,20 @@ func try_enter(v: Vehicle = null) -> bool:
 		return false
 	var occupied := v.driver == null and v.brain is RoadCar; seat_i = 0 if occupied or v.door_spot(0).distance_to(global_position) < v.door_spot(1).distance_to(global_position) + 2.6 else 1
 	if _blocked(v, seat_i): seat_i = 1 - seat_i
-	target_car = v; state = ENTER; enter_t = 0.0; act = "goto"; act_t = 2.2; aiming = false; crouch = false; reload_t = 0
+	target_car = v; state = ENTER; enter_t = 0.0; act = "goto"; act_t = 3.0; aiming = false; crouch = false; reload_t = 0
 	if v.brain is RoadCar: v.brain.hold = true
 	return true
 func _enter(dt: float) -> void:
 	var v := target_car
 	if v == null or not is_instance_valid(v) or v.mode == Vehicle.OFF or (v.dead and act != "in"): _break_off(); return
 	if act == "goto":
-		act_t -= dt; var d := _way(v) - global_position; d.y = 0; velocity = d.normalized() * minf(4.2, d.length() * 6.0); speed = Vector2(velocity.x, velocity.z).length()
-		if speed > 0.3: want = atan2(d.x, d.z); yaw = lerp_angle(yaw, want, 0.25); rotation.y = yaw
+		act_t -= dt; var d := _way(v) - global_position; d.y = 0; act = ""; var hv := _go(dt, Vector3(velocity.x, 0, velocity.z), d, 1.0, clampf(d.length() * 3.0, 1.2, 3.4), false); velocity = Vector3(hv.x, 0, hv.z); speed = hv.length(); rotation.y = yaw          # the same legs as always: a turn, a few steps, slower near the door
 		feet.go(dt); lift -= feet.step
-		act = ""; _anim_foot(dt, velocity); act = "goto"
-		if input.move.length() > 0.6 and act_t < 1.9:
+		_anim_foot(dt, hv); act = "goto"
+		if input.move.length() > 0.6 and act_t < 2.7:
 			state = FOOT; act = ""
 			if v.brain is RoadCar: v.brain.hold = false
-		elif d.length() < 0.32 or (act_t < 0.0 and d.length() < 1.4): _open(v)
+		elif d.length() < 0.36 or (act_t < 0.0 and d.length() < 1.4): _open(v)
 		elif act_t < 0.0: state = FOOT; act = ""
 		return
 	enter_t += dt
@@ -691,7 +691,9 @@ func _detach(v: Vehicle, p: Vector3) -> void:
 	if rig.get_parent() != self: rig.get_parent().remove_child(rig); add_child(rig)
 	rig.transform = Transform3D(); var g := Game.ray(p + Vector3(0, 1.4, 0), p - Vector3(0, 2.5, 0), 1); global_position = g.position + Vector3(0, 0.03, 0) if g.size() else p; solid(); velocity = v.linear_velocity * 0.3; yaw = v.global_rotation.y; want = yaw; rotation = Vector3(0, yaw, 0); reset_physics_interpolation(); air = 0; fall_v = 0; _show_gun()
 func _leave_done(v: Vehicle) -> void:
-	var y := v.global_rotation.y; _detach(v, v.door_spot(seat_i)); yaw = y - 2.18 if seat_i == 0 else y + 2.18; want = yaw; rotation.y = yaw; state = FOOT; act = ""; v.driver = null; v.engine = false; v.thr = 0; v.brk = 0; v.hb = true; v.set_door(seat_i, 0.0); car = null; rig.play("idle", 0.25); left.emit(v)
+	# the figure stays where the last picture of the clip had it, standing beside the door; the player takes over place and heading from it
+	var h := rig.bone("pelvis"); var f := h.basis.z; var y := atan2(f.x, f.z); var at := v.door_spot(seat_i); var p := Vector3(h.origin.x, at.y, h.origin.z); rig.mod.melt(0.34)
+	_detach(v, p if p.distance_to(at) < 0.9 else at); yaw = y; want = yaw; rotation.y = yaw; reset_physics_interpolation(); state = FOOT; act = ""; v.driver = null; v.engine = false; v.thr = 0; v.brk = 0; v.hb = true; v.set_door(seat_i, 0.0); car = null; rig.play("idle", 0.25); left.emit(v)
 	if Game.audio: Game.audio.at("door_close", v.global_position)
 func ride(v: Vehicle, i := 2) -> void:
 	car = v; state = RIDE; cs.disabled = true
@@ -748,7 +750,7 @@ func knock(push: Vector3) -> void:
 func _downed(dt: float) -> void:
 	if ragd == null and act == "up":
 		act_t -= dt
-		if act_t <= 0.0: act = ""; down = false; state = FOOT; solid(); velocity = Vector3.ZERO; global_position.y += 0.03; reset_physics_interpolation()
+		if act_t <= 0.0: act = ""; down = false; state = FOOT; Ragdoll.arrive(self); solid(); velocity = Vector3.ZERO; global_position.y += 0.03; reset_physics_interpolation()
 func _die(push: Vector3, how: String) -> void:
 	hp = 0.0; stats.downs += 1; aiming = false; var v := car
 	if state == ENTER and not (seated() and v): _break_off()
@@ -764,6 +766,7 @@ func revive(p: Vector3, y: float) -> void:
 var _grim := 0.0
 func _process(dt: float) -> void:
 	if rig == null: return
+	carry *= exp(-4.0 * dt)
 	if wet > 0.0 and state != SWIM: wet = maxf(wet - dt * 0.02, 0.0)
 	if rig.wounds.size() and hp > max_hp * 0.9: rig.heal()
 	rig.near(Game.cam_pos().distance_to(rig.global_position) * Game.zoom(), 16.0, 999.0)

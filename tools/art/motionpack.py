@@ -60,7 +60,7 @@ HANG = dict(index1=22, index2=30, grip1=32, grip2=42, thumb=10)
 if __name__ == '__main__' and '--stance' in sys.argv:
     c = Clip(stance().G[None], stance().P[None]); stick({'stance side': c}, '/tmp/claude-0/s/204506615364/scratchpad/stance.png', n=1); print(c.joints()[0][[BI[k] for k in ('uarm_l', 'farm_l', 'hand_l', 'foot_l', 'toe_l')]].round(3))
 # ------------------------------------------------------------------ takes: name, from, to (seconds), who uses it, how
-MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE, RUN, GUT = (1 << i for i in range(14))          # RUN on top of the others: only while somebody runs or is about to
+MEN, WOMEN, OLD, DRUNK, HURT, CROUCH, SNEAK, GUARD, SIDE, CASUAL, CARRY, PHONE, RUN, GUT, HE = (1 << i for i in range(15))          # RUN on top of the others: only while somebody runs or is about to
 SUBJ = {}                                                       # performer -> standing frames that tell how he wears his markers
 def neutral(sub):
     """How this performer stands: mean rotation of every bone (facing +z) over moments of quiet standing, and how far his hips are in front of his ankles"""
@@ -108,6 +108,24 @@ def taller(c, on=None, k=0.35, fps=60, loop=False, least=6.0):
     w = np.minimum(np.interp(t, t[ok], w[ok]), lim); w, l3 = (np.tile(w, 3), np.tile(lim, 3)) if loop else (w, lim)
     for _ in range(3): w = np.minimum(gf(w, 0.075 * fps, mode='nearest'), l3 + 0.001)
     w = gf(w, 0.03 * fps, mode='nearest'); w = w[T:2 * T] if loop else w; c.P[:, 1] += np.maximum(w, -0.004); legs_to(c, A0); return c
+ARMS_ = [i for i, n in enumerate(NAMES) if n[:4] in ('uarm', 'farm', 'hand', 'thum', 'inde', 'grip')]
+def bow(c, want):
+    """The same person cannot stand upright in one take and stoop in the next: the trunk gets the lean `want` (degrees, on average); the arms keep hanging, the eyes keep looking ahead"""
+    Q = c.joints(); y = np.radians(gfe(c.yaw(), 8)); f = np.stack([np.sin(y), 0 * y, np.cos(y)], 1); u = Q[:, BI['neck']] - Q[:, 0]; d = want - float(np.degrees(np.arctan2((u * f).sum(1), u[:, 1])).mean()); left = np.stack([np.cos(y), 0 * y, -np.sin(y)], 1)
+    part = {'pelvis': 0.0, 'spine1': 0.35, 'spine2': 0.75, 'spine3': 1.2, 'neck': 0.8, 'head': 0.35, 'jaw': 0.35}
+    for i, n in enumerate(NAMES):
+        k = 0.2 if i in ARMS_ else 1.2 if n[:4] == 'clav' else part.get(n, 0.0)
+        if k: c.G[:, i] = Rot.from_rotvec(left * np.radians(d * k)).as_matrix() @ c.G[:, i]
+    return c
+def arms(c, want=33.0, most=1.75):
+    """Some performers walk with their arms glued to the body: their own swing, made as wide as that of the others"""
+    Q = c.joints(); y = np.radians(gfe(c.yaw(), 8)); f = np.stack([np.sin(y), 0 * y, np.cos(y)], 1); L = c.local(); G0 = c.G.copy()
+    for s in 'lr':
+        v = Q[:, BI['hand_' + s]] - Q[:, BI['uarm_' + s]]; w = np.ptp(np.percentile(np.degrees(np.arctan2((v * f).sum(1), -v[:, 1])), [5, 95])); g = float(np.clip(want / max(w, 1.0), 1.0, most))
+        if g < 1.05: continue
+        for b, k in (('uarm_', g), ('farm_', 1 + (g - 1) * 0.6)):
+            i = BI[b + s]; M = mean_rot(L[:, i]); L[:, i] = M @ Rot.from_rotvec(Rot.from_matrix(M.T @ L[:, i]).as_rotvec() * k).as_matrix()
+    d = Clip.of(L, c.P); c.G[:, ARMS_] = d.G[:, ARMS_]; return c
 def level(c, side=8.0, nod=19.0):
     """Performers stretch their necks between takes: nobody who waits lets the head hang on the shoulder. Leaning and nodding stay as they are while small and never go beyond the limits"""
     H = c.G[:, BI['head']]; X, F = H[:, :, 0], H[:, :, 2]; roll = np.arcsin(np.clip(X[:, 1], -1, 1)); nick = np.arcsin(np.clip(-F[:, 1], -1, 1)); s_, n_ = np.radians(side), np.radians(nod); a = -(roll - s_ * np.tanh(roll / s_)); b = -(nick - n_ * np.tanh(nick / n_)); flat = np.stack([F[:, 2], np.zeros(c.T), -F[:, 0]], -1); flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-6)
@@ -151,7 +169,16 @@ def curls():
         d = REST['hand_' + s][:, 0]; ax = nz(np.cross(d, PALM[s]))
         for b in ('thumb', 'index1', 'index2', 'grip1', 'grip2'): A[BI[f'{b}_{s}']] = ax
     return A
+def close_(e):
+    """a repeating clip whose end does not quite meet its start: half of the difference goes into the last part, half into the first"""
+    q = Rot.from_quat(e['q'].reshape(-1, 4) / 32767.0).as_quat().reshape(e['q'].shape); n = len(q); m = max(min(n // 3, int(0.7 * e['fps'])), 2); d = (Rot.from_quat(q[0]) * Rot.from_quat(q[-1]).inv()).as_rotvec(); h = e['hip'][0] - e['hip'][-1]
+    if np.degrees(np.linalg.norm(d, axis=1)).max() < 1.0 and np.linalg.norm(h) < 0.004: return
+    x = np.arange(n); s = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); w = 0.5 * s((x - (n - 1 - m)) / m) - 0.5 * s((m - x) / m)
+    for b in range(q.shape[1]): q[:, b] = (Rot.from_rotvec(np.outer(w, d[b])) * Rot.from_quat(q[:, b])).as_quat()
+    e['q'] = np.round(align(q) * 32767).astype('<i2'); e['hip'] = (e['hip'] + np.outer(w, h)).astype('<f4')
 def write(E_, path=OUT):
+    for e in E_:
+        if e['flags'] & LOOPF and not e['cyc'] and 'share' not in e: close_(e)
     own = [e for e in E_ if 'share' not in e]; at = {}; nf = sum(len(e['con']) for e in own); o = [struct.pack('<4i', 0x31564f4d, NB, len(E_), nf), np.array(PAR, '<i4').tobytes(), J.astype('<f4').tobytes(), JF.astype('<f4').tobytes(), curls().astype('<f4').tobytes()]; f = 0
     for e in own: at[id(e['con'])] = f; f += len(e['con'])
     for e in E_: o.append(struct.pack('<iifIffIi', at[id(e['con'])], len(e['con']), e['fps'], e['flags'], e['speed'], e['cost'], e['tags'], e['cyc']))
@@ -171,6 +198,8 @@ def job(t):
         n, a, b, tags, flags = t[:5]; c, on = take(n, a, b)
         if not tags & (RUN | CROUCH): taller(c, on, 0.6 if tags & (HURT | GUT | OLD) and not tags & MEN else 0.5 if tags & (DRUNK | SIDE) else 0.25)
         if flags & (IDLEF | STANDF): level(c)
+        if tags == OLD: bow(c, 6.5)
+        if tags in (MEN, OLD) and not flags & (IDLEF | STANDF): arms(c)
         return entry(t[5] if len(t) > 5 else n, c, on, tags, flags, trim=(3, 3)), None
     except Exception: import traceback; return None, t[0] + ' ' + traceback.format_exc()[-400:]
 R = lambda s, a, b: [f'{s}_{i:02d}' for i in range(a, b + 1)]
@@ -179,10 +208,12 @@ HAND = '''angry chest-open clapping climb-ladder climbup-1m-rm confused consume 
 fixing-kneeling freefall greeting grenade-throw hammering head-nod hit-chest hit-head hit-knockback idle-foldarms idle-hurt idle-listening idle-rail idle-talking idle-talkingphone insult interact jump-start jump-air jump-land jump-running
 kick-front kick-side kick-roundhouse kneel knock land-three-point laytoidle ledge-climb-up ledge-hang open-door overhandthrow pick-up pickup-table pistol-reload pistol-idle pistol-aim-neutral punch-cross punch-jab push reject
 rifle-idle rifle-reload roll salute sit-ground-idle sitting-enter sitting-exit sitting-idle sitting-talking swim-fwd swim-idle texting-walk throw-ball tired-hunched crouch-idle weapon-block tired-kneeling kick-breach victory weapon-draw yes driving'''.split()
-IDLES = ['113_21', '111_28', '40_10@2.6-11.4', '40_10@28.6-38.2', '40_11@0-14.4', '40_11@37.6-44.4', '137_28@0-8.2', '137_28@10.8-22.0', '137_28@25.6-30.9']                     # people waiting: weight shifts, half steps, looking about; not the stretches with the hands behind the hips or bent over
+IDLES = ['113_21', '111_28', '77_02@0.2-7.8', '40_11@0-5.5', '18_08@1.7-10.3']                     # people standing at ease: weight shifts, looking about, both feet stay where they are
+IDLES_ = [('137_41@2.4-10.7', HE), ('137_41@34.2-43', HE), ('137_23@31-37.7', WOMEN)]                     # legs apart and hands on the hips; arms crossed, a look at the watch
+FIDGETS = ['40_10@2.6-11.4', '40_10@28.6-38.2', '40_11@0-14.4', '40_11@37.6-44.4', '137_28@0-8.2', '137_28@10.8-22.0', '137_28@25.6-30.9']                     # impatient waiting, a half step every second: only at a red light; not the stretches with the hands behind the hips or bent over
 SIDES = R(69, 34, 67) + ['143_39', '143_40', '127_13', '127_14'] + R(40, 2, 3)          # backwards and sideways while looking elsewhere: aiming, guarding, squaring up
 WALKS = ['104_02', '104_19', '104_22', '104_27', '104_35', '104_39', '105_29', '105_57', '105_62', '105_17', '105_22'] + R(16, 11, 34) + R(69, 20, 33) + ['69_13', '69_16', '69_17', '69_18', '69_19', '16_47', '16_58', '113_22', '113_09', '38_04@0-40']
-RUNS = ['104_01', '143_42', '143_01', '143_02', '143_03', '77_12', '77_13', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
+RUNS = ['143_42', '143_01', '143_02', '143_03', '77_12', '77_13', '104_04', '104_06', '104_08', '104_09', '104_10', '104_37', '104_48', '104_53', '104_54', '104_55', '104_56', '104_57', '16_08'] + R(16, 35, 46) + R(16, 48, 57) + R(127, 6, 12) + ['127_04', '127_15', '127_16', '127_17', '127_18', '127_19', '127_20', '128_02', '128_03', '128_05', '128_06', '128_07', '128_08']
 FAST = {'143_42': (1.25, 1.5), '77_10': (1.2, 1.4), '38_04': (1.3,), '113_22': (1.3, 1.6), '113_09': (1.3,), '104_30': (1.25,), '104_31': (1.25,), '69_16': (1.4,), '69_17': (1.4,), '69_18': (1.4,), '69_19': (1.4,), '69_13': (1.4,), '104_56': (1.2,), '104_57': (1.2,), '127_17': (1.2,), '127_18': (1.2,)}
 # walks of their own: drunk, a hurt leg, a hand on the belly, old and careful, low behind cover
 STYLES = [('105_09', DRUNK), ('137_14', DRUNK), ('105_24', HURT), ('105_25', HURT), ('105_26', GUT), ('105_21', OLD), ('105_18', OLD), ('105_10', OLD)] + [(n, CROUCH) for n in ('136_09', '136_10', '136_11', '136_12', '77_14', '139_32', '139_33')]
@@ -305,7 +336,7 @@ CHATS = [('talk', ('18_08', 2.6), [('138_13', 0.0, 3.6, False), ('138_42', 0.0, 
          ('hear', ('18_08', 2.6), [], 1.0, dict(secs=7.6)), ('hear_b', ('113_21', 0.2), [], 1.0, dict(secs=9.2, arms='idle-foldarms', sway=0.6)), ('hear_c', ('111_28', 5.0), [], 1.0, dict(secs=9.2, sway=0.8)), ('hear_d', ('77_02', 0.2), [], 1.0, dict(secs=6.4, sway=0.7))]
 if __name__ == '__main__' and '--men' in sys.argv:
     import m2m
-    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF, n.replace('@', '.')) for n in IDLES] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
+    T_ = [span_(n) + (MEN, MATCHF | MIRF) for n in WALKS] + [span_(n) + (MEN | RUN, MATCHF | MIRF) for n in RUNS] + [span_(n) + (MEN | WOMEN | OLD, MATCHF | MIRF | IDLEF, n.replace('@', '.')) for n in IDLES] + [span_(n) + (CASUAL, MATCHF | MIRF | IDLEF, 'f' + n.replace('@', '.')) for n in FIDGETS] + [span_(n) + (t, MATCHF | MIRF | IDLEF, n.replace('@', '.')) for n, t in IDLES_] + [span_(n) + (SIDE, MATCHF | MIRF) for n in SIDES] + [span_(n) + (t, MATCHF | MIRF) for n, t in STYLES]
     with Pool(4) as p: p.map(neutral, sorted({t[0].split('_')[0] for t in T_})); Rr = p.map(job, T_, chunksize=1); Hr = p.map(job_m, HAND, chunksize=4)
     with Pool(4) as p: Jr = p.map(hop, HOPS, chunksize=1) + p.map(climb, CLIMBS, chunksize=1); Cr = p.map(chat, CHATS, chunksize=1)
     for e, x in Rr + Hr + Jr + Cr:

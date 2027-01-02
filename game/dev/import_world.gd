@@ -65,6 +65,7 @@ func lens(kind: String) -> Array:
 	if not lens_.has(kind):
 		var r := []; var f := "res://art/props/%s.res" % kind
 		if kind.begins_with("lamp") and ResourceLoader.exists(f): var K: PropKind = load(f); var l: Array = K.meta.get("lamp", []); if l.size(): r.append(l); if kind == "lamp_double": r.append([l[0], l[1], -float(l[2])])
+		if kind == "stall": r.append([0.0, 2.16, 0.2])
 		lens_[kind] = r
 	return lens_[kind]
 ## how readily the paint on a wall flakes off, how strongly run-off shows on it

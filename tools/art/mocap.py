@@ -98,6 +98,36 @@ RELAX = dict(index1=18, index2=26, grip1=26, grip2=34, thumb=6); FIST = dict(ind
 def fingers(c, side, K, w=None):
     for b, a in K.items(): i = BI[f'{b}_{side}']; c.G[:, i] = c.G[:, PAR[i]] @ curl(side, a * (0.55 if b == 'thumb' else 1.0))
     return c
+def steady(c, bones=('neck', 'head', 'toe_l', 'toe_r', 'hand_l', 'hand_r'), lim=26.0):
+    """A joint that turns faster than anybody can (degrees in a 60th of a second) has lost its markers: the frames around are filled from both sides"""
+    from scipy.ndimage import binary_dilation
+    from scipy.spatial.transform import Slerp
+    k = 60.0 / FPS; L = c.local(); hit = False; kids = {}
+    for n in bones:
+        i = BI[n]; w = np.degrees(Rot.from_matrix(np.swapaxes(L[:-1, i], 1, 2) @ L[1:, i]).magnitude()); q = np.r_[False, w > lim * k]; bad = q | np.r_[q[1:], False]
+        if not bad.any(): continue
+        bad = binary_dilation(bad, iterations=max(int(round(4 / k)), 1)); g = np.flatnonzero(~bad)
+        if len(g) < 2: continue
+        L[:, i] = np.where(bad[:, None, None], Slerp(g, Rot.from_matrix(L[g, i]))(np.clip(np.arange(len(L)), g[0], g[-1])).as_matrix(), L[:, i]); hit = True
+    if hit: c.G = Clip.of(L, c.P).G
+    return c
+def sound_feet(c):
+    """Some takes have mixed-up markers at the feet: a foot lies upside down for a whole take or turns over for a few frames in every swing.
+    Rolled feet are rolled back, frames that no ankle could do are filled from both sides"""
+    from scipy.ndimage import binary_dilation
+    from scipy.spatial.transform import Slerp
+    sw = lambda M: np.swapaxes(M, 1, 2); roll = rz(180.0); k = 60.0 / FPS
+    for s in 'lr':
+        ca, fo, to = (BI[n + '_' + s] for n in ('calf', 'foot', 'toe')); L = sw(c.G[:, ca]) @ c.G[:, fo]; T = sw(c.G[:, fo]) @ c.G[:, to]; far = lambda R: np.linalg.norm(Rot.from_matrix(R).as_rotvec(degrees=True) * [0.7, 1.0, 1.0], axis=1)
+        A = L @ roll; turn = far(A) < far(L); L = np.where(turn[:, None, None], A, L)
+        for _ in range(2):
+            r = Rot.from_matrix(L).as_rotvec(degrees=True); m = np.median(r, 0); bad = (r[:, 0] < -58) | (r[:, 0] > 56) | (np.abs(r[:, 1] - m[1] * 0.5) > 44) | (np.abs(r[:, 2] - m[2] * 0.5) > 38); w = np.degrees(Rot.from_matrix(sw(L[:-1]) @ L[1:]).magnitude()); q = w > 24 * k; bad[:-1] |= q; bad[1:] |= q
+            if not bad.any(): break
+            bad = binary_dilation(bad, iterations=max(int(round(2 / k)), 1)); g = np.flatnonzero(~bad)
+            if len(g) < 2: L[:] = Rot.from_rotvec(np.array([8.0, 0, 8.0 if s == 'l' else -8.0]), degrees=True).as_matrix(); break
+            L = np.where(bad[:, None, None], Slerp(g, Rot.from_matrix(L[g]))(np.clip(np.arange(len(L)), g[0], g[-1])).as_matrix(), L)
+        c.meta['feet_' + s] = float(bad.mean()); c.G[:, fo] = c.G[:, ca] @ L; c.G[:, to] = c.G[:, fo] @ T
+    return c
 def retarget(name, a=0.0, b=None, hands=0.6, sway=None, raw=False):
     """Seconds a..b of a capture as a Clip at 30 frames per second, standing on the ground, starting at the origin and facing +z."""
     v = load(name); M = v.m; R0, P0 = v.fk(M[:1]); hz = 60 if name[:3] in ('141', '142', '143') else 120; step = hz // FPS; f0 = max(1, int(a * hz)); f1 = len(M) if b is None else min(len(M), int(b * hz)); R, P = v.fk(M[f0:f1:step]); D = R @ np.swapaxes(R0, 2, 3); G = np.zeros((len(R), NB, 3, 3)); G[:] = np.eye(3)
@@ -115,7 +145,7 @@ def retarget(name, a=0.0, b=None, hands=0.6, sway=None, raw=False):
     c = Clip(G, np.zeros((len(R), 3))); hl = [np.linalg.norm(v.o[v.i[q]]) for q in ('LeftLeg', 'LeftFoot')]; mine = np.linalg.norm(J[BI['calf_l']] - J[BI['thigh_l']]) + np.linalg.norm(J[BI['foot_l']] - J[BI['calf_l']]); k = mine / sum(hl); hip = 0.5 * (P[:, v.i['LeftUpLeg']] + P[:, v.i['RightUpLeg']]) * k; c.P = hip - np.einsum('tij,j->ti', c.G[:, 0], 0.5 * (J[BI['thigh_l']] + J[BI['thigh_r']]) - J[0])
     for s in 'lr':
         i = BI['hand_' + s]; p = PAR[i]; c.G[:, i] = blend(c.G[:, p], c.G[:, i], hands); fingers(c, s, RELAX)
-    c.smooth(0.8)
+    sound_feet(c); steady(c); c.smooth(0.8)
     if raw: return c.ground()                     # stays where the take had it: for scenes with two performers
     c.turn(-c.yaw()[:3].mean()); c.center(); c.ground(); return c
 def loop(c, lo, hi, t0=None, t1=None, face=None, straight=True, fade=8, tw=1.0, vmin=0.0):
@@ -168,7 +198,7 @@ class Pose:
         pole = np.array(pole, float) * [1 if s == 'l' else -1, 1, 1]; p.limb(f'uarm_{s}', f'farm_{s}', f'hand_{s}', target, pole, 1 if s == 'l' else -1); h = BI['hand_' + s]; p.G[h] = p.G[PAR[h]] if d is None else frame(np.array(d, float), np.array(l, float)) @ REST['hand_' + s].T; c = Clip(p.G[None], p.P[None]); fingers(c, s, K or RELAX); p.G = c.G[0]; return p
     def leg(p, s, target, pole=(0, 0, 1), pitch=0.0, yaw=0.0, toe=0.0):
         """Ankle joint to `target`; foot pitched (toes up +) and turned out."""
-        sx = 1 if s == 'l' else -1; p.limb(f'thigh_{s}', f'calf_{s}', f'foot_{s}', target, np.array(pole, float) * [sx, 1, 1], 0); i = BI['thigh_' + s]; Q = p.Q(); K_, A_ = Q[BI['calf_' + s]], Q[BI['foot_' + s]]; S = Q[i]; bend = np.cross(A_ - K_, K_ - S); hx = bend if np.linalg.norm(bend) > 0.01 else X; hx = hx if hx[0] > 0 or abs(hx[0]) < 0.3 * np.linalg.norm(hx) else -hx; p.G[i] = frame(K_ - S, hx) @ REST['thigh_' + s].T; p.G[BI['calf_' + s]] = frame(A_ - K_, hx) @ REST['calf_' + s].T; f = ry(yaw * sx) @ rx(-pitch); p.G[BI['foot_' + s]] = f; p.G[BI['toe_' + s]] = f @ rx(-toe); return p
+        sx = 1 if s == 'l' else -1; p.limb(f'thigh_{s}', f'calf_{s}', f'foot_{s}', target, np.array(pole, float) * [sx, 1, 1], 0); i = BI['thigh_' + s]; Q = p.Q(); K_, A_ = Q[BI['calf_' + s]], Q[BI['foot_' + s]]; S = Q[i]; bend = np.cross(K_ - S, A_ - K_); px = p.G[0] @ X; hx = bend if np.linalg.norm(bend) > 0.002 else px; hx = hx if hx @ px > -0.6 * np.linalg.norm(hx) else -hx; p.G[i] = frame(K_ - S, hx) @ REST['thigh_' + s].T; p.G[BI['calf_' + s]] = frame(A_ - K_, hx) @ REST['calf_' + s].T; f = ry(yaw * sx) @ rx(-pitch); p.G[BI['foot_' + s]] = f; p.G[BI['toe_' + s]] = f @ rx(-toe); return p
     def move(p, d): p.P = p.P + d; return p
     def copy(p): return Pose(p)
 def keys(seq, loop_=False, lin=False):

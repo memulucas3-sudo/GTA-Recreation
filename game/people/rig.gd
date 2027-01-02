@@ -119,14 +119,17 @@ func stride(c: String, v: float, fade := 0.22) -> void:
 	play(c, fade); var s := float(info[c][0]) * sk.motion_scale; pace = float(info[c][2]) * (clampf(v / s, 0.55, 1.75) if s > 0.1 else 1.0)
 	if core: core.pace(k, pace)
 ## Free movement: from now on the core looks for the recorded moment that fits what drive() and state() say. style = Moves.MEN, ...
+var own := 0
 func roam(style: int, fade := 0.25) -> void:
-	held = false; clip = "move"; pace = 1.0; firm = true; core.roam(k, style, fade)
+	held = false; clip = "move"; pace = 1.0; firm = true; core.roam(k, style | (own if style & Moves.MEN else 0), fade)          # men and women have ways of standing of their own
 ## One physics step of movement: wished velocity and facing -> what a body can really do. Returns velocity x, z, facing, turning speed
 func drive(dt: float, v: Vector3, facing: float) -> Vector4: return core.drive(k, dt, v.x, v.z, facing, 0.0, 0.0)
 ## What became of it after collisions
 func state(v: Vector3, y: float) -> void: core.state(k, v, y)
 ## Where the body stands in the picture about to be drawn (before advance). The figure may be a hand's breadth ahead or behind: feet do not slide
 func stand(p: Vector3, y: float, v: Vector3) -> void: stands = true; core.body(k, p, y, v)
+## Somebody new, or put somewhere else: the next place given counts at once, with nothing left of the steps before
+func anew() -> void: if core: core.body(k, Vector3(1e5, 0.0, 1e5), 0.0, Vector3.ZERO)
 static func length(c: String) -> float: return float(info[c][3])
 static func speed_of(c: String) -> float: return float(info[c][0])
 const GAIT := ["walk", "walk_f", "walk_b", "walk_c", "walk_quick", "walk_old", "walk_drunk", "walk_hurt", "walk_phone", "gutwalk", "jog", "run", "sprint", "back", "left", "right", "sneak"]
@@ -226,6 +229,7 @@ func bear() -> void:
 	b[Moves.SWING] = r.randf_range(0.70, 1.15); b[Moves.ABD] = r.randf_range(-0.09, -0.04) if f else r.randf_range(-0.04, 0.07); b[Moves.ELBOW] = r.randf_range(0.02, 0.24) if f else r.randf_range(-0.04, 0.14)
 	if o: b[Moves.SWAY] = 0.8; b[Moves.NARROW] = -0.018; b[Moves.CHEST] = r.randf_range(0.16, 0.30); b[Moves.HEAD] = r.randf_range(-0.22, -0.08); b[Moves.SHOULD] = 0.12; b[Moves.SWING] = r.randf_range(0.45, 0.7); b[Moves.ELBOW] = r.randf_range(0.15, 0.35)
 	if look.get("kind", "") in ["jude", "wren"]: b[Moves.CHEST] = -0.065; b[Moves.SWING] = 0.95; b[Moves.HEAD] = 0.035
+	own = Moves.WOMEN if f else Moves.HE
 	b[Moves.LIFE] = 4.5 if look.get("kind", "") in ["jude", "wren"] else 1.6
 	for i: int in b: core.put(k, i, b[i])
 func bone(n: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n))
@@ -244,14 +248,23 @@ func wound_at(p: Vector3, r: float, kind := 0, secs := 2.5) -> String:
 		elif n == "head": b = a + sk.get_bone_global_pose(i).basis.y * 0.16
 		var q := Geometry3D.get_closest_point_to_segment(lp, a, b); var d := q.distance_to(lp) - float(GIRTH[n]) * 0.6
 		if d < bd: bd = d; best = n; bi = i; on = q
-	var g := float(GIRTH[best]); var away := lp - on; if away.length() < 0.01: away = Vector3(0, 0, 1)
-	wound(best, sk.get_bone_global_pose(bi).affine_inverse() * (on + away.normalized() * g), r, kind, secs); return best
+	var away := lp - on; if away.length() < 0.01: away = Vector3(0, 0, 1)
+	var t := sk.get_bone_global_rest(bi) * sk.get_bone_global_pose(bi).affine_inverse(); _open(_surface(t * on, (t.basis * away).normalized(), GIRTH[best]), best, r, kind, secs); return best
 ## The same with the place given in the bone's own space
 func wound(bone_: String, at: Vector3, r: float, kind := 0, secs := 2.5) -> void:
+	var t := sk.get_bone_global_rest(sk.find_bone(bone_)); var o := t * Vector3(0.0, at.y, 0.02 if bone_ in ["head", "jaw"] else 0.0); var d := t * at - o; _open(_surface(o, d.normalized() if d.length() > 0.005 else Vector3.BACK, GIRTH.get(bone_, 0.08)), bone_, r, kind, secs)
+## Where skin or cloth really is, looking from outside along d towards the bone at o (body at rest)
+func _surface(o: Vector3, d: Vector3, g: float) -> Vector3:
+	var out := g * 1.6 + 0.05
+	if meshes.size() and meshes[0].has_meta("shell"):
+		var h: Dictionary = (meshes[0].get_meta("shell") as TriangleMesh).intersect_ray(o + d * out, -d)
+		if h.size() and (h.position - o).dot(d) > 0.004: return h.position
+	return o + d * g
+func _open(p: Vector3, bone_: String, r: float, kind: int, secs: float) -> void:
 	if not gore: return
-	var p := sk.get_bone_global_rest(sk.find_bone(bone_)) * at; var most := 0.068 if bone_ in ["head", "jaw", "neck"] else 0.15; r = minf(r, most)
+	var most := 0.068 if bone_ in ["head", "jaw", "neck"] else 0.15; r = minf(r, most)
 	for w in wounds:
-		if w.k == kind and (w.p as Vector3).distance_to(p) < 0.07: w.to = minf(maxf(w.to, r) * 1.14, most); w.v = maxf((w.to - w.r) / secs, 0.01); return
+		if w.k == kind and (w.p as Vector3).distance_to(p) < (0.07 if kind != 1 else 0.02): w.to = minf(maxf(w.to, r) * 1.14, most); w.v = maxf((w.to - w.r) / secs, 0.01); return
 	if wounds.size() >= 4: wounds.remove_at(0)
 	wounds.append({p = p, r = 0.012, to = r, v = r / maxf(secs, 0.05), k = kind}); _bleed(0.0)
 func _bleed(dt: float) -> void:

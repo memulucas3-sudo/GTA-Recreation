@@ -38,7 +38,7 @@ func _zero(b: PackedFloat32Array, i: int) -> PackedFloat32Array:
 func _process(dt: float) -> void:
 	_t -= dt
 	if _task >= 0:
-		if WorkerThreadPool.is_task_completed(_task): WorkerThreadPool.wait_for_task_completion(_task); _task = -1; var t0 := Time.get_ticks_usec(); _apply(); Meter.lap("props", t0)
+		if WorkerThreadPool.is_task_completed(_task) and Meter.turn(_t): WorkerThreadPool.wait_for_task_completion(_task); _task = -1; var t0 := Time.get_ticks_usec(); _apply(); Meter.lap("props", t0)
 	elif _t <= 0.0 or _dirty: _t = 0.3; _dirty = false; _shoot(); _task = WorkerThreadPool.add_task(_work)
 	for i in range(loose.size() - 1, -1, -1):
 		var L := loose[i]

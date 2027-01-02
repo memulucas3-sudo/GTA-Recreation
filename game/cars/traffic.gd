@@ -54,8 +54,8 @@ func _physics_process(dt: float) -> void:
 			if c.v.mode == Vehicle.ROAD: c.road_step(dt)
 		elif c.v.mode == Vehicle.PHYS and c.think_t <= 0.0 and c.chase == null: c.think(0.125 - c.think_t); c.think_t = 0.125
 		var d := c.v.global_position.distance_to(center); if not c.keep and (d > 180.0 + center_v.length() * 1.2 or (d > 95.0 and (c.wait > 10.0 or c.v.dead) and not seen(c.v.global_position))): give(c.v)
-	if _t <= 0.0: _t = 0.2; _fill(); _riders()
-	if _pt <= 0.0: _pt = 0.33; _park(); _tidy()
+	if _t <= 0.0 and Meter.turn(_t): _t = 0.2; _fill(); _riders()
+	if _pt <= 0.0 and Meter.turn(_pt): _pt = 0.33; _park(); _tidy()
 ## Cars the player drove and left behind: the last three stay where they are, older ones go once nobody is near
 func _tidy() -> void:
 	var L: Array[Vehicle] = []
@@ -95,14 +95,24 @@ func ahead(c: RoadCar) -> Vector3:
 	return b
 func seen(p: Vector3) -> bool: var c := get_viewport().get_camera_3d(); return c != null and c.is_position_in_frustum(p) and c.global_position.distance_to(p) < 150.0
 func _fill() -> void:
-	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 7.0 and h < 20.0 else (0.75 if h >= 20.0 and h < 24.0 else 0.4); var n := int(target * density * tod); var have := 0
+	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 7.0 and h < 20.0 else (0.92 if h >= 20.0 and h < 23.0 else (0.7 if h >= 23.0 or h < 1.0 else 0.4))
+	if (h > 18.0 or h < 2.0) and Nav.district(center) == "casino": tod = 1.15
+	var n := int(target * density * tod); var have := 0
 	for c in cars: if not c.keep: have += 1
 	if have >= n: return
 	var R := clampf(138.0 + center_v.length() * 2.0, 138.0, 195.0); var ls := nav.lanes_in(center + center_v * 2.0, R); if ls.is_empty(): return
-	for t in 5:
-		var l := ls[randi() % ls.size()]; if nav.len_[l] < 14.0 or nav.exits(l).is_empty(): continue
-		var s := randf_range(4.0, nav.len_[l] - 5.0); var p := RoadCar._on(nav.lane_path(l), Nav.cumulate(nav.lane_path(l)), s); var d := p.distance_to(center)
-		if d < 58.0 or d > R + 20.0 or (d < minf(R - 14.0, 150.0) and seen(p) and time > 2.0): continue
+	var look: Vector3 = -Game.cam.global_basis.z if Game.cam else Vector3.ZERO; look.y = 0.0; look = look.normalized()
+	for t in 4:
+		var l := -1; var s := 0.0; var p := Vector3.ZERO; var best := 1e9
+		for k in 4:                    # rather one that is going to come by, along the street the player looks down, than one that turns off somewhere behind the houses
+			var l_ := ls[randi() % ls.size()]; if nav.len_[l_] < 14.0 or nav.exits(l_).is_empty(): continue
+			var P := nav.lane_path(l_); var C := Nav.cumulate(P); var s_ := randf_range(4.0, nav.len_[l_] - 5.0); var p_ := RoadCar._on(P, C, s_); var d := p_.distance_to(center)
+			if d < 58.0 or d > R + 20.0 or (d < minf(R - 14.0, 150.0) and seen(p_) and time > 2.0): continue
+			var go := RoadCar._on(P, C, minf(s_ + 3.0, nav.len_[l_] - 0.5)) - p_; go.y = 0.0; go = go.normalized(); var to := center - p_; to.y = 0.0
+			var by := absf(to.cross(go).y); var sc := randf(); if to.dot(go) > 0.0 and by < 26.0: sc -= 0.55
+			if look.dot(-to) > 0.93 * d: sc -= 0.30
+			if sc < best: best = sc; l = l_; s = s_; p = p_
+		if l < 0: continue
 		var ok := true
 		for c: RoadCar in on.get(l, []): if absf(c.s - s) < 15.0: ok = false
 		for v in Vehicle.live: if v.global_position.distance_squared_to(p) < 110.0: ok = false

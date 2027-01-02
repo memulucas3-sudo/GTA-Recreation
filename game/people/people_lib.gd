@@ -93,6 +93,8 @@ static func _sew(names: Array, faces: bool) -> Array:
 		for sf: String in part(n).lods[0]:
 			if not sf in kinds and not sf.begins_with("shapes"): kinds.append(sf)
 	var crew := names.any(func(q): return part(q).meta.has("crew"))
+	var apron := names.any(func(q): return q.begins_with("apron"))          # an apron has the fifth colour to itself; the shoes below it go with the trousers
+	var skin := PackedVector3Array()          # the surface of the dressed body: where a bullet or a fist leaves its mark (Rig._surface)
 	for l in levels:
 		var m := ArrayMesh.new(); var expr: bool = faces and (l == 0 or l == 3)
 		if expr:
@@ -158,7 +160,10 @@ static func _sew(names: Array, faces: bool) -> Array:
 						if pv[i].y > cuff - 0.012: var h := int(pv[i].x > 0.0); var c: Vector3 = mid[h] / float(cnt[h]); var k := 1.0 - 0.30 * smoothstep(cuff - 0.012, cuff + 0.016, pv[i].y); pv[i].x = c.x + (pv[i].x - c.x) * k; pv[i].z = c.z + (pv[i].z - c.z) * k
 				V.append_array(pv); N.append_array(a[Mesh.ARRAY_NORMAL]); U.append_array(a[Mesh.ARRAY_TEX_UV]); C.append_array(cv); B.append_array(a[Mesh.ARRAY_BONES]); W.append_array(a[Mesh.ARRAY_WEIGHTS]); var q := Vector2(p.layer * 8.0 if sf == "body" else 0.0, 0)
 				if a[Mesh.ARRAY_TANGENT] != null: T.append_array(a[Mesh.ARRAY_TANGENT])
-				for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q)
+				if apron and p.meta.kind == "shoes":
+					for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q - Vector2(1.0 if int(v.x) % 8 == 5 else 0.0, 0.0))
+				else:
+					for v: Vector2 in a[Mesh.ARRAY_TEX_UV2]: X.append(v + q)
 				if p.meta.kind == "bottom" and cover < 9.0:
 					var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var yc := cover + 0.028
 					for i in range(0, ix.size(), 3):
@@ -202,6 +207,8 @@ static func _sew(names: Array, faces: bool) -> Array:
 						S[e] = to
 						if d[sk].has("n_" + e): var tn: PackedVector3Array = S["n_" + e]; tn.resize(o); tn.append_array(d[sk]["n_" + e]); S["n_" + e] = tn
 			if I.is_empty(): continue
+			if l == 1 and sf != "strand":
+				for i in I: skin.append(V[i])
 			var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_TEX_UV] = U; r[Mesh.ARRAY_TEX_UV2] = X; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_BONES] = B; r[Mesh.ARRAY_WEIGHTS] = W; r[Mesh.ARRAY_INDEX] = I; var bs := []
 			if T.size() == V.size() * 4: r[Mesh.ARRAY_TANGENT] = T
 			if expr:
@@ -210,5 +217,7 @@ static func _sew(names: Array, faces: bool) -> Array:
 					if T.size() == V.size() * 4: b[Mesh.ARRAY_TANGENT] = T
 			r[Mesh.ARRAY_CUSTOM0] = V.to_byte_array().to_float32_array(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r, bs, {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); m.surface_set_material(m.get_surface_count() - 1, mt[sf]); m.surface_set_name(m.get_surface_count() - 1, sf)
 		out.append(m)
+	var shell := TriangleMesh.new()
+	if skin.size() and shell.create_from_faces(skin): out[0].set_meta("shell", shell)
 	if names.any(func(q): return part(q).meta.has("skirt")): out[0].set_meta("skirt", true)          # cloth that hangs: Rig.drape moves it
 	return out

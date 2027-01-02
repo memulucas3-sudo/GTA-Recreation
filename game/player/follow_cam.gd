@@ -34,6 +34,7 @@ func _process(dt: float) -> void:
 				var e := smoothstep(2.2, 3.6, idle); yaw += sin(wrapf(pl.yaw - yaw, -PI, PI)) * lerpf(0.45, 1.25, clampf(pl.speed / 5.5, 0.0, 1.0)) * e * dt; pitch = lerpf(pitch, -0.13, 1.0 - exp(-0.5 * e * dt))
 	indoors = move_toward(indoors, 1.0 if Game.rooms and Game.rooms.here and v == null else 0.0, dt * 2.5)
 	if indoors > 0.0 and not pl.aiming: want = lerpf(want, minf(want, 2.3), indoors); fv += 5.0 * indoors; sh.x += 0.12 * indoors * side
+	if v == null and not pl.aiming and not pl.down: var nr := clampf(1.25 - _d / 1.6, 0.0, 1.0); sh.x += 0.32 * nr * side * (1.0 if indoors > 0.5 else 0.6); fv += 7.0 * nr          # hardly any room behind: past the shoulder instead of into the back
 	if tipsy > 0.0:                             # a few too many: the world leans, and so does the road
 		tipsy = maxf(tipsy - dt / 55.0, 0.0); sway += dt; var u := minf(tipsy / 4.0, 1.4); yaw += (sin(sway * 0.83) * 0.10 + sin(sway * 1.71 + 1.0) * 0.06) * u * dt; roll = lerpf(roll, (sin(sway * 0.61) * 0.075 + sin(sway * 1.13) * 0.035) * u, 1.0 - exp(-2.0 * dt)); fv += sin(sway * 0.9) * 4.0 * u
 	elif absf(roll) > 0.0002: roll = lerpf(roll, 0.0, 1.0 - exp(-2.0 * dt))
@@ -43,8 +44,12 @@ func _process(dt: float) -> void:
 	if v: skip.append(v.get_rid())
 	if Game.world:
 		var s0 := Game.ray(at, piv + (piv - at).normalized() * 0.15, 1)
-		if s0.size(): piv = at + (piv - at) * 0.3
-		var mask := 1 | (2 if v == null else 0); var lim := _reach(piv, b, mask, skip); var soft := lim
+		if s0.size(): piv = at + (piv - at).normalized() * maxf(at.distance_to(s0.position) - 0.17, 0.04)
+		var mask := 1 | (2 if v == null else 0); var lim := _reach(piv, b, mask, skip); var R = Game.rooms.here if Game.rooms and v == null else null
+		if R:                                 # in a shop the lens stays inside with him: not in the open door, not in front of the glass
+			var a_: Vector3 = R.at(piv); var dy: float = R.at(piv + back).y - a_.y
+			if dy < -0.05: lim = minf(lim, lerpf(dist, maxf((a_.y - 0.42) / -dy, 0.45), smoothstep(0.55, 1.5, a_.y)))
+		var soft := lim
 		for a: float in [-0.35, 0.35]: var w := Game.ray(piv, piv + back.rotated(Vector3.UP, a) * dist, mask, skip); if w.size(): soft = minf(soft, maxf(piv.distance_to(w.position) + 0.4, lim * 0.6))          # sees a corner coming and moves up in good time
 		_d = lerpf(_d, lim, 1.0 - exp(-26.0 * dt)) if _d > lim else lerpf(_d, soft, 1.0 - exp(-4.0 * dt)); var g := Game.world.height((piv + back * _d).x, (piv + back * _d).z) + 0.25; var q := piv + back * _d; if indoors < 0.5: q.y = maxf(q.y, g)
 		var near_ := 0.34 * clampf(1.0 - _d / 1.4, 0.0, 1.0) if v == null and not pl.aiming else 0.0          # no room behind: it looks over the shoulder from a little higher up

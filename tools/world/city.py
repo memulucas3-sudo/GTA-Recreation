@@ -41,6 +41,7 @@ def prop(kind, x, z, yaw=0.0, sc=1.0, y=None, tint=(1, 1, 1), extra=0.0):
     if kind in TWIN and math.sin(x * 12.9898 + z * 78.233) > 0: kind = TWIN[kind]                    # every second rock has the other shape
     if y is None and kind in SEAT: q = SEAT[kind] * sc; h = [float(H(x + a, z + b)) for a, b in ((q, 0), (-q, 0), (0, q), (0, -q))]; y = 0.4 * float(H(x, z)) + 0.6 * min(h)      # and sits in the slope, not on it
     cell(x, z).props.setdefault(kind, []).append((x, float(H(x, z)) if y is None else y, z, yaw, sc, *tint, extra))
+    if kind == 'stall': lights.append((x, z, 5.5, (1.0, 0.78, 0.50), 0.62))                    # the bulb under the awning
 solid = []                                                  # (polygon) things props must not stand in
 lights = []                                                 # x, z, radius, rgb, strength
 def nrm(x, z): e = 2.0; g = np.stack([-(H(x + e, z) - H(x - e, z)) / (2 * e), np.ones_like(np.asarray(x, float)), -(H(x, z + e) - H(x, z - e)) / (2 * e)], -1); return g / np.linalg.norm(g, axis=-1, keepdims=True)

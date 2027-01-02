@@ -26,6 +26,7 @@ void fragment() {
 	float up = smoothstep(0.5, 0.9, (INV_VIEW_MATRIX * vec4(N, 0.0)).y);
 	vec2 nz = texture(g_noise, wp.xz * 0.013).rg; float macro = nz.r * 0.6 + texture(g_noise, wp.xz * 0.0031).g * 0.4;
 	vec3 alb = A.rgb * lt * COLOR.rgb * mix(0.80, 1.16, macro);
+	if (layer > 5.5 && layer < 6.5) alb *= vec3(0.70, 0.80, 0.98);          // mown lawn: greyer than the photograph, or the evening sun turns it yellow
 	if (layer > 6.5 && layer < 10.5) alb *= mix(vec3(1.0), layer > 7.5 && layer < 8.5 ? DUST : (layer > 8.5 && layer < 9.5 ? SANDY : IRON), desert(wp.xz));
 	if (road == 0 && lane.y < 0.996 && layer > 6.5) {      // the border of bare earth: ragged tongues of it reach into the land, whose colour takes over
 		float m = smoothstep(0.34, 0.62, lane.y + (A.a - 0.5) * 0.55 + (nz.r - 0.5) * 0.5 + (texture(g_noise, wp.xz * 0.21).g - 0.5) * 0.6); vec3 inv = layer < 7.5 ? INV7 : (layer < 8.5 ? INV8 : INV9);

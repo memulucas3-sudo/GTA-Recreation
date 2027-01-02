@@ -2,6 +2,7 @@ class_name Bench extends Node
 ## The built-in performance test (Settings > Performance test). Rides through the three cities and along a country road by day and by night, measures every
 ## single picture, then switches parts of the picture off one after the other to see what each of them costs on this very phone. The report can be copied.
 signal finished(report: String)
+var slow_ := 8.0; var long_ := []; var built := 0
 ## name, from, to, hour, wet, metres a second, seconds
 const LEGS := [
 	["Port Maren, afternoon", Vector3(-470, 0, 262), Vector3(420, 0, 180), 15.5, 0.0, 17.0, 16.0],
@@ -43,6 +44,10 @@ func _process(dt: float) -> void:
 			var who := "engine"; var most := 3000
 			for k: String in Meter.now_: if int(Meter.now_[k]) > most: most = int(Meter.now_[k]); who = k
 			var r: Array = late.get(who, [0, 0.0]); r[0] += 1; r[1] = maxf(r[1], f); late[who] = r
+	if rec and quiet:                                                                   # my own runs: every long picture with everything that happened in it
+		var b_ := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)); var f_ := (now - last) / 1000.0
+		if last > 0 and f_ > slow_: long_.append([f_, Meter.now_.duplicate(), b_ - built, s])
+		built = b_
 	Meter.now_ = {}; last = now
 func _physics_process(_dt: float) -> void:
 	if not riding: return

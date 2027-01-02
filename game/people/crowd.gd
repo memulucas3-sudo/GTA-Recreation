@@ -8,19 +8,42 @@ func setup(w: CityWorld, n: Nav) -> void:
 	world = w; nav = n; feel = CharacterBody3D.new(); feel.collision_layer = 0; feel.collision_mask = 1 | 2 | 8; var c := CollisionShape3D.new(); var k := CapsuleShape3D.new(); k.radius = 0.26; k.height = 1.3; c.shape = k; c.position.y = 1.04; feel.add_child(c); add_child(feel); feel.position = Vector3(0, -900, 0); mp.margin = 0.02; mp.recovery_as_collision = false
 ## A passer-by whose clothes lie ready. Five at a time are being sewn on the helper thread; nothing yet = try again in a moment
 var stock := {}
-func fresh(dist: String, want := "") -> Dictionary:
-	var L: Array = stock.get_or_add(dist + want, []); var got := {}
+func fresh(dist: String, want := "", at := Vector3.INF, but := "") -> Dictionary:
+	var L: Array = stock.get_or_add(dist + want, []); var got := {}; var twin := {}
 	while L.size() < 5: L.append(Looks.random(randi(), dist, -1, want))
-	for lk: Dictionary in L: if PeopleLib.ready_(lk.parts) and got.is_empty(): got = lk
-	if got.size(): L.erase(got); L.append(Looks.random(randi(), dist, -1, want))
+	for lk: Dictionary in L:
+		if not PeopleLib.ready_(lk.parts) or got.size() or lk.parts[0] == but: continue
+		if at.is_finite() and _faces(lk.parts[0], at): twin = lk                              # that face is standing right there already
+		else: got = lk
+	if got.is_empty(): got = twin
+	if got.size(): L.erase(got); L.append(Looks.random(randi(), dist, -1, want)); if at.is_finite(): unlike(got, at)
 	if stock.size() > 6: stock = {dist + want: L}
 	return got
-## The same for people whose looks somebody else decides (police, gang): one of a few tries that is already sewn, else the first
+func _faces(head: String, at: Vector3) -> bool:
+	for p in peds: if p.look.parts[0] == head and p.global_position.distance_squared_to(at) < 260.0: return true
+	return false
+## Nobody meets himself: the same garment gets another colour if somebody within 36 m wears it in this one
+func unlike(lk: Dictionary, at: Vector3) -> Dictionary:
+	if not lk.has("top"): return lk
+	var used := []
+	for p in peds: if p.look.get("top", "") == lk.top and p.global_position.distance_squared_to(at) < 1300.0: used.append(p.look.col[2])
+	if lk.col[2] in used: Looks.recolour(lk, used)
+	return lk
+## The same for people whose looks somebody else decides (police, gang). The first call for a kind orders two outfits, and from then on two always hang ready
+var rack := {}; var _rt := 0.0
 func ready_look(make: Callable) -> Dictionary:
+	var L: Array = rack.get_or_add(make.get_method(), [make, [], Game.time]); L[2] = Game.time
+	for lk: Dictionary in L[1]: if PeopleLib.has(lk.parts): L[1].erase(lk); return lk
 	var first: Dictionary = make.call(randi())
 	if PeopleLib.has(first.parts): return first
 	for i in 7: var lk: Dictionary = make.call(randi()); if PeopleLib.has(lk.parts): return lk
 	return first
+func _racks() -> void:
+	if not rack.has("police"): rack.police = [Looks.police, [], Game.time]                  # an officer can be called for at any moment
+	for k: String in rack:
+		var L: Array = rack[k]; if k != "police" and Game.time - float(L[2]) > 90.0: continue
+		while L[1].size() < 2: L[1].append(L[0].call(randi()))
+		for lk: Dictionary in L[1]: PeopleLib.ready_(lk.parts)                                  # orders it, or marks it as still wanted
 ## A troop of bodies made behind the loading screen, so that none has to be built while somebody plays
 func prewarm(n: int) -> void:
 	for i in n: var p := Ped.new(); add_child(p); p.setup(Looks.random(i % 6 * 7919 + 3, ["midtown", "port", "beach", "downtown", "suburb", "oldquay"][i % 6]), Vector3(0, -400, 0)); p.retire(); pool.append(p)
@@ -46,26 +69,33 @@ func _physics_process(dt: float) -> void:
 	if Game.traffic: Game.traffic.hazards = hz
 	_run_over()
 	for d in dolls.duplicate(): if not is_instance_valid(d) or (not d.live and d.parts.is_empty()): dolls.erase(d)
-	if _t <= 0.0 and enabled: _t = 0.25; _populate()
+	if _t <= 0.0 and enabled and Meter.turn(_t): _t = 0.12; _populate()
+	_rt -= dt
+	if _rt <= 0.0: _rt = 1.0; _racks()
 	_bt -= dt
 	if _bt <= 0.0: _bt = 0.35; _bodies()
 func _populate() -> void:
+	var closed := world.sky != null and (world.sky.hour < 6.8 or world.sky.hour > 23.2)
 	for i in range(peds.size() - 1, -1, -1):
 		var p := peds[i]
 		if p.keep or p.room >= 0: continue
 		var d := p.global_position.distance_to(center); var lim := 92.0 + center_v.length()
-		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (d > 46.0 and p.state == Ped.WALK and p.act == "" and randf() < 0.015 and _behind(p.global_position)) or (p.state == Ped.DEAD and d > 80.0 and not _seen(p.global_position)): remove(p)
+		if p.stall != "" and p.state == Ped.STAND and closed and not _seen(p.global_position): remove(p); continue
+		if d > lim or (d > 55.0 and p.state != Ped.DEAD and not _seen(p.global_position) and d > 70.0) or (d > 46.0 and p.state == Ped.WALK and p.act == "" and randf() < 0.007 and _behind(p.global_position)) or (p.state == Ped.DEAD and d > 80.0 and not _seen(p.global_position)): remove(p)
 	var h: float = world.sky.hour if world.sky else 12.0; var tod := 1.0 if h > 8.0 and h < 19.0 else (0.8 if h >= 19.0 and h < 23.5 else 0.28); var dist := Nav.district(center)
-	if dist in ["beach", "oldquay"] and (h >= 19.0 or h < 2.0): tod = 1.0
+	if dist in ["beach", "oldquay", "casino"] and (h >= 19.0 or h < 2.0): tod = 1.0 if dist != "casino" else 1.2
 	if world.sky and world.sky.rain > 0.3: tod *= 0.85
 	var n := int(target * density * tod * float(BUSY.get(dist, 0.5))); var have := 0
 	for p in peds: if not p.keep and p.room < 0 and p.state != Ped.DEAD: have += 1
+	if not closed and _sellers(n): return
 	if have < n + 9 and _hangers(h): return
 	if have >= n: return
 	var fast := center_v.length() > 8.0; var first := Game.time <= 3.0; var ids := nav.walks_in(center + center_v * 1.6, 45.0 if fast else 9.0, 82.0)
 	if ids.is_empty(): return
 	var look: Vector3 = -Game.cam.global_basis.z if Game.cam else Vector3.ZERO; look.y = 0.0; look = look.normalized(); var eye: Vector3 = Game.cam_pos(); var open := h > 7.5 and h < 21.5
+	var was := peds.size()
 	for t in 6 if first else 3:
+		if peds.size() > was and not first: return                      # one arrival at a time
 		if not fast and open and Game.rooms and randf() < (0.15 if first else 0.40):
 			if _from_door(dist, look): if peds.size() >= n: return
 			continue
@@ -77,6 +107,45 @@ func _populate() -> void:
 		if i < 0: continue
 		_scene_at(i, nav.g.walk[i], dist, h)
 		if peds.size() >= n: return
+## Market people: from the morning to the late evening somebody stands behind the stalls near by, always the same face at the same stall.
+## Whoever is killed there is missed for three days, then somebody else has taken the stall over (bereft: until when, how many so far)
+const POST := Vector3(0.2, 0.0, -0.88)
+var stalls := {}; var bereft := {}; var cramped := {}
+static func stall_key(t: Transform3D) -> String: return "%d,%d" % [roundi(t.origin.x), roundi(t.origin.z)]
+func seller(t: Transform3D) -> Ped:
+	var k := stall_key(t); var o = stalls.get(k)
+	if o == null or not is_instance_valid(o) or o.stall != k or o.fear > 0.0 or not o.state in [Ped.STAND, Ped.TALK]: return null
+	return o if o.global_position.distance_to(t * POST) < 1.2 else null
+func _sellers(n: int) -> bool:
+	if world.props == null: return false
+	var L: Array[Transform3D] = world.props.find("stall", center, 88.0)
+	if L.is_empty(): return false
+	var c := center; var eye: Vector3 = Game.cam_pos(); L.sort_custom(func(a: Transform3D, b: Transform3D) -> bool: return a.origin.distance_squared_to(c) < b.origin.distance_squared_to(c))
+	var most := clampi(int(n * 0.4), 3, 12); var near := {}                      # the nearest stalls are the ones to be served
+	for t in L:
+		var k := stall_key(t)
+		if cramped.has(k) or Past.now() < float(bereft.get(k, [0.0, 0])[0]): continue
+		near[k] = t
+		if near.size() >= most: break
+	var have := 0; var spare: Ped = null; var sd := 0.0                          # who could be done without: the farthest at a stall that is not among them, with nobody looking
+	for p in peds:
+		if p.stall == "" or p.state == Ped.DEAD: continue
+		have += 1; var d := p.global_position.distance_to(c)
+		if p.state == Ped.STAND and not near.has(p.stall) and d > sd and not _seen(p.global_position): spare = p; sd = d
+	for k: String in near:
+		var t: Transform3D = near[k]; var o = stalls.get(k)
+		if o != null and is_instance_valid(o) and o.stall == k: continue
+		var q := t * POST; var b: Array = bereft.get(k, [0.0, 0])
+		if not world.has_ground(q) or (Game.time > 3.0 and not _hidden(q, eye)): continue
+		var up := Vector3(0, 1.0, 0)
+		if Game.ray(t * Vector3(-0.1, 0, -0.5) + up, t * Vector3(-0.1, 0, -1.2) + up, 1 | 2 | 8).size() or Game.ray(t * Vector3(0.5, 0, -0.5) + up, t * Vector3(0.5, 0, -1.2) + up, 1 | 2 | 8).size(): cramped[k] = true; continue
+		var s := absi(hash(k)); var lk := Looks.random(s % 100000 + int(b[1]) * 10007, Nav.district(q), -1, "keeper:" + ["grocer", "grocer", "cafe", "hardware"][s % 4])
+		if not PeopleLib.ready_(lk.parts): continue
+		if have >= most:
+			if spare == null: return false
+			remove(spare)
+		var p := spawn(lk, q); p.stall = k; p.yaw = atan2(t.basis.z.x, t.basis.z.z); p.want = p.yaw; p.rotation.y = p.yaw; p.talkable = false; p.act = (["idle", "idle_b", "idle_c"] if lk.sex == 1 else ["idle", "idle_f"])[s % 2]; stalls[k] = p; return true
+	return false
 ## Out of the camera's sight: beside or behind it, or a house stands in between. There somebody can turn up without anybody seeing it happen
 func _hidden(q: Vector3, eye: Vector3) -> bool:
 	if not _seen(q): return true
@@ -88,8 +157,8 @@ func _taken(q: Vector3) -> bool:
 func _from_door(dist: String, look: Vector3) -> bool:
 	var e: Array = Game.rooms.exit_near(center, 13.0, 58.0, look); if e.is_empty() or _taken(e[0]) or not world.has_ground(e[0]): return false
 	var i := nav.near_walk(e[1]); if i < 0 or nav.g.walk[i].distance_to(e[1]) > 9.0: return false
-	var lk := fresh(dist); if lk.is_empty(): return false
-	var p := spawn(lk, e[0]); p.yaw = e[2]; p.want = p.yaw; p.rotation.y = p.yaw; p.off = randf_range(-0.9, 0.9); p.act = "phone" if randf() < 0.12 else ""; p.path = PackedVector3Array([e[1]]); p.pi = 0; p.snug = true; p.gait = randf_range(1.05, 1.3); p.state = Ped.GOTO; p.stuck = 0.0
+	var lk := fresh(dist, "", e[0]); if lk.is_empty(): return false
+	var p := spawn(lk, e[0]); p.yaw = e[2]; p.want = p.yaw; p.rotation.y = p.yaw; p.off = randf_range(-0.9, 0.9); p.act = "phone" if randf() < 0.12 else ""; p.path = PackedVector3Array([e[1]]); p.pi = 0; p.snug = true; p.gait = randf_range(1.05, 1.3); p.state = Ped.GOTO; p.stuck = 0.0; p.out = e[1]
 	p.on_done = func() -> void: p.snug = false; p.start_walk(i)
 	return true
 ## Far behind one's back nobody is missed: those walkers come back in further ahead
@@ -118,7 +187,7 @@ func _hangers(h: float) -> bool:
 		for t in 5:
 			var a := randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * sqrt(randf()) * float(g[1]); var s := PhysicsRayQueryParameters3D.create(q + Vector3(0, 2.4, 0), q - Vector3(0, 3.5, 0), 1 | 2 | 8); var hit := get_viewport().world_3d.direct_space_state.intersect_ray(s)
 			if hit.is_empty() or hit.normal.y < 0.8 or not world.has_ground(q) or (q.distance_to(center) < 60.0 and Game.time > 3.0 and _seen(q)) or q.distance_to(center) > 90.0: continue
-			var lk := fresh(g[3]); if lk.is_empty(): return true
+			var lk := fresh(g[3], "", q); if lk.is_empty(): return true
 			var p := spawn(lk, hit.position); p.hang_r = g[1]; p.hang = c; p.yaw = randf() * TAU; p.want = p.yaw; p.linger(); return true
 	return false
 func _seen(p: Vector3) -> bool: var c := get_viewport().get_camera_3d(); return c != null and c.is_position_in_frustum(p + Vector3.UP) and c.global_position.distance_to(p) < 75.0
@@ -131,12 +200,17 @@ func _scene_at(i: int, q: Vector3, dist: String, h: float) -> void:
 			var k := Vector3i(b.origin)
 			if benches.has(k) and is_instance_valid(benches[k]) and benches[k].state == Ped.SIT and benches[k].visible: continue
 			if b.origin.distance_to(center) < 30.0 and _seen(b.origin): continue
-			var lk := fresh(dist); if lk.is_empty(): return
+			var lk := fresh(dist, "", b.origin); if lk.is_empty(): return
 			var p := spawn(lk, b.origin); p.sit(b); benches[k] = p; return
 	if r < 0.30:
-		var la := fresh(dist); var lb := fresh(dist) if la.size() else {}; if lb.is_empty(): return
-		var a := spawn(la, q); var ang := randf() * TAU; var o := Vector3(sin(ang), 0, cos(ang)) * 1.05; var b := spawn(lb, q + o); a.chat(b, ["talk_c", "talk", "talk_b", "talk_d"][randi() % 4]); b.chat(a, ["listen", "hear", "hear_b", "hear_c"][randi() % 4]); return
-	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var lk := fresh(dist, "jog" if jog else ""); if lk.is_empty(): return
+		var la := fresh(dist, "", q); var lb := fresh(dist, "", q, la.parts[0]) if la.size() else {}; if lb.is_empty(): return
+		var ang := randf() * TAU; var o := Vector3.ZERO
+		for t in 8:                                                                             # room for two: no wall, no lamp post between or behind them
+			var o_ := Vector3(sin(ang + t * 0.8), 0, cos(ang + t * 0.8)); var e := q + Vector3(0, 0.9, 0)
+			if Game.ray(e, e + o_ * 1.45, 1 | 2 | 8).is_empty() and Game.ray(e + o_ * 1.45, e, 1).is_empty(): o = o_ * 1.05; break
+		if o == Vector3.ZERO: return
+		var a := spawn(la, q); var b := spawn(unlike(lb, q), q + o); a.chat(b, ["talk_c", "talk", "talk_b", "talk_d"][randi() % 4]); b.chat(a, ["listen", "hear", "hear_b", "hear_c"][randi() % 4]); return
+	var jog := dist in ["beach", "suburb"] and r < 0.5 and h > 5.5 and h < 20.0; var lk := fresh(dist, "jog" if jog else "", q); if lk.is_empty(): return
 	var p := spawn(lk, q); p.off = randf_range(-0.9, 0.9)
 	if jog: p.gait = randf_range(2.6, 3.0)
 	elif r < 0.40: p.act = ["phone", "text", "smoke", "idle_b"][randi() % 4]; p.state = Ped.STAND; p.wary = 20.0; return
@@ -182,6 +256,7 @@ func unride(p: Ped, st := Ped.STAND) -> void:
 	var i: int = v.riders.find_key(p) if v.riders.find_key(p) != null else 1; v.riders.erase(i); v.vis.remove_child(p.rig); p.add_child(p.rig); p.rig.transform = Transform3D(); p.seat_v = null; var s := v.door_spot(i); var h := Game.ray(s + Vector3(0, 1.2, 0), s - Vector3(0, 3, 0), 1); p.global_position = h.position if h.size() else s; p.ground = p.global_position.y; p.yaw = v.global_rotation.y; p.want = p.yaw; p.rotation.y = p.yaw; p.solid(); p.state = st; p.rig.play(p.idle_clip, 0.0); p.reset_physics_interpolation(); p.rig.reset_physics_interpolation(); v.set_door(i, 0.8); get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(v): v.set_door(i, 0.0))
 	if p.gun_node: p.gun_node.get_parent().visible = true
 func ragdoll(p, push: Vector3) -> Ragdoll:
+	if p is Ped and is_instance_valid(p.ragd) and p.ragd is Ragdoll and p.ragd.live and p.ragd.parts.size(): p.ragd.again(push); return p.ragd          # hit again on the way down
 	if p.global_position.distance_to(center) > 60.0: return null
 	if dolls.size() >= max_dolls: var o := dolls[0]; if is_instance_valid(o) and o.live: o._settle()
 	var d := Ragdoll.new(); d.on_rest = _rested; d.start(p, p.rig, p.vel if p is Ped else p.vel(), push); dolls.append(d); return d
@@ -194,6 +269,7 @@ func _rested(d: Ragdoll) -> void:
 	d.ped.ragd = null
 func on_death(p: Ped, by: Object) -> void:
 	p.set_meta("died", Past.now()); corpses.append(p); if p.room >= 0 and Game.rooms: Game.rooms.died(p)
+	if p.stall != "": bereft[p.stall] = [Past.now() + 72.0, int(bereft.get(p.stall, [0, 0])[1]) + 1]
 	if corpses.size() > 8:
 		var o := corpses[0]
 		if not o.keep and o.room < 0 and not _seen(o.global_position): bodies = bodies.filter(func(b: Body) -> bool: return b.ped != o); remove(o, true)
